@@ -1,0 +1,89 @@
+# Uses one of GitHub's Windows machines, so you don't need a Windows PC.
+# Every push builds the Windows game, starts it and takes a picture.
+# Running it by hand from the Actions tab also packs it for Xbox on PC. It has no access to your
+# Partner Center account: you upload the result yourself.
+name: Xbox package
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+    inputs:
+      accept_gdk_license:
+        description: I have read and accept the Microsoft GDK licence (nuget.org/packages/Microsoft.GDK.Core/2610.0.9661/License)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  GDK_VERSION: 2610.0.9661
+  GDK_SHA256: 108cb13d52d8f15fb8772b11a83b265e2be85fb8beee1a62e656d92954b81105
+
+jobs:
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the licence box and the IDs
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          ACCEPTED: ${{ inputs.accept_gdk_license }}
+        run: |
+          if ($env:ACCEPTED -ne 'true') { throw 'Tick the licence box to run this. The packing tool is part of the Microsoft GDK.' }
+          if (Select-String -Path xbox/MicrosoftGame.config -Pattern 'REPLACE' -CaseSensitive -Quiet) { throw 'xbox/MicrosoftGame.config still has placeholders in it. See step 3 of xbox/README.md.' }
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Build the Windows game
+        working-directory: desktop
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run layout
+
+      - name: Start it and take a picture
+        run: |
+          $game = Start-Process xbox/layout/LateToTheGallows.exe -ArgumentList '--window' -PassThru
+          Start-Sleep -Seconds 25
+          if ($game.HasExited) { throw "The game closed by itself with code $($game.ExitCode)" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $shot = [System.Drawing.Bitmap]::new($size.Width, $size.Height)
+          [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $shot.Size)
+          $shot.Save("$PWD/xbox/windows-check.png")
+          Get-Process LateToTheGallows | Stop-Process -Force
+
+      - name: Get the packing tool
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          $zip = "$env:RUNNER_TEMP/gdk.zip"
+          Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/microsoft.gdk.core/$env:GDK_VERSION/microsoft.gdk.core.$env:GDK_VERSION.nupkg" -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:GDK_SHA256) { throw 'The GDK download is not the file this job expects.' }
+          Expand-Archive $zip "$env:RUNNER_TEMP/gdk"
+
+      - name: Pack it
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          New-Item -ItemType Directory -Force xbox/package | Out-Null
+          & "$env:RUNNER_TEMP/gdk/native/bin/makepkg.exe" pack /msixvc2 /d "$PWD\xbox\layout" /pc /pd "$PWD\xbox\package" /loggable
+          if ($LASTEXITCODE) { throw "makepkg stopped with code $LASTEXITCODE" }
+          Get-ChildItem xbox/package | Format-Table Name, Length
+          if (-not (Get-ChildItem xbox/package -Filter *.msixvc)) { throw 'makepkg finished without making a package.' }
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: xbox-package
+          path: |
+            xbox/package/
+            xbox/windows-check.png
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 7
