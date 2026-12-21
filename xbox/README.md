@@ -92,10 +92,11 @@ Raise `Version` in `MicrosoftGame.config`, then repeat steps 5 and 6.
 
 | Piece | State |
 | --- | --- |
-| Desktop window (`desktop/main.cjs`) | Run on Linux: title, flight and saves work. Not yet run on a Mac or on Windows |
-| Windows build (`desktop/build.mjs`) | Builds the `layout` folder on Linux. The "Xbox package" job is its first run on Windows |
+| Desktop window (`desktop/main.cjs`) | On Linux: title, flight and saves work. On Windows: starts and shows the title screen. Not yet run on a Mac |
+| Windows build (`desktop/build.mjs`) | Works on Linux and Windows. Every push builds it, starts it and checks that the title screen appears |
 | `MicrosoftGame.config` | Fits Microsoft's published schema once real IDs are in. Three text-pattern rules could not be checked |
-| Packing, upload, playtest | Not tried. They need your Partner Center account |
+| Packing | Not tried. It needs real IDs and your yes to the GDK licence |
+| Upload and playtest | Not tried. They need your Partner Center account |
 
 ## Worth knowing
 
