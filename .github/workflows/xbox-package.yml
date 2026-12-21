@@ -58,7 +58,18 @@ jobs:
           $shot = [System.Drawing.Bitmap]::new($size.Width, $size.Height)
           [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $shot.Size)
           $shot.Save("$PWD/xbox/windows-check.png")
+          $title = (Get-Process LateToTheGallows | Where-Object MainWindowTitle | Select-Object -First 1).MainWindowTitle
           Get-Process LateToTheGallows | Stop-Process -Force
+          # The title screen is mostly orange sky and planet. A blank window or an error box is not.
+          $warm = 0; $colours = @{}
+          foreach ($i in 0..63) { foreach ($j in 0..35) {
+            $c = $shot.GetPixel([int](($i + .5) * $size.Width / 64), [int](($j + .5) * $size.Height / 36))
+            if ($c.R -gt 110 -and $c.R - $c.B -gt 50) { $warm++ }
+            $colours["$($c.R -shr 4),$($c.G -shr 4),$($c.B -shr 4)"] = 1
+          } }
+          $share = [math]::Round($warm / 2304, 2)
+          Write-Output "::notice title=Windows check::Window '$title', screen $($size.Width)x$($size.Height), warm share $share, $($colours.Count) colours"
+          if ($title -ne 'Late to the Gallows' -or $share -lt .3 -or $colours.Count -lt 40) { throw 'The title screen did not show up. Look at windows-check.png.' }
 
       - name: Get the packing tool
         if: github.event_name == 'workflow_dispatch'
