@@ -1,0 +1,17 @@
+// Pieces that came off a vehicle. In the matter world they are things like any other (metal to pick up, weld, throw) wearing the car's own bent mesh; without it they fall, bounce once or twice and lie there.
+import * as THREE from 'three';
+const v3 = () => new THREE.Vector3(), R = Math.random;
+export function createDebris(ctx) {
+  const list = [], q = new THREE.Quaternion(), none = new THREE.Quaternion(), up = v3(), ax = v3(), MAX = 40;
+  const ground = (x, z) => ctx.terrain?.height ? Math.max(ctx.terrain.height(x, z), ctx.site?.floor?.(x, z) ?? -1e9) : 0;
+  function add(mesh, p, w, quat, vel, v) {
+    const M = ctx.matter, [sx, sy, sz] = p.size; let thing = null;
+    if (M?.on && M.spawn) { thing = M.spawn({ id: 'car_' + p.name, name: { bumperF: 'Bumper', bumperR: 'Bumper', hood: 'Hood', doorL: 'Car door', doorR: 'Car door', slide: 'Van door', tailgate: 'Tailgate', hatch: 'Tailgate', grille: 'Grille' }[p.name] || (/^wheel/.test(p.name) ? 'Car wheel' : /^mirror/.test(p.name) ? 'Car mirror' : 'Car part'), tags: ['scrap', 'car'], carry: p.kg > 25 ? 'two' : 'hand', parts: [{ id: 'main', shape: p.shape === 'wheel' ? 'wheel' : p.shape === 'pipe' ? 'pipe' : 'plate', size: [sx, sy, sz], at: [0, sy / 2, 0], mat: p.mat === 'plastic' ? 'plastic' : p.mat === 'rubber' ? 'rubber' : 'sheetmetal', mass: p.kg, rust: .2 }] }, { x: w.x, y: w.y - sy / 2, z: w.z, q: { ...quat }, vel, spin: { x: (R() - .5) * 5, y: (R() - .5) * 5, z: (R() - .5) * 5 }, by: 'car' }); if (thing && mesh) { const part = thing.parts[0]; M.render?.lose?.(part); thing.wears = mesh; } }
+    if (mesh) { ctx.scene.add(mesh); mesh.traverse(o => { o.castShadow = true; }); const e = { mesh, thing, name: p.name, v: v3().copy(vel), w: v3().set((R() - .5) * 6, (R() - .5) * 6, (R() - .5) * 6), half: Math.min(sx, sy, sz) / 2, flat: v3().set(+(sx <= sy && sx <= sz), +(sy < sx && sy <= sz), +(sz < sx && sz < sy)), still: 0, off: mesh.userData.off || v3() }; mesh.quaternion.copy(quat); mesh.position.set(w.x, w.y, w.z); list.push(e); if (list.length > MAX) { const o = list.shift(); o.mesh.removeFromParent(); } }
+    void v; return thing;
+  }
+  return { add, list, clear() { for (const e of list) e.mesh.removeFromParent(); list.length = 0; },
+    update(dt) { for (let i = list.length - 1; i >= 0; i--) { const e = list[i], m = e.mesh; if (e.thing) { if (e.thing.gone || e.thing.dead) { m.removeFromParent(); list.splice(i, 1); continue; } const b = e.thing.main; if (b) { const p = b.p, r = b.q; m.position.set(p.x, p.y, p.z); m.quaternion.set(r.x, r.y, r.z, r.w); } continue; }
+      if (e.still > .6 || !(dt > 0)) continue; e.v.y -= 9.81 * dt; m.position.addScaledVector(e.v, dt); const s = e.w.length(); if (s > .01) m.quaternion.premultiply(q.setFromAxisAngle(ax.copy(e.w).divideScalar(s), s * dt)); const h = ground(m.position.x, m.position.z) + e.half; if (m.position.y < h) { m.position.y = h; if (e.v.y < -1) ctx.events?.emit('clang', { pos: m.position.clone(), k: Math.min(1, -e.v.y / 6), name: e.name }); e.v.y = Math.abs(e.v.y) < 1 ? 0 : -e.v.y * .28; e.v.x *= .6; e.v.z *= .6; e.w.multiplyScalar(.5); // it comes to lie on its flat side
+          ax.copy(e.flat).applyQuaternion(m.quaternion); up.set(0, ax.y < 0 ? -1 : 1, 0); m.quaternion.premultiply(q.setFromUnitVectors(ax, up).slerp(none, Math.max(0, 1 - dt * 9))); if (e.v.lengthSq() < .3) { e.still += dt; e.v.set(0, 0, 0); e.w.set(0, 0, 0); } } } } };
+}

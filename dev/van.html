@@ -1,0 +1,24 @@
+<!doctype html><meta charset=utf-8><title>van</title><link rel=stylesheet href="../css/style.css"><style>html,body{margin:0;background:#000;overflow:hidden}canvas#c{display:block;width:100vw;height:100vh}</style><canvas id=c></canvas><div id=ui></div>
+<script type=importmap>{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<script type=module>
+// The van as the place where you arm yourself, without the rest of the game. ?level=0..2 &fast=1 &forest=1 &auto=1 (runs by itself, for a real browser)
+// window.L = the loadout, run(seconds) without drawing, pose(...) snap(name): see the end.
+import * as THREE from 'three'; import { createGfx } from '../src/gfx.js'; import { createTerrain } from '../src/terrain.js'; import { createEvents } from '../src/events.js'; import { createGuns } from '../src/guns.js'; import { createVehicles } from '../src/vehicles.js'; import { createKit } from '../src/kit.js'; import { createSignal } from '../src/signal.js'; import { createInput } from '../src/input.js'; import { createLoadout } from '../src/loadout.js';
+const q = new URLSearchParams(location.search), n = (k, d) => q.has(k) ? +q.get(k) : d, t0 = performance.now(), quality = { level: n('level', 1) }, gfx = createGfx(document.getElementById('c'), quality, { fast: !!n('fast', 0), fixed: true });
+const ctx = { THREE, renderer: gfx.renderer, scene: gfx.scene, camera: gfx.camera, sun: gfx.sun, gfx, quality, settings: {}, state: { time: 0 }, events: createEvents(), keepClear: [], targets: [] }, T = ctx.terrain = createTerrain(ctx); window.ctx = ctx; window.THREE = THREE; await Promise.all([gfx.ready, T.ready]);
+if (n('forest', 0)) { const { createForest } = await import('../src/forest.js'); ctx.forest = createForest(ctx); await ctx.forest.ready; }
+ctx.input = createInput(document.getElementById('c')); ctx.kit = createKit(ctx); try { ctx.signal = createSignal(ctx); } catch (e) { console.warn(e.message); }
+const guns = ctx.guns = createGuns(ctx), veh = ctx.vehicles = createVehicles(ctx); if (n('people', 1)) { const { createPeople } = await import('../src/people.js'); ctx.people = createPeople(ctx); }
+await Promise.all([guns.ready, veh.ready, ctx.people?.ready]); console.log('loaded', Math.round(performance.now() - t0), 'ms');
+const s = Array.isArray(T.start) ? { x: T.start[0], z: T.start[1], yaw: n('yaw', 0) } : T.start || { x: 0, z: 0, yaw: 0 }, van = veh.make('van').place(s.x, s.z, s.yaw ?? 0), L = ctx.loadout = createLoadout(ctx), cam = gfx.camera; window.L = L; window.van = van; window.gfx = gfx;
+const each = dt => { ctx.input.poll?.(dt); ctx.state.time += dt; veh.update(dt); guns.update(dt); L.update(dt); ctx.input.flush?.(); T.update?.(cam.position); ctx.forest?.update?.(dt, cam.position, ctx.state.wind || 0); };
+window.run = (secs, dt = 1 / 30) => { for (let t = 0; t < secs; t += dt) each(dt); };
+const told = new Set(), whole = () => gfx.scene.traverse(o => { if ((o.isMesh || o.isPoints || o.isLine) && (!o.geometry || !o.material)) { const n = `${o.name || o.type} in ${o.parent?.name} in ${o.parent?.parent?.name}: no ${o.geometry ? 'material' : 'geometry'}`; if (!told.has(n)) { told.add(n); console.warn('HOLE', n); } o.visible = false; } });
+window.draw = async (frames = 3) => { whole(); for (let i = 0; i < frames; i++) { gfx.render(1 / 60); gfx.renderer.getContext().finish(); await new Promise(r => setTimeout(r)); } };
+window.snap = async (name, frames = n('fast', 0) ? 1 : 10) => { await draw(frames - 1); gfx.render(1 / 60); save(name, document.getElementById('c').toDataURL('image/jpeg', .92)); };
+window.at = (x, y, z) => { van.root.updateMatrixWorld(true); return new THREE.Vector3(x, y, z).applyMatrix4(van.root.matrixWorld); };          // van space: x right, y up, front is -z
+window.from = (x, y, z, tx, ty, tz, fov = 60) => { cam.position.copy(at(x, y, z)); cam.up.set(0, 1, 0); cam.fov = fov; cam.updateProjectionMatrix(); cam.lookAt(at(tx, ty, tz)); cam.updateMatrixWorld(); T.update?.(cam.position); };
+if (n('auto', 0)) { L.open({ van, onDone: l => console.log(JSON.stringify(l.load)) }); let l = performance.now(); gfx.renderer.setAnimationLoop(t => { each(Math.min(.05, (t - l) / 1000)); l = t; gfx.render(1 / 60); }); }
+for (let i = 0; i < 400 && !van.root.getObjectByName('bay'); i++) { veh.update(1 / 30); await new Promise(r => setTimeout(r, 50)); } if (n('guns', 1)) await guns.need?.(['bolt', 'lever', 'hush', 'm4', 'smart', 'dmr', 'xbow', 'pump', 'dshot', 'at20', 'gl', 'pistol', 'revolver', 'sling', 'jamgun', 'medkit', 'map']);
+window.ok = window.ready = true;
+</script>

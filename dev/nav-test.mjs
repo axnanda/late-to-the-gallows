@@ -1,0 +1,22 @@
+// Ways: node dev/nav-test.mjs. Real terrain, the outpost plan, a stand-in forest.
+import { threadMs } from '../tools/enemy/clock.mjs'; import { createNav } from '../src/nav.js'; import { fakeWorld, rng } from '../tools/enemy/fake-world.mjs';
+let bad = 0; const check = (ok, name, info = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '   [' + info + ']' : ''}`); if (!ok) bad++; };
+const w = fakeWorld(1), P = w.plan, len = p => { let l = 0; for (let i = 1; i < p.length; i++) l += Math.hypot(p[i].x - p[i - 1].x, p[i].z - p[i - 1].z); return l; };
+const extra = []; let gone = new Set();
+const world = { height: w.height, floor: P.floor, circles: (x, z, r, o) => { w.trees(x, z, r, o); for (const e of extra) if (!e.c && Math.hypot(e.x - x, e.z - z) < r + e.r) o.push(e); return o; }, boxes: (x, z, r, o) => { for (const b of P.boxes) if (!gone.has(b) && Math.hypot(b.x - x, b.z - z) < r + b.rad) o.push(b); for (const e of extra) if (e.c !== undefined && Math.hypot(e.x - x, e.z - z) < r + 4) o.push(e); return o; } };
+const at = (a, b) => ({ x: P.x + a * .72 - b * .694, z: P.z - a * .694 - b * .72 });
+const nav = createNav(world), walk = (p, r, high) => { let hits = 0, n = 0; for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i], d = Math.hypot(b.x - a.x, b.z - a.z), m = Math.ceil(d / .2); if (b.hop) continue; for (let k = 0; k <= m; k++) { const x = a.x + (b.x - a.x) * k / m, z = a.z + (b.z - a.z) * k / m; n++; if (P.blocked(x, z, r)) hits++; } } return [hits, n]; };
+
+// into the barn through a door, not a wall
+{ const out = at(0, 48), inn = at(-1, 23), t = performance.now(), p = nav.path(out, inn, { size: 'person' }), ms = performance.now() - t, [h, n] = walk(p, .24); check(p?.ok && h === 0, 'a person walks into the barn through a door', `${len(p).toFixed(0)} m, ${p.length} points, ${h}/${n} samples in a wall, ${ms.toFixed(1)} ms cold`); }
+{ const a = at(14, -15), b = at(12, -21), p = nav.path(a, b); const [h] = walk(p, .24); check(p?.ok && h === 0, 'and into the farmhouse', `${len(p).toFixed(0)} m`); }
+// stone wall: person hops, machine goes round
+{ const a = at(33, -5), b = at(33, -13), p = nav.path(a, b), m = nav.path(a, b, { size: 'small' }), wd = nav.path(a, b, { size: 'wide' }); check(p.some(q => q.hop) && len(p) < 14, 'a person climbs over a stone wall', `${len(p).toFixed(0)} m`); check(m.ok && !m.some(q => q.hop) && len(m) > len(p) + 5, 'a machine walks round it', `small ${len(m).toFixed(0)} m, wide ${len(wd).toFixed(0)} m`); }
+// long way across the hill
+{ const a = at(-10, 5), b = { x: 20, z: -300 }, n0 = nav.stats.built, t = performance.now(), p = nav.path(a, b), ms = performance.now() - t; check(p?.ok, 'a way over the whole hill', `${len(p).toFixed(0)} m, straight ${Math.hypot(a.x - b.x, a.z - b.z).toFixed(0)} m, ${nav.stats.built - n0} sectors built, ${ms.toFixed(0)} ms in one go`); }
+// a hole in a wall is a new way; a barricade shuts one
+{ const a = at(-30, 6), b = at(-30, 18), l0 = len(nav.path(a, b, { size: 'small' })); const c = at(-30, 15); for (const x of P.boxes) if (x.kind === 'wire' && Math.hypot(x.x - c.x, x.z - c.z) < 3.4) { gone.add(x); nav.touch(x.x, x.z, x.rad); } nav.update(1e9); const l1 = len(nav.path(a, b, { size: 'small' })); check(l1 < l0 - 5, 'a cut fence is a new way', `${l0.toFixed(0)} m before, ${l1.toFixed(0)} m after`);
+  extra.push({ x: c.x, z: c.z, c: P.buildings[0] ? Math.cos(P.buildings[0].yaw) : 1, s: Math.sin(P.buildings[0].yaw), hx: 5, hz: .3, y0: w.height(c.x, c.z) - .3, y1: w.height(c.x, c.z) + 2, rad: 5 }); nav.touch(c.x, c.z, 5); nav.update(1e9); const l2 = len(nav.path(a, b, { size: 'small' })); check(l2 > l1 + 5, 'a barricade shuts it again', `${l2.toFixed(0)} m`); }
+// sixty walkers asking at once: the work is spread
+{ const r = rng(5), us = []; for (let i = 0; i < 60; i++) { const a = at(-50 + r() * 100, -50 + r() * 100); us.push({ x: a.x, z: a.z, walker: i % 5 ? 0 : 1, id: i }); } nav.warm(P.x, P.z, 120); while (nav.wish) nav.update(5000); const t = []; for (const u of us) { const b = at(-60 + r() * 120, -60 + r() * 120); nav.request(u, b.x, b.z); } let f = 0; while (nav.waiting) { const s = threadMs(); nav.update(500); t.push(threadMs() - s); f++; } t.sort((a, b) => a - b); check(f < 90, 'sixty requests are served', `${f} frames, median ${t[t.length >> 1].toFixed(2)} ms, worst ${t.at(-1).toFixed(2)} ms, ${us.filter(u => u.pathOk).length}/60 reached`); }
+console.log(bad ? bad + ' failed' : 'all passed', JSON.stringify(nav.stats)); process.exit(bad ? 1 : 0);

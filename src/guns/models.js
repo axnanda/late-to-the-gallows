@@ -1,0 +1,52 @@
+// The gun rack: loads guns when they are asked for, hands out copies with sockets and moving parts.
+//   const rack = createModels(ctx, mats); rack.model(id, {lod: 1, hand: true}) -> Group (fills itself when the file is there)      await rack.need(id | [ids])
+//   group.userData: id, sockets {grip fore muzzle sight eject mag butt rail barrel stock front bipod}, by {name: node}, parts, move(name, k), heat, cycle
+import * as THREE from 'three'; import { MOVES, HOLD } from './specs.js';
+const V3 = THREE.Vector3, Q = THREE.Quaternion;
+export const GUNS = ['bolt', 'lever', 'hush', 'm4', 'smart', 'dmr', 'xbow', 'pump', 'dshot', 'at20', 'gl', 'pistol', 'revolver', 'sling', 'jamgun'];
+const KITS = new Set(['scope4', 'thermo', 'nods', 'lrf', 'foil', 'ice', 'doll', 'bait', 'smoke', 'smoke2', 'mistnet', 'trip', 'orange', 'suit2', 'print', 'dazzle', 'radio', 'scanner', 'lamp', 'compass', 'tools', 'bandage', 'medkit', 'pouch', 'roll', 'tourniquet', 'cuff', 'charge', 'kite', 'oven', 'arrow', 'round40']);
+const LONG = new Set(['bolt', 'lever', 'hush', 'm4', 'smart', 'dmr', 'xbow', 'pump', 'dshot', 'at20', 'gl']);
+export const SOCKETS = ['grip', 'fore', 'muzzle', 'sight', 'eject', 'mag', 'butt', 'rail', 'barrel', 'stock', 'front', 'bipod', 'side', 'under', 'load', 'nock', 'charge'];
+export function createModels(ctx, mats, { loadGlb, special = {}, old = null }) {
+  const proto = {}, busy = {}, waiting = []; let lite = null, kit = null;
+  const glassy = n => { for (const k in special) if (n.startsWith(k)) return special[k]; return null; };
+  function dressUp(root, hand) {                                          // meshes from the file: ours is one material, glass and screens have theirs (by the name of the part)
+    root.traverse(o => { if (!o.isMesh) return; const s = glassy(o.name) || glassy(o.parent?.name || ''); if (s) { o.material = s; o.castShadow = false; o.receiveShadow = false; o.renderOrder = 41; return; } const map = o.material.map || o.userData.gmap; if (map?.userData.packed) map.colorSpace = THREE.NoColorSpace; else if (map && map.colorSpace !== THREE.NoColorSpace) { map.colorSpace = THREE.NoColorSpace; map.anisotropy = 4; map.userData.keep = true; map.needsUpdate = true; } o.userData.gmap = null; o.material = map ? mats.of(map, { hand }) : mats.lite; o.castShadow = o.receiveShadow = true; });
+  }
+  async function fetchGun(id) {
+    const scene = await loadGlb(`guns-${id}.glb`), g = new THREE.Group(); g.name = id; for (const c of [...scene.children]) g.add(c); const h = g.clone(true); h.traverse(o => { if (o.isMesh) o.userData = {}; }); dressUp(h, true); dressUp(g, false); proto[id] = { w: g, h }; return proto[id];
+  }
+  async function fetchKit() { const s = await loadGlb('kit.glb'); const by = {}; for (const c of [...s.children]) { const n = c.userData.name || c.name, i = n.search(/[:.]/), id = i < 0 ? n : n.slice(0, i), g = by[id] ||= new THREE.Group(); g.name = id; c.name = i < 0 ? 'body' : n.slice(i + 1); g.add(c); } kit = by; for (const id in by) { const h = by[id].clone(true); dressUp(h, true); dressUp(by[id], false); proto[id] = { w: by[id], h }; } return by; }
+  // the scans of the first build that are still good: map, glasses, jar, flares, quad, deck ...
+  const OLD = new Set(['map', 'binos', 'mud', 'flare', 'flare1', 'radio_scrap', 'visor', 'drone', 'deck', 'jammer', 'ghillie', 'suit', 'ammo20']), BYMAT = { deckscreen: 'x_deck', lens: 'x_lens', led: 'x_led', map: 'x_paper', jar: 'x_jar', visorlens: 'x_visor' };
+  async function fetchOld() { const s = await loadGlb('gear_kit.glb'); s.traverse(o => { if (!o.isMesh) return; const q = special[BYMAT[o.material.name]]; if (q) { o.material = q; o.castShadow = false; } else { if (o.name === 'binos') { o.material = o.material.clone(); o.material.userData = {}; o.material.color.setRGB(.115, .30, .43); } if (!o.material.userData.seen) { o.material.userData.seen = true; ctx.gfx?.setupMaterial?.(o.material, {}); } o.castShadow = o.receiveShadow = true; } }); for (const id of OLD) { const n = s.getObjectByName(id); if (!n) continue; const g = new THREE.Group(), k = n.clone(true); g.name = id; k.name = 'body'; k.position.set(0, 0, 0); g.add(k); proto[id] = { w: g, h: g }; } return proto; }
+  const need = id => { if (Array.isArray(id)) return Promise.all(id.map(need)); if (proto[id]) return Promise.resolve(proto[id]); const k = GUNS.includes(id) ? id : OLD.has(id) ? 'old' : 'kit'; return busy[k] ||= (k === 'kit' ? fetchKit() : k === 'old' ? fetchOld() : fetchGun(id)).then(x => { settle(); return x; }).catch(e => { console.warn('guns:', id, e.message); delete busy[k]; return null; }); };
+  function settle() { for (let i = waiting.length; i--;) { const w = waiting[i], g = w.ref.deref(); if (!g) { waiting.splice(i, 1); continue; } if (w.lod ? !lite?.[w.id] : !proto[w.id]) continue; waiting.splice(i, 1); fill(g, w.id, w.o); g.userData.filled?.(g); } }
+  function fill(g, id, o) {
+    const src = o.lod ? lite[id] : o.hand ? proto[id].h : proto[id].w; if (!src) return g; const st = g.userData.standin; if (st) { g.remove(st); g.userData.standin = null; } let into = g; if (!o.lod && !o.hand && lite?.[id]) { const u = g.userData, f = u.far = st || lite[id].clone(true); f.visible = false; u.near = into = new THREE.Group(); into.name = 'near'; g.add(into, f); afar.push(new WeakRef(g)); } const c = src.clone(true); for (const k of [...c.children]) into.add(k);
+    const by = {}, s = {}, rest = new Map(), u = g.userData; into.traverse(n => { if (n !== into && !by[n.name]) by[n.name] = n; }); for (const k of SOCKETS) { const n = by[k + '_s'] || by[k]; if (n && !n.isMesh) s[k] = n; } if (by.mag_s) s.mag = by.mag_s; if (!o.hand && LONG.has(id)) { const H = HOLD[id] || {}, n = new THREE.Object3D(); n.name = 'palm'; n.position.copy(s.grip?.position || ax.set(0, 0, 0)); if (H.stock) { n.position.x += .005; n.position.y -= .035; n.position.z += .038; } else { n.position.x += .011; n.position.y -= .066 - (H.gy || 0); n.position.z += .009 + (H.gz ?? .006); } into.add(n); s.grip = n; }   // others hold by the middle of the handle, not by the web of the hand
+    Object.assign(u, { by, sockets: s, rest, moves: MOVES[id] || {}, magMesh: by.mag?.isMesh ? by.mag : null, slide: by.slide || null, carrier: by.charge || null, bolts: by.bolt ? [by.bolt] : [] }); for (const k in u.moves) if (by[k]) rest.set(by[k], { p: by[k].position.clone(), q: by[k].quaternion.clone() });
+    for (const k in u.moves) { const o = u.moves[k].in, n = by[k], q0 = by[o]; if (o && n && q0 && n.parent !== q0) { n.position.sub(q0.position); q0.add(n); rest.set(n, { p: n.position.clone(), q: n.quaternion.clone() }); } }
+    u.at = {}; const own = {
+      string: k => { const a = by.string0, b = by.string1; if (!a || !b) return; a.visible = k < .02; b.visible = !a.visible; const r = rest.get(b) || rest.set(b, { p: b.position.clone(), q: b.quaternion.clone() }).get(b), zd = r.p.z, z0 = a.position.z, zw = z0 - .012, z = z0 + (zd - z0) * k; b.position.z = z; b.scale.z = Math.max(.02, (zw - z) / (zw - zd)); },
+      pull: k => { const p = by.pouch; if (!p) return; const r = rest.get(p) || rest.set(p, { p: p.position.clone(), q: p.quaternion.clone() }).get(p); p.position.z = r.p.z + .34 * k; if (by.round) by.round.position.z = p.position.z; for (const n of ['bandL', 'bandR']) if (by[n]) by[n].scale.z = (p.position.z - by[n].position.z) / (r.p.z - by[n].position.z); } };
+    u.move = (name, k) => { const m = u.moves[name]; if (!m) return; if (u.at[name] === k) return; u.at[name] = k; if (m.fn) return own[m.fn](k); const n = by[name], r = rest.get(n); if (!r) return; n.position.copy(r.p); n.quaternion.copy(r.q); if (m.r) { q.setFromAxisAngle(ax.set(...m.r), m.a * (m.t2 ? Math.min(1, k * m.t2) : k)); n.quaternion.premultiply(q); } if (m.t) { const e = m.after ? Math.max(0, (k - m.after) / (1 - m.after)) : k; n.position.x += m.t[0] * e; n.position.y += m.t[1] * e; n.position.z += m.t[2] * e; } };
+    u.home = name => rest.get(by[name])?.p || by[name]?.position || null; u.rest = rest;
+    if (u.moves.bipodL) { u.bipod = k => { u.move('bipodL', 1 - k); u.move('bipodR', 1 - k); }; u.bipod(0); } if (by.rotor0) u.rotors = [0, 1, 2, 3].map(i => by['rotor' + i]).filter(Boolean); u.ready = true; return g;
+  }
+  const q = new Q(), ax = new V3();
+  // far away a gun is one light mesh; nobody has to ask for it
+  const afar = []; let turn = 0; const view = cam => { if (!cam || !afar.length) return; const n = Math.ceil(afar.length / 6), c = cam.matrixWorld.elements, z = Math.max(.12, Math.tan((cam.fov || 60) * Math.PI / 360) / .6); for (let i = 0; i < n; i++) { const j = turn++ % afar.length, g = afar[j].deref(); if (!g) { afar.splice(j, 1); if (!afar.length) return; continue; } const e = g.matrixWorld.elements, u = g.userData, d = Math.hypot(e[12] - c[12], e[13] - c[13], e[14] - c[14]) * z, far = d > (u.isFar ? 4.2 : 5); if (far !== u.isFar) { u.isFar = far; u.far.visible = far; u.near.visible = !far; } } };
+  let resting = null; const rest = () => resting ||= (async () => { for (const id of ['mud', 'medkit', ...GUNS]) if (!proto[id]) { await need(id); await new Promise(r => setTimeout(r, 60)); } })();
+  const api = {
+    need, proto, rest, view, lite: () => mats.lite, has: id => !!proto[id], old: id => old?.has(id),
+    // the light one stands in until the real one is there: whoever measures it gets the right size at once
+    model(id, o = {}) {
+      if (!GUNS.includes(id) && !OLD.has(id) && !proto[id] && !(kit ? kit[id] : KITS.has(id) || /^part_/.test(id))) return null;
+      const g = new THREE.Group(); g.name = id; g.userData = { id, sockets: {}, heat: 0, by: {}, rest: new Map(), bolts: [], parts: {}, moves: {}, at: {}, cycle: 0, hot: 0, move() {}, lod: o.lod || 0 }; if (o.lod && !GUNS.includes(id)) o = { ...o, lod: 0 };
+      if (o.lod ? lite?.[id] : proto[id]) return fill(g, id, o); waiting.push({ ref: new WeakRef(g), id, o, lod: o.lod }); if (!o.lod) { const l = lite?.[id]; if (l) g.add(g.userData.standin = l.clone(true)); need(id); } return g;
+    },
+    async start(ids) { await mats.ready; await Promise.all([loadGlb('guns-lite.glb').then(s => { lite = {}; for (const c of [...s.children]) { const g = new THREE.Group(); g.name = c.name; const m = c; m.position.set(0, 0, 0); m.name = 'body'; m.material = mats.lite; m.castShadow = m.receiveShadow = true; g.add(m); const src = c; lite[g.name] = g; void src; } settle(); }).catch(e => console.warn('guns: no light set', e.message)), need(ids)]); }
+  };
+  return api;
+}

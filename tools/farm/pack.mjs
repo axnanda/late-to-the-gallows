@@ -1,0 +1,24 @@
+// node tools/farm/pack.mjs [names...]: builds the farm's structures, works out joints and loads, puts them into assets/farm/farm.bin
+import { readFileSync } from 'node:fs'; import { put } from './bundle.mjs'; import { gzipSync } from 'node:zlib';
+import { createMatter } from '../../src/matter/index.js'; import { packStructure, openStructure } from '../../src/matter/structure.js'; import { prepare, toLinear } from '../../src/matter/things.js';
+import { BUILDINGS } from './buildings.mjs'; import { stand, proof } from './firm.mjs';
+const want = process.argv.slice(2);
+const M = createMatter({ state: {}, events: { emit() {} }, terrain: { height: () => 0 } }, { draw: false, wasm: readFileSync(new URL('../../vendor/rapier/rapier.wasm', import.meta.url)) }); await M.ready;
+import { settle } from './settle.mjs'; import { expose } from './expose.mjs'; import * as LAY from '../../src/farm/layout.js'; const EARTH = new Set([...LAY.HOUSES.filter(h => h.ground).map(h => h.id), 'yard', 'crib', 'well', 'silo', 'fence', 'mast', 'guyfoot', 'linepost', 'linehead', 'genset', 'fueltank', 'dockbarn', 'dockshed', 'doghouse', 'antennas', 'trailer', 'server', 'booth', 'latrine']);
+const skin = p => p.shape === 'plank' && Math.min(...p.size) < .05 && !p.tags?.has('thing'), turnOf = (p, q) => Math.abs(p.q.x * q.q.x + p.q.y * q.q.y + p.q.z * q.q.z + p.q.w * q.q.w);
+// The painter multiplies a colour with the material's own tint: plastic, electronics and battery cells would all be black. (tools/places/pack.mjs does the same.)
+const TINT = { plastic: [.075, .08, .08], electronics: [.2, .21, .2], battery: [.12, .12, .13] }, bright = p => { const t = TINT[p.mat]; if (t && typeof p.color === 'string' && !(p.tags || []).some(g => /^(led|bulb|screen|heater|beacon|lamp)$/.test(g))) p.color = toLinear(p.color).map((v, i) => Math.round(v / t[i] * 1e3) / 1e3); };
+for (const id in BUILDINGS) { if (want.length && !want.includes(id)) continue; const t0 = Date.now(); let bp = BUILDINGS[id](), pre, P, all, own = new Map(); (bp.leaves || []).forEach((l, i) => l.forEach(k => own.set(k, i + 1))); delete bp.leaves; bp.parts.forEach(bright); let moved = 0;
+  for (let round = 0; ; round++) { bp = { ...bp }; for (const p of bp.parts) if (p.tags?.includes('foot')) p.anchor = true; pre = prepare(bp); P = pre.P; all = pre.bonds.length;
+    pre.bonds = pre.bonds.filter(([a, b, , , , A]) => { const p = P[a], q = P[b], da = own.get(p.id) || 0, db = own.get(q.id) || 0; if (da !== db) return false; if (da) return true; if (p.anchor && q.anchor) return false; if (skin(p) && skin(q) && turnOf(p, q) > .999) return A > .02; return true; });
+    if (round === 4 || bp.loose) break; const r = settle(P, bp.parts, pre.bonds, p => own.has(p.id), { earth: EARTH.has(id) }); moved += r.moved; if (!r.moved) break; }
+  if (moved) console.log(`  ${moved} pieces set down`);
+  for (const b of pre.bonds) if (P[b[0]].tags?.has('lie') || P[b[1]].tags?.has('lie') || P[b[0]].mat.id === 'hay' || P[b[1]].mat.id === 'hay') { b[2] = 'rest'; b[6] = Math.max(10, Math.min(b[6] * .1, 60)); }
+  const kinds = {}; for (const [a, b] of pre.bonds) { const k = [P[a], P[b]].map(p => p.shape + (skin(p) ? '.thin' : '')).sort().join('-'); kinds[k] = (kinds[k] || 0) + 1; }
+  if (process.env.KINDS) console.log(kinds);
+  // parts that touch nothing would hang in the air: name them, drop nothing silently
+  const n = new Array(P.length).fill(0); for (const [a, b] of pre.bonds) { n[a]++; n[b]++; } const adj = P.map(() => []); for (const [a, b] of pre.bonds) { adj[a].push(b); adj[b].push(a); } const seen = new Set(), q = P.map((p, i) => p.anchor || own.has(p.id) || bp.loose && i === 0 ? i : -1).filter(i => i >= 0); q.forEach(i => seen.add(i)); while (q.length) for (const j of adj[q.pop()]) if (!seen.has(j)) { seen.add(j); q.push(j); } const lost = P.map((p, i) => i).filter(i => !seen.has(i));
+  const by = {}; for (const i of lost) { const s = bp.parts[i], k = `${s.shape} ${s.mat} ${(s.tags || []).join('+')}`; (by[k] ||= []).push(s.at.map(v => v.toFixed(2)).join(',')); } if (lost.length) console.log(`  ${lost.length} parts reach no ground:`, Object.entries(by).map(([k, v]) => `${k} x${v.length} e.g. ${v.slice(0, 3).join(' ; ')}`).join('\n    '));
+  console.log('  seen from outside:', JSON.stringify(expose(M, bp, P)));
+  let u8 = new Uint8Array(packStructure(bp, M)); if (!bp.loose) { const [before, all] = proof(M, u8), f = stand(M, u8), lost = f.lost; u8 = f.u8; console.log(`  ${lost ? 'FALLS' : 'stands'}: touched, ${lost} of ${all} parts come loose (${before} before), ${f.raised} joints raised, ${f.rounds} rounds, ${f.times} times`); } put(id, u8); const m = {}; for (const p of bp.parts) m[p.shape] = (m[p.shape] || 0) + 1; console.log(`${id}: ${P.length} parts, ${pre.bonds.length} bonds (of ${all}), ${(u8.length / 1024).toFixed(0)} kB, gz ${(gzipSync(u8).length / 1024).toFixed(0)} kB, ${Date.now() - t0} ms`, JSON.stringify(m)); }
+process.exit(0);

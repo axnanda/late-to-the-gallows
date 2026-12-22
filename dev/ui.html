@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Interface test</title><link rel="stylesheet" href="../css/style.css">
+<style>canvas#c{position:fixed;inset:0;width:100vw;height:100vh;display:block}#bg{position:fixed;inset:0;background-size:cover;background-position:center}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script></head><body><div id="bg"></div><canvas id="c"></canvas><div id="ui"></div>
+<script type="module">
+// ?s=loadout|title|hud|pause|end  &stand=1 uses stand-in van and gear  &bg=<picture under the page>  &gfx=1 draws the real world behind
+import * as THREE from 'three'; import { createEvents } from '../src/events.js'; const q = new URLSearchParams(location.search), s = q.get('s') || 'loadout', stand = q.has('stand'); window.THREE = THREE;
+if (q.get('bg')) document.getElementById('bg').style.backgroundImage = `url(${q.get('bg')})`;
+const canvas = document.getElementById('c'), ctx = { THREE, events: createEvents(), quality: { level: 1 }, state: {}, keepClear: [] }; window.ctx = ctx; const try_ = async (m, f) => { try { return await f(await import(m)); } catch (e) { console.warn(m, e.message); return null; } };
+let draw = () => {};
+if (s === 'loadout') {
+  await document.fonts.load('20px "Covered By Your Grace"'); const S = await import('./ui-stand.js');
+  if (q.has('gfx')) { const { createGfx } = await import('../src/gfx.js'), { createTerrain } = await import('../src/terrain.js'), g = ctx.gfx = createGfx(canvas, ctx.quality, { fixed: true, pixelRatio: 1 }); Object.assign(ctx, { renderer: g.renderer, scene: g.scene, camera: g.camera, sun: g.sun }); ctx.terrain = createTerrain(ctx); await Promise.all([g.ready, ctx.terrain.ready]); draw = dt => { ctx.terrain.update?.(ctx.camera.position); g.render(dt); }; }
+  else { const r = ctx.renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); r.setSize(innerWidth, innerHeight, false); r.toneMapping = THREE.AgXToneMapping; r.toneMappingExposure = 1.15; r.shadowMap.enabled = true; ctx.scene = new THREE.Scene(); ctx.scene.background = new THREE.Color(0x2a2c2d); ctx.camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, .05, 100); ctx.scene.add(new THREE.HemisphereLight(0xb8c4d6, 0x54452f, 1.1)); const d = new THREE.DirectionalLight(0xffdcb0, 1.6); d.position.set(2, 4, 6); d.castShadow = true; d.shadow.normalBias = .03; ctx.scene.add(d); draw = () => r.render(ctx.scene, ctx.camera); }
+  if (!stand) { ctx.guns = await try_('../src/guns.js', async m => { const g = m.createGuns(ctx); await g.ready; return g; }); ctx.vehicles = await try_('../src/vehicles.js', async m => { const v = m.createVehicles(ctx); await v.ready; return v; }); }
+  ctx.guns ||= S.standGuns(THREE); const van = ctx.vehicles ? ctx.vehicles.make('van') : S.standVan(THREE); if (!van.root.parent) ctx.scene.add(van.root); if (ctx.terrain) { const [x, z] = ctx.terrain.start; van.pos.set?.(x, ctx.terrain.height(x, z), z); van.root.position.set(x, ctx.terrain.height(x, z), z); } window.van = van;
+  if (q.get('glb')) { const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'), g = await new GLTFLoader().loadAsync(q.get('glb')); for (const c of [...van.root.children]) if (c.isMesh) c.removeFromParent(); van.root.add(g.scene); g.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.material.side = 2; } }); const H = []; g.scene.traverse(o => { if (/^door[LR](_glass|_in)?$/.test(o.name)) H.push(o); }); van.openDoors = k => H.forEach(h => { h.rotation.y = (h.position.x < 0 ? -1 : 1) * 1.95 * k; }); console.log('hinges', H.map(h => h.name + h.position.x.toFixed(2)).join()); }
+  const { createLoadout } = await import('../src/loadout.js'), L = window.L = createLoadout(ctx); L.open({ van, way: q.get('way') || 'quiet', onDone: r => { window.done = r; } });
+  window.run = async (sec, id) => { if (id) L.look(id); for (let i = 0; i < sec * 30; i++) L.update(1 / 30); await new Promise(r => setTimeout(r, 900)); L.update(1 / 30); draw(1 / 30); if (ctx.gfx) for (let i = 0; i < 3; i++) draw(.1); return { focus: L.focus, items: L.items }; };
+}
+if (s !== 'loadout') { const m = await import('./ui-hud.js'); await m.default(s, q, ctx); }
+window.ok = 1;
+</script></body></html>

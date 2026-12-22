@@ -1,0 +1,31 @@
+// Networks: electricity and data links share one graph. Things joined by wires (links of type wire), by touching metal of the same thing, or by radio
+// between two antennas with a free path form one net. Cut, burn or pull a wire down and the net falls in two.
+//   power: state.source W (needs state.on !== false, and charge Wh or litres of fuel if it has them), state.watts W a load wants; result state.powered
+//   data:  state.link true makes a hub; everything connected to a hub gets state.linked. state.antenna = range in metres makes a radio hop.
+import { V, dist2 } from './math.js';
+export function createNets(M) {
+  let dirty = true, t = 0; const extra = { power: new Map(), data: new Map() }, wires = [], ears = { power: new Set(), data: new Set() }, group = { power: new Map(), data: new Map() }, A = V(), B = V();
+  const N = { stale() { dirty = true; }, groups: group };
+  const kindOf = l => l.data || 'power', conducts = (o, type) => type !== 'power' || !(o.tags?.has('switch') && o.state?.on === false);
+  // a free path for radio: terrain and distance; jammers with state.jam = metres
+  function radio(a, b) { a.pos(A); b.pos(B); const r = Math.min(a.state.antenna, b.state.antenna), d2 = dist2(A, B); if (d2 > r * r) return false; const ha = a.state.mast ?? 1.5, hb = b.state.mast ?? 1.5; for (let i = 1; i < 12; i++) { const k = i / 12; if (M.height(A.x + (B.x - A.x) * k, A.z + (B.z - A.z) * k) > (A.y + ha) * (1 - k) + (B.y + hb) * k + 1.5) return false; } for (const t of M.things.things.values()) if (t.state.jam > 0 && (t.state.powered || t.state.on) && (dist2(t.pos(), A) < t.state.jam ** 2 || dist2(t.pos(), B) < t.state.jam ** 2)) return false; return true; }
+  function solve(type) {
+    const nodes = new Set(), edges = [], up = new Map(), root = x => { let r = x; while (up.get(r) !== r) r = up.get(r); while (up.get(x) !== r) { const n = up.get(x); up.set(x, r); x = n; } return r; }, node = o => { if (!nodes.has(o)) { nodes.add(o); up.set(o, o); } return o; };
+    for (const t of M.things.things.values()) { const s = t.state; if (type === 'power' ? s.source > 0 || s.watts > 0 || t.tags.has('switch') : s.link || s.antenna > 0 || s.needsLink) node(t); for (const l of t.links) if (l.type === 'wire' && !l.cut && kindOf(l) === type) { edges.push([node(l.a.thing), node(l.b.thing)]); } } for (const l of wires) if (!l.cut && l.data === type && l.a.thing && l.b.thing) edges.push([node(l.a.thing), node(l.b.thing)]);
+    for (const [o, ps] of extra[type]) { node(o); for (const p of ps) { if (p.gone) continue; edges.push([o, node(p)]); } } for (const [a, b] of edges) if (conducts(a, type) && conducts(b, type)) up.set(root(a), root(b)); if (type === 'data') { const R = [...nodes].filter(o => o.state?.antenna > 0 && o.state.on !== false && (o.state.watts ? o.state.powered : true)); for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) if (root(R[i]) !== root(R[j]) && radio(R[i], R[j])) up.set(root(R[i]), root(R[j])); }
+    const g = new Map(); for (const o of nodes) { const r = root(o); if (!g.has(r)) g.set(r, []); g.get(r).push(o); } const was = group[type], now = new Map(); let k = 0; for (const L of g.values()) { k++; for (const o of L) now.set(o, k); } group[type] = N.groups[type] = now; now.sets = [...g.values()]; if (sig(was) !== sig(now)) for (const f of ears[type]) f(now); return now;
+  }
+  const sig = m => (m.sets || []).map(L => L.map(o => o.uid ?? o.id).sort().join()).sort().join('|');
+  function flow(dt) {                                                                  // who gets electricity, and what that costs
+    for (const L of group.power.sets || []) { let have = 0, want = 0; const src = []; for (const o of L) { const s = o.state; if (o.gone || !s) continue; if (s.source > 0 && s.on !== false && !(s.charge <= 0) && !(s.runsOn && !(s.litres > 0))) { have += s.source; src.push(s); } if (s.watts > 0 && s.on !== false) want += s.watts; } const ok = have > 0 && have >= want, use = ok ? want / have : 0; for (const s of src) { if (s.charge !== undefined) s.charge = Math.max(0, s.charge - s.source * use * dt / 3600 * (M.timeRate || 1)); if (s.runsOn) s.litres = Math.max(0, s.litres - (.25 + use * .9) * dt / 3600 * (M.timeRate || 1)); }
+      for (const o of L) { const s = o.state; if (!s || !(s.watts > 0)) continue; const p = ok && s.on !== false; if (!!s.powered !== p) { s.powered = p; if (o.isThing) M.emit(o, p ? 'power_on' : 'power_off', null, {}); else o.power?.(p); if (s.antenna) dirty = true; } } }
+    for (const t of M.things.things.values()) { const s = t.state; if (s.watts > 0 && s.powered && !group.power.has(t)) { s.powered = false; M.emit(t, 'power_off', null, {}); } } for (const L of group.data.sets || []) { const hub = L.some(o => o.state?.link && o.state.powered !== false); for (const o of L) if (o.state && !!o.state.linked !== hub) { o.state.linked = hub; if (o.isThing) M.emit(o, hub ? 'link_on' : 'link_off', null, {}); else o.link?.(hub); } }
+  }
+  N.step = dt => { if ((t -= dt) > 0) return; t = .25; if (dirty || M.clock % 5 < .25) { dirty = false; solve('power'); solve('data'); } flow(.25); };
+  N.leap = s => { solve('power'); solve('data'); flow(s); };
+  N.wire = l => { wires.push(l); if (wires.length > 200) wires.splice(0, wires.length, ...wires.filter(q => !q.cut)); dirty = true; };
+  // For other modules: join any objects with {state, pos} into a net without a visible wire (a pole line of another module, a dock).
+  N.join = (type, a, b) => { const m = extra[type]; if (!m.has(a)) m.set(a, new Set()); m.get(a).add(b); dirty = true; return () => { m.get(a)?.delete(b); dirty = true; }; }; N.leave = o => { for (const k in extra) { extra[k].delete(o); for (const s of extra[k].values()) s.delete(o); } dirty = true; };
+  N.net = (type = 'power') => ({ connected: (a, b) => { if (dirty) { dirty = false; solve('power'); solve('data'); } const g = group[type]; return g.has(a) && g.get(a) === g.get(b); }, get nodes() { return [...group[type].keys()]; }, groups: () => group[type].sets || [], onChange: f => { ears[type].add(f); return () => ears[type].delete(f); }, join: (a, b) => N.join(type, a, b), leave: N.leave });
+  N.reset = () => { extra.power.clear(); extra.data.clear(); wires.length = 0; dirty = true; }; return N;
+}

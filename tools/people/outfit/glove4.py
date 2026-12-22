@@ -1,0 +1,14 @@
+# thin tracking gloves of the operators: stretch cloth, printed leads to the fingertips, a flat puck on the back of the hand
+import sys; sys.path.insert(0,sys.path[0]); from handlib import *; from fit import lathe,rbox,basis,place
+reset(); G=Glove(24); x,a_=G.x,G.a; V0=G.V0; F0=G.F0; s=G.s; f=G.fi; Vb=G.V; mm=1e-3
+wr=smoothstep(.012,-.004,x); h=.7*mm+.28*G.folds(.5)+wr*(.5*mm*np.sin(x*420+noise(V0,30,2,11)*4)*smoothstep(-.02,-.036,x)+.5*mm); cap=(G.on>.6)*smoothstep(.0005,-.0005,.011-np.minimum(np.abs(s[:,0]),.2)) if 0 else 0*x
+V1=lap(Vb+G.n*h[:,None],F0,1); Vg,Fg,uvg,wg,src=G.cut(V1,x>-.044); lp=max(loops(Fg,len(Vg)),key=len); Vg=G.even(Vg,Fg,lp,Hw-fa*.045,fa); q=.9*mm
+Vh,Fh,uvh,wh,sr=hem(Vg,Fg,uvg,wg,lp,[(.35*q,.45*q),(.0,.95*q),(-.8*q,1.1*q),(-1.6*q,.8*q),(-1.8*q,-.2*q),(-1.8*q,-4*mm),(-1.9*q,-14*mm)]); idx=src[sr]
+P=Piece('hands-thin',(2048,1024)); P.add(Vh,Fh,uvh,wh,detail=4,tag='glove')
+# puck: on the back, over the wrist end of the third bone
+back=(V0-Hw)@D; pt=Hw+X*.040+D*(back[(np.abs(x-.040)<.004)&(np.abs(a_)<.006)].max()+1.6*mm); wh_=G.wv if 0 else None; i=np.linalg.norm(Vg-pt,axis=1).argmin(); w1=wg[i:i+1]; M=basis(pt+D*1.5*mm,D,up=X); v,ff,u=rbox((.030,.038,.0075),.0028,3); P.add(place(M,v),ff,u,np.repeat(w1,len(v),0),detail=8,tag='puck',keep=.5); v,ff,u=lathe([(.0002,.0004),(.0011,.0004),(.0013,0)],8); P.add(place(M,v+[.009,.013,.0037]),ff,u,np.repeat(w1,len(v),0),detail=8,tag='led',keep=.3)
+P.build(rays=56,aod=.04,pad=8); g=HF(P,np.r_[idx,np.zeros(len(P.V)-len(idx),int)]); p=P.P; F_=lambda a:P.feat(np.r_[a[idx],np.zeros(len(P.V)-len(idx))]) if len(P.V)>len(idx) else P.feat(a[idx]); sdm=F_(G.sd); lb=F_(G.lab); cv=P.feat(np.r_[convex(Vh,Fh,10),np.zeros(len(P.V)-len(Vh))]); uvm=P.uvmap; tag={q_['tag']:i for i,q_ in enumerate(P.parts)}; part=P.part; gl=part==tag['glove']; palm=smoothstep(.02,-.02,lb); along=np.where(g.on>.5,g.s[...,0],g.x); n1,n2,n3=noise(p,60,3,21),noise(p,300,3,22),noise(p,1500,2,23)
+br=.5+.5*np.sin(uvm[...,0]*2*np.pi/(.95*mm))*np.sin(uvm[...,1]*2*np.pi/(.95*mm)); hh=.05*mm*br+.18*mm*np.exp(-(sdm/(.8*mm))**2)-.16*mm*np.exp(-(sdm/(.25*mm))**2); col=mix(S(118,120,118),S(58,60,62),palm*.9); lead=np.exp(-(np.abs(g.lat)/(.7*mm))**4)*(g.on>.5)*(g.cos>.0); col=mix(col,S(34,36,40),lead*.9); hh=hh+.12*mm*lead
+wear=np.clip(smoothstep(.05*mm,.5*mm,cv),0,1)*smoothstep(-.4,.4,n1+.4*n2+.1); col=mix(col,col*1.25+.01,wear*.25); gr=smoothstep(.1,.7,noise(p,38,4,33)+.3*palm); col=mix(col,S(84,74,62),.22*gr); col=col*(1+.05*n3+.06*n2+.10*(br-.5))[...,None]; rough=np.clip(.86+.05*n2-.25*lead,.4,.95)
+for t,c,rr in(('puck',S(46,48,50),.5),('led',S(70,190,120),.3)): m=part==tag[t]; col=np.where(m[...,None],c*(1+.05*n2)[...,None],col); hh=np.where(m,.03*mm*n3,hh); rough=np.where(m,rr,rough)
+col=col*mix(np.ones(3)*.34,np.ones(3),np.clip(P.ao,0,1)**1.2)[...,None if 0 else slice(None)]; P.finish(col,hh,rough,9000,lods=(.28,.08),mirror=list(range(len(P.parts))),err=(.003,.012,.03))

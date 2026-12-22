@@ -1,0 +1,5 @@
+// lets node resolve 'three' and 'three/addons/...' from vendor/, and fetch files of this folder
+import { registerHooks } from 'node:module'; import { readFile } from 'node:fs/promises'; import { existsSync } from 'node:fs';
+const V = new URL('../../vendor/', import.meta.url).href; const three = ['three/build/three.module.js', 'three.module.js', 'three/three.module.js'].find(f => existsSync(new URL(f, V)));
+registerHooks({ resolve(s, c, n) { if (s === 'three') return { url: V + three, shortCircuit: true }; if (s.startsWith('three/addons/')) return { url: V + three.replace(/build\/.*|three\.module\.js$/, '') + (existsSync(new URL('three/examples/jsm/', V)) ? 'examples/jsm/' : 'addons/') + s.slice(13), shortCircuit: true }; return n(s, c); } });
+const f0 = globalThis.fetch; globalThis.fetch = async (u, o) => { u = String(u); if (!u.startsWith('file:')) return f0(u, o); const b = await readFile(new URL(u)); return { ok: true, status: 200, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length), json: async () => JSON.parse(b), text: async () => String(b) }; };

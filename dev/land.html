@@ -1,0 +1,17 @@
+<!doctype html><meta charset=utf-8><title>land</title><style>html,body{margin:0;background:#000}canvas{display:block;width:100vw;height:100vh}</style><canvas id=c></canvas>
+<script type=importmap>{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<script type=module>
+// The ground, the stones and the water without the game. ?level= &fast=1 &stones=0 &water=0 &forest=1.  see(name, x, z, up, tx, tz, tup, fov, frames): eye at (x, ground + up, z) looking at (tx, ground + tup, tz)
+import * as THREE from 'three'; import { createGfx } from '../src/gfx.js'; import { createTerrain } from '../src/terrain.js'; import { createEvents } from '../src/events.js';
+const q = new URLSearchParams(location.search), n = (k, d) => q.has(k) ? +q.get(k) : d, t0 = performance.now(), took = {}, lap = k => { took[k] = Math.round(performance.now() - t0); };
+const quality = { level: n('level', 1) }, gfx = createGfx(document.getElementById('c'), quality, { fast: !!n('fast', 1), fixed: true, pixelRatio: 1 });
+const ctx = { THREE, renderer: gfx.renderer, scene: gfx.scene, camera: gfx.camera, sun: gfx.sun, gfx, quality, state: { time: 0, wind: { x: .8, z: .6, strength: .8 } }, events: createEvents(), keepClear: [] };
+const T = ctx.terrain = createTerrain(ctx); await Promise.all([gfx.ready, T.ready]); lap('terrain');
+if (n('water', 1)) { const m = await import('../src/water.js').catch(e => console.warn('no water', e)); if (m) { ctx.water = m.createWater(ctx); await ctx.water.ready; lap('water'); } }
+if (n('stones', 1)) { const m = await import('../src/stones.js'); ctx.stones = m.createStones(ctx); await ctx.stones.ready; lap('stones'); }
+if (n('forest', 0)) { const { createForest } = await import('../src/forest.js'); ctx.forest = createForest(ctx); await ctx.forest.ready; ctx.forest.instant = true; ctx.stones?.join(ctx.forest); lap('forest'); }
+const cam = gfx.camera, step = dt => { ctx.state.time += dt; T.update(cam.position); ctx.forest?.update(dt, cam.position, ctx.state.wind); ctx.stones?.update(dt); ctx.water?.update(dt); };
+const shot = async (name, frames = 1, dt = 1 / 30) => { let u; for (let i = 0; i < frames; i++) { step(dt); if (i < frames - 1) gfx.render(dt); } u = await gfx.snapshot(1, 'image/jpeg'); if (window.save) await save(name, u); return u; };
+Object.assign(window, { gfx, terrain: T, THREE, ctx, step, shot, took, see: async (name, x, z, up, tx, tz, tup = 1, fov = 55, frames = n('frames', 1)) => { cam.position.set(x, T.height(x, z) + up, z); cam.up.set(0, 1, 0); cam.lookAt(tx, T.height(tx, tz) + tup, tz); cam.fov = fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); T.update(cam.position); gfx.cut?.(); await shot(name, frames); } });
+console.log('loaded', JSON.stringify(took)); window.ok = true;
+</script>

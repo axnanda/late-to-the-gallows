@@ -1,0 +1,8 @@
+import fs from 'fs'; import path from 'path'; const [, , nm, f, nv0, ...cs] = process.argv; const { MeshoptEncoder: E } = await import(path.join(nm, 'meshoptimizer/meshopt_encoder.js').replace(/^/, 'file://')).catch(() => import('file://' + path.join(nm, 'meshoptimizer/index.js'))); await E.ready;
+const nv = +nv0, rd = k => fs.readFileSync(f + k), all = new Uint32Array(rd('x').buffer.slice(0)); let o = 0; const lods = cs.map(c => { const l = all.slice(o, o + +c); o += +c; return l; });
+// lod 0 decides the order of the vertices
+const first = lods[0].slice(); let [remap, uniq] = E.reorderMesh(first, true, true); lods[0] = first; for (let i = 1; i < 3; i++) { const l = lods[i]; for (let k = 0; k < l.length; k++) { if (remap[l[k]] === 0xffffffff) remap[l[k]] = uniq++; l[k] = remap[l[k]]; } }
+const out = []; let at = 0; const put = b => { const r = [at, b.length]; out.push(b); at += b.length; const p = (4 - at % 4) % 4; if (p) { out.push(new Uint8Array(p)); at += p; } return r; };
+const H = { verts: uniq, streams: {}, lods: [] }; for (const [k, name, s] of [['p', 'pos', 8], ['n', 'nor', 4], ['u', 'uv', 4], ['i', 'si', 4], ['w', 'sw', 4], ['t', 'part', 4]]) { const src = new Uint8Array(rd(k)), dst = new Uint8Array(uniq * s); for (let v = 0; v < nv; v++) { const t = remap[v]; if (t !== 0xffffffff) dst.set(src.subarray(v * s, v * s + s), t * s); } H.streams[name] = [...put(E.encodeVertexBuffer(dst, uniq, s)), s]; }
+for (const l of lods) { const m = l.slice(); if (l !== lods[0]) { /* keep vertex order, only improve locality of triangles */ } H.lods.push([...put(E.encodeIndexBuffer(new Uint8Array(m.buffer), m.length, 4)), m.length]); }
+fs.writeFileSync(f + 'z', Buffer.concat(out.map(x => Buffer.from(x)))); console.log(JSON.stringify(H));

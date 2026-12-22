@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live Free</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="New Hampshire, October 2031. One van, one hill, and a farm run by a machine. Go down there with every device you own, or with nothing it can find.">
+<meta name="claude:search" content="Live Free: a photoreal stealth shooter in the browser, set in rural New Hampshire in 2031. Pack your van with analog or digital gear, drive down the hill, and take down a relay guarded by an AI.">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/phone.css">
+<style>
+html, body { margin: 0; height: 100%; background: #0d0d0a; overflow: hidden; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+#fade { position: fixed; inset: 0; background: #0d0d0a; pointer-events: none; opacity: 1; transition: opacity .7s; }
+#sorry { position: fixed; inset: 0; display: none; place-content: center; padding: 2rem; color: #efe9dc; font: 1.1rem/1.5 system-ui, sans-serif; max-width: 34em; margin: auto; }
+</style>
+<script>
+// Some hosts refuse fetch() on in-page files: answer those from memory.
+{ const kept = new Map(), make = URL.createObjectURL.bind(URL), drop = URL.revokeObjectURL.bind(URL), get = window.fetch.bind(window);
+  URL.createObjectURL = b => { const u = make(b); if (b instanceof Blob) kept.set(u, b); return u; }; URL.revokeObjectURL = u => { kept.delete(u); drop(u); };
+  window.fetch = (r, o) => { const u = typeof r === 'string' ? r : r?.url; return kept.has(u) ? Promise.resolve(new Response(kept.get(u))) : get(r, o); }; }
+</script>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="Live Free, the game view"></canvas>
+<div id="fade"></div>
+<div id="ui"></div>
+<p id="sorry" role="alert"></p>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

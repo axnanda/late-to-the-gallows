@@ -1,0 +1,20 @@
+// Things a few millimetres off the floor, the table or the wall are moved until they touch; on bare earth their feet become feet.
+import { V, Q, qrot, qinv } from '../../src/matter/math.js';
+const set = (o, x, y, z) => { o.x = x; o.y = y; o.z = z; return o; };
+const DIRS = [[0, -1, 0], [0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
+const half = (p, d) => { const v = qrot(V(), qinv(Q(), p.q), V(...d)); return Math.abs(v.x) * p.size[0] / 2 + Math.abs(v.y) * p.size[1] / 2 + Math.abs(v.z) * p.size[2] / 2; };
+// ray from o along d against a turned box: distance to its near side, or Infinity (0 when o is inside)
+const T1 = V(), T2 = V(), QI = Q(); function hit(o, d, p) { qinv(QI, p.q); set(T1, o.x - p.at.x, o.y - p.at.y, o.z - p.at.z); qrot(T1, QI, T1); set(T2, d[0], d[1], d[2]); qrot(T2, QI, T2); let a = -1e9, b = 1e9; for (const [k, i] of [['x', 0], ['y', 1], ['z', 2]]) { const h = p.size[i] / 2, u = T1[k], v = T2[k]; if (Math.abs(v) < 1e-6) { if (Math.abs(u) > h) return Infinity; continue; } let s = (-h - u) / v, t = (h - u) / v; if (s > t) [s, t] = [t, s]; a = Math.max(a, s); b = Math.min(b, t); } return a > b || b < 0 ? Infinity : Math.max(a, 0); }
+export function settle(P, parts, bonds, isDoor, { earth = false, max = [.2, .4, .16, .16, .16, .16] } = {}) {
+  const adj = P.map(() => []); for (const [a, b] of bonds) { adj[a].push(b); adj[b].push(a); } const comp = new Int32Array(P.length).fill(-1), L = [], fixed = new Set();
+  P.forEach((p, i) => { if (comp[i] >= 0) return; const c = [], q = [i]; comp[i] = L.length; while (q.length) { const j = q.pop(); c.push(j); if (P[j].anchor || isDoor(P[j])) fixed.add(L.length); for (const k of adj[j]) if (comp[k] < 0) { comp[k] = L.length; q.push(k); } } L.push(c); });
+  let moved = 0; const lost = L.map((c, i) => i).filter(i => !fixed.has(i)).sort((a, b) => Math.min(...L[a].map(i => P[i].at.y)) - Math.min(...L[b].map(i => P[i].at.y)));
+  for (const k of lost) { const c = L[k]; let best = null;
+    const hang = c.filter(i => parts[i].tags?.includes('hang')); if (hang.length) { for (const i of hang) { let g = 4; const top = { x: P[i].at.x, y: P[i].at.y + P[i].size[1] / 2, z: P[i].at.z }; for (let j = 0; j < P.length; j++) if (comp[j] !== k) g = Math.min(g, hit(top, DIRS[1], P[j])); if (g > 3.9) { console.log('  nothing above a lamp at', top); continue; } g += .004; parts[i].size = [parts[i].size[0], parts[i].size[1] + g, parts[i].size[2]]; parts[i].at[1] += g / 2; moved++; } continue; }
+    for (let di = 0; di < 6; di++) { const d = DIRS[di], ext = c.map(i => [i, P[i].at.x * d[0] + P[i].at.y * d[1] + P[i].at.z * d[2] + half(P[i], d)]), far = Math.max(...ext.map(e => e[1])); let gap = max[di];
+      for (const [i, e] of ext) { const p = P[i], h = half(p, d); if (e < far - .25) continue; for (const [u, v] of [[0, 0], [.4, .4], [-.4, .4], [.4, -.4], [-.4, -.4]]) { const o = qrot(V(), p.q, V(p.size[0] * u, p.size[1] * (d[1] ? 0 : v), p.size[2] * (d[1] ? v : u))); o.x += p.at.x; o.y += p.at.y; o.z += p.at.z; const back = p.at.x * d[0] + p.at.y * d[1] + p.at.z * d[2] + h - (o.x * d[0] + o.y * d[1] + o.z * d[2]); for (let j = 0; j < P.length; j++) { if (comp[j] === k || Math.abs(P[j].at.x - o.x) > 9 ) continue; const t = hit(o, d, P[j]); if (t === Infinity) continue; const g = t - back; if (g > -.03 && g < gap) gap = g; } } if (di === 0 && earth) gap = Math.min(gap, Math.max(0, p.at.y - h)); }
+      if (gap < max[di] && (!best || di > 1 && gap < best.gap * .3 || di === 1 && P[c[0]].tags?.has?.('hang'))) best = { gap, di, d }; if (best && best.di === 0 && best.gap < .06) break; }
+    if (!best) continue; moved++; const s = best.gap + .0015; for (const i of c) { const a = parts[i].at; for (let n = 0; n < 3; n++) a[n] += best.d[n] * s; P[i].at.x += best.d[0] * s; P[i].at.y += best.d[1] * s; P[i].at.z += best.d[2] * s; }
+    if (earth) for (const i of c) if (P[i].at.y - half(P[i], [0, -1, 0]) < .02) { (parts[i].tags ||= []).push('foot'); parts[i].anchor = true; } }
+  return { moved, lost: lost.length };
+}

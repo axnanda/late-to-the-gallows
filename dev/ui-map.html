@@ -1,0 +1,3 @@
+<!doctype html><meta charset="utf-8"><title>Map test</title><link rel="stylesheet" href="../css/style.css"><style>body{margin:0;background:#333;overflow:auto!important}canvas{display:block}</style><canvas id="a" width="1400" height="1400"></canvas>
+<script type="module">import { paperMap, drawMap, visorMap } from '../src/topo.js'; const t = performance.now(); await paperMap({}); console.log('paper ms', performance.now() - t); const q = new URLSearchParams(location.search), a = document.getElementById('a');
+if (q.has('v')) { const v = await visorMap({}); a.getContext('2d').drawImage(v, 0, 0); } else drawMap(a, { zoom: +(q.get('z') || 1), centre: q.has('z') ? { x: +q.get('x'), z: +q.get('y') } : null, player: { x: 120, z: 60, yaw: 2.6 } }); window.ok = 1;</script>

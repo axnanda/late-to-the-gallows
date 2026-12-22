@@ -1,0 +1,14 @@
+<!doctype html><meta charset=utf8><title>forest shaders: do they compile?</title>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js"}}</script><canvas id=c width=64 height=64></canvas>
+<script type=module>
+import * as THREE from 'three'; import { forestMaterials } from '../src/forest-shaders.js'; import { createRoof } from '../src/forest-far.js';
+window.run = opt => {
+  const r = new THREE.WebGLRenderer({ canvas: c }), out = [], scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(); cam.position.z = 3; r.shadowMap.enabled = true; const sun = new THREE.DirectionalLight(); sun.castShadow = true; scene.add(sun);
+  r.debug.onShaderError = (gl, p, v, f) => { for (const s of [v, f]) { const log = gl.getShaderInfoLog(s); if (!log) continue; const src = gl.getShaderSource(s).split('\n'); out.push(now + ': ' + log.slice(0, 700)); for (const m of log.matchAll(/ERROR: \d+:(\d+)/g)) out.push('   ' + m[1] + '| ' + src[m[1] - 1].slice(0, 300)); } if (!out.length || gl.getProgramInfoLog(p)) out.push(now + ' link: ' + gl.getProgramInfoLog(p)); };
+  let now = ''; const M = forestMaterials(new Proxy({}, { ownKeys: () => [], get: () => undefined }), { vars: 4, ...opt }), g = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['aN', 4], ['aD', 4], ['uv', 2], ['aR', 1], ['aId', 1], ['iP', 4], ['iQ', 4], ['iT', 4]]) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(3 * n), n));
+  M.roof = createRoof({ terrain: { open: () => 0, height: () => 0 }, sums: { high: new Float32Array(512 * 512).fill(20), cover: new Uint8Array(512 * 512).fill(200) }, tex: null, uniforms: {}, hook: m => m }).mat; g.setAttribute('aTop', new THREE.BufferAttribute(new Float32Array(3), 1)); g.setAttribute('aT', new THREE.BufferAttribute(new Float32Array(12), 4));
+  for (const k in M) { now = k; const m = new THREE.Mesh(g, M[k]); m.frustumCulled = false; scene.add(m); r.render(scene, cam); scene.remove(m); }
+  return out.join('\n') || 'all ' + Object.keys(M).length + ' materials compile';
+};
+window.ready = true;
+</script>

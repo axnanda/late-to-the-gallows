@@ -1,0 +1,37 @@
+// What lies about and what everything else is made of: wood in its sizes, stone, cord, cloth, nails, sheet metal.
+const wood = 'wood', green = 'greenwood';
+export default {
+  items: [
+    { id: 'stick', name: 'Stick', desc: 'Dry, thumb thick', carry: 'hand', parts: [{ id: 'a', shape: 'stick', from: [0, .016, .36], to: [0, .016, -.36], d: .032, mat: wood }] },
+    { id: 'pole', name: 'Pole', desc: 'A young trunk, trimmed', tags: ['long', 'green'], carry: 'two', parts: [{ id: 'a', shape: 'log', from: [0, .03, 1.15], to: [0, .03, -1.15], d: .06, mat: green }] },
+    { id: 'log', name: 'Log', desc: 'Green and heavy', tags: ['green'], carry: 'drag', parts: [{ id: 'a', shape: 'log', from: [-.9, .13, 0], to: [.9, .13, 0], d: .26, mat: green }] },
+    { id: 'firewood', name: 'Split firewood', desc: 'Two summers dry', tags: ['fuelwood'], carry: 'hand', parts: [{ id: 'a', shape: 'wedge', size: [.12, .11, .42], at: [0, .055, 0], mat: wood }] },
+    { id: 'tinder', name: 'Birch bark and shavings', desc: 'Catches from a spark if it is dry', tags: ['tinder'], carry: 'hand', state: { n: 1 }, parts: [{ id: 'curl', shape: 'sheet', size: [.09, .012, .12], at: [0, .02, 0], mat: 'paper', color: '#cdb893', tags: ['tinder'] }, { id: 'curl2', shape: 'sheet', size: [.07, .01, .1], at: [.01, .031, .01], rot: [8, 40, 5], mat: 'paper', color: '#b99b70', tags: ['tinder'] }, { id: 'fluff', shape: 'chunk', size: [.08, .03, .08], at: [0, .015, 0], mat: 'leaf', color: '#a98a5c', tags: ['tinder'] }] },
+    { id: 'plank', name: 'Plank', tags: ['board'], carry: 'two', parts: [{ id: 'a', shape: 'plank', size: [.2, .032, 2.4], at: [0, .016, 0], mat: wood }] },
+    { id: 'board', name: 'Board', carry: 'hand', parts: [{ id: 'a', shape: 'plank', size: [.18, .024, 1.2], at: [0, .012, 0], mat: wood }] },
+    { id: 'beam', name: 'Beam', carry: 'two', parts: [{ id: 'a', shape: 'beam', size: [.12, .12, 2.6], at: [0, .06, 0], mat: wood }] },
+    { id: 'rock', name: 'Rock', desc: 'Fits the hand', carry: 'hand', parts: [{ id: 'a', shape: 'rock', size: [.17, .13, .15], at: [0, .065, 0], mat: 'stone' }] },
+    { id: 'fieldstone', name: 'Field stone', carry: 'two', tags: ['rock'], parts: [{ id: 'a', shape: 'rock', size: [.4, .22, .3], at: [0, .11, 0], mat: 'stone' }] },
+    { id: 'nail', name: 'Box of nails', desc: 'Sixty, bent ones too', tags: ['nails'], carry: 'hand', state: { n: 60 }, parts: [{ id: 'box', shape: 'crate', size: [.13, .07, .09], at: [0, .035, 0], fill: 'air', mat: 'paper', color: '#8a7152' }, { id: 'nails', shape: 'box', size: [.11, .045, .07], at: [0, .03, 0], fill: .35, mat: 'steel', rust: .2 }] },
+    { id: 'cord', name: 'Hank of cord', desc: 'Ten metres, holds a man', tags: ['cord'], carry: 'hand', state: { n: 3 }, parts: [{ id: 'coil', shape: 'ring', size: [.17, .035, .11], at: [0, .018, 0], mat: 'rope' }, { id: 'wrap', shape: 'ring', size: [.05, .045, .05], at: [.05, .023, 0], mat: 'rope' }] },
+    { id: 'rope', name: 'Coil of rope', desc: 'Thirty metres, holds a car', tags: ['cord', 'heavy_cord'], carry: 'back', state: { n: 6 }, parts: [{ id: 'coil', shape: 'ring', size: [.44, .1, .44], at: [0, .05, 0], mat: 'rope' }, { id: 'coil2', shape: 'ring', size: [.41, .06, .41], at: [0, .13, 0], rot: [4, 0, 3], mat: 'rope' }] },
+    { id: 'wire_coil', name: 'Coil of wire', desc: 'Copper, carries power', tags: ['wire'], carry: 'hand', state: { n: 4 }, parts: [{ id: 'coil', shape: 'ring', size: [.22, .05, .22], at: [0, .025, 0], fill: .5, mat: 'wire' }] },
+    { id: 'tape', name: 'Roll of tape', tags: ['tape'], carry: 'hand', state: { n: 6 }, parts: [{ id: 'roll', shape: 'ring', size: [.12, .048, .12], at: [0, .024, 0], fill: .5, mat: 'rubber', color: '#77797a' }] },
+    { id: 'cloth_strip', name: 'Strip of cloth', desc: 'Stops blood, or feeds a flame', tags: ['bandage', 'cloth', 'soft'], carry: 'hand', state: { n: 1 }, parts: [{ id: 'roll', shape: 'cylinder', size: [.045, .09, .045], at: [0, .023, 0], rot: [0, 0, 90], mat: 'cloth' }] },
+    { id: 'blanket', name: 'Wool blanket', tags: ['cloth', 'warm'], carry: 'hand', parts: [{ id: 'fold', shape: 'bag', size: [.42, .12, .32], at: [0, .06, 0], fill: .09, mat: 'wool' }], verbs: [{ id: 'wrap_up', name: 'Wrap yourself in it', key: 'use', hold: 2, effects: [['stat', 'player', { warmth: '+0.8', speed: '*0.9' }, { for: '30m' }], ['tell', 'Better.']] }] },
+    { id: 'jacket', name: 'Old work jacket', tags: ['cloth', 'warm', 'clothes'], carry: 'hand', parts: [{ id: 'body', shape: 'bag', size: [.44, .1, .4], at: [0, .05, 0], fill: .16, mat: 'canvas', color: '#5b5138' }] },
+    { id: 'tarp', name: 'Tarp', desc: 'Four by three metres, folded', tags: ['cloth', 'waterproof'], carry: 'hand', parts: [{ id: 'fold', shape: 'box', size: [.36, .06, .28], at: [0, .03, 0], fill: .5, mat: 'canvas', color: '#4d5a45' }] },
+    { id: 'sack', name: 'Empty sack', tags: ['cloth'], carry: 'hand', state: { n: 1 }, parts: [{ id: 'fold', shape: 'sheet', size: [.5, .02, .34], at: [0, .01, 0], mat: 'burlap' }] },
+    { id: 'tin_sheet', name: 'Roofing sheet', tags: ['ribbed'], carry: 'two', parts: [{ id: 'a', shape: 'sheet', size: [.8, .02, 1.8], at: [0, .01, 0], mat: 'sheetmetal', kg: 7, rust: .5, tags: ['ribbed'] }] },
+    { id: 'pipe', name: 'Steel pipe', carry: 'hand', parts: [{ id: 'a', shape: 'pipe', from: [0, .02, .6], to: [0, .02, -.6], d: .04, mat: 'steel', rust: .4 }] },
+    { id: 'scrap', name: 'Scrap iron', carry: 'hand', parts: [{ id: 'bar', shape: 'plate', size: [.22, .012, .34], at: [0, .02, 0], mat: 'steel', rust: .8 }, { id: 'angle', shape: 'beam', size: [.04, .04, .4], at: [.05, .046, 0], rot: [0, 14, 0], fill: .4, mat: 'steel', rust: .7 }] },
+    { id: 'electronics', name: 'Radio boards', desc: 'Out of something that no longer needs them', tags: ['electronics'], carry: 'hand', state: { n: 1 }, parts: [{ id: 'board', shape: 'panel', size: [.13, .012, .09], at: [0, .008, 0], mat: 'electronics' }, { id: 'can', shape: 'box', size: [.04, .02, .03], at: [.03, .022, .01], fill: .3, mat: 'aluminium' }] },
+    { id: 'motor', name: 'Electric motor', tags: ['motor'], carry: 'hand', parts: [{ id: 'body', shape: 'cylinder', from: [-.1, .07, 0], to: [.1, .07, 0], d: .14, fill: .55, mat: 'iron', color: '#3f5a4c' }, { id: 'shaft', shape: 'cylinder', from: [.1, .07, 0], to: [.16, .07, 0], d: .02, mat: 'steel' }, { id: 'foot', shape: 'plate', size: [.16, .012, .12], at: [0, .006, 0], mat: 'iron' }] },
+  ],
+  verbs: [
+    { id: 'gather_sticks', name: 'Break off dead branches', target: 'kind:tree', hold: 2.5, noise: 22, pose: 'pull', effects: [['spawn', 'stick', { at: '=at(player, .9, .6)', n: 3 }]] },
+    { id: 'peel_bark', name: 'Peel dry bark', target: 'kind:tree', tool: '#cutter', hold: 3, noise: 4, pose: 'cut', effects: [['give', 'player', 'tinder', 1]] },
+    { id: 'shave', name: 'Shave it into tinder', target: 'stick | firewood | board', tool: '#cutter', when: 'target.wet < .3', why: 'It is too wet to shave.', hold: 4, noise: 3, pose: 'cut', effects: [['spawn', 'tinder', { at: 'target' }], ['remove', 'target']] },
+    { id: 'tear_strips', name: 'Tear it into strips', target: 'kind:thing[it.kg < 3] & (mat:cloth | mat:burlap | mat:canvas) & !cloth_strip & !fixed', hold: 2, noise: 8, effects: [['spawn', 'cloth_strip', { at: 'target', n: 3, state: { n: 1 } }], ['remove', 'target']] },
+  ],
+};

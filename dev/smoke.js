@@ -1,0 +1,3 @@
+// LEAD: does the whole game start, open the van, drive out and run? node dev/node/run.mjs dev/smoke.js
+const c = LF.ctx; say({ phase: LF.M.phase, clock: !!c.clock, weather: !!c.weather, places: !!c.places, water: !!c.water, matter: !!c.matter, maker: !!c.maker, phone: !!c.phone });
+go(1); LF.M.openVan(false); go(2); say(LF.M.phase); const b = [...document.querySelectorAll?.('button') || []].find(b => /Shut the doors/.test(b.textContent)); say(b ? 'van button found' : 'no button'); b?.onclick?.() ?? b?.click?.(); for (let i = 0; i < 30; i++) { go(.2); await sleep(150); } go(6); say({ phase: LF.M.phase, pos: LF.ctx.player.pos, units: c.brain?.units?.length }); return 'SMOKE DONE';

@@ -1,0 +1,12 @@
+<!doctype html><meta charset=utf-8><title>matter: content rules</title>
+<!-- The rules the hosted game runs under. Starts the engine, a fire, a break, a mod, and says what was refused. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; connect-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src blob: 'self'">
+<body><pre id=o></pre><script>window.refused = []; document.addEventListener('securitypolicyviolation', e => refused.push(e.violatedDirective + ' ' + e.blockedURI)); window.onerror = m => refused.push('error ' + m);</script>
+<script type=module>
+import { createMatter } from '../src/matter/index.js'; const o = document.getElementById('o'), said = []; const say = s => { said.push(s); o.textContent = said.join('\n'); };
+try { let evals = 'allowed'; try { (0, eval)('1'); } catch { evals = 'refused, as it should be'; } say('eval is ' + evals);
+  const ctx = { state: { time: 0 }, events: { emit() { }, on() { return () => { }; } }, camera: null, player: { pos: { x: 0, y: 0, z: 0 } } }, M = createMatter(ctx, { draw: false }); await M.ready; say('engine started');
+  const f = M.spawn('campfire', { x: 0, z: 0 }); M.ignite(f); const p = M.spawn('plank', { x: 3, z: 0, up: 2 }); for (let i = 0; i < 300; i++) M.stepOnce(); say('campfire burns: ' + f.parts.some(q => q.fire > 0)); M.hit({ part: p.parts[0], point: p.pos(), dir: { x: 0, y: -1, z: 0 }, energy: 9000, kind: 'blunt' }); say('plank broken: ' + (p.gone || p.parts.length !== 1 || M.stats.broken > 0));
+  const mod = { id: 'csp_try', name: 'Try', does: 'A stone that hums', items: [{ id: 'hum_stone', name: 'Humming stone', state: { n: 0 }, parts: [{ shape: 'stone', size: [.2, .15, .2], mat: 'stone' }], rules: [{ every: 1, if: 'self.n < 3', do: [['add', 'self', 'n', 1]] }] }] }, r = M.mods.install(mod); say('mod installed: ' + (r.ok ?? !!r) + ' ' + JSON.stringify(r.errors || '')); const h = M.spawn('hum_stone', { x: -2, z: 0 }); for (let i = 0; i < 300; i++) M.stepOnce(); say('its rule ran: ' + h?.state.n); say('done');
+} catch (e) { say('FAILED ' + (e.stack || e)); } window.ok = true;
+</script>

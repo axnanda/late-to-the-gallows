@@ -1,0 +1,8 @@
+// assets/farm/farm.bin: every packed building, thing and the room light in one gzip file. 'FRM1' | u32 length of the JSON index | {name: [from, bytes]} | data.
+// node tools/farm/bundle.mjs : lists it. pack.mjs and rooms.mjs replace single entries.
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'; import { gzipSync, gunzipSync } from 'node:zlib';
+const F = new URL('../../assets/farm/farm.bin', import.meta.url).pathname;
+export function read() { const m = new Map(); if (!existsSync(F)) return m; const b = gunzipSync(readFileSync(F)), n = b.readUInt32LE(4), I = JSON.parse(b.subarray(8, 8 + n).toString()), o = 8 + n; for (const k in I) m.set(k, Buffer.from(b.subarray(o + I[k][0], o + I[k][0] + I[k][1]))); return m; }
+export function write(m) { const I = {}; let o = 0; for (const [k, v] of m) { I[k] = [o, v.length]; o += v.length; } const h = Buffer.from(JSON.stringify(I)), a = Buffer.alloc(8); a.write('FRM1', 0); a.writeUInt32LE(h.length, 4); mkdirSync(new URL('.', 'file://' + F), { recursive: true }); const z = gzipSync(Buffer.concat([a, h, ...m.values()]), { level: 9 }); writeFileSync(F + '.new', z); renameSync(F + '.new', F); return z.length; }
+export const put = (name, bytes) => { const m = read(); m.set(name, Buffer.from(bytes)); return write(m); };
+if (process.argv[1].endsWith('bundle.mjs')) { const m = read(); let s = 0; for (const [k, v] of m) { console.log(k.padEnd(14), (v.length / 1024).toFixed(1).padStart(8), 'kB'); s += v.length; } console.log('all', (s / 1024).toFixed(0), 'kB, file', existsSync(F) ? (readFileSync(F).length / 1024).toFixed(0) : 0, 'kB'); }

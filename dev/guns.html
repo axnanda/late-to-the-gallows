@@ -1,0 +1,14 @@
+<!doctype html><meta charset=utf-8><title>guns</title><style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style><canvas id=c></canvas>
+<script type=importmap>{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<script type=module>
+// The gun bench on the real hill: ?gun=lever&level=2. window.look(id, {eye:[x,y,z], at:[..], fov, frames, parts:{lever:.8}}) shows a gun lying in the air in front of the camera.
+import * as THREE from 'three'; import { createGfx } from '../src/gfx.js'; import { createTerrain } from '../src/terrain.js'; import { createEvents } from '../src/events.js'; import { createGuns } from '../src/guns.js';
+const q = new URLSearchParams(location.search), n = (k, d) => q.has(k) ? +q.get(k) : d, t0 = performance.now(), quality = { level: n('level', 1) }, gfx = createGfx(document.getElementById('c'), quality, { fast: !!n('fast', 0), fixed: true });
+const ctx = { THREE, renderer: gfx.renderer, scene: gfx.scene, camera: gfx.camera, sun: gfx.sun, gfx, quality, state: { time: 0 }, events: createEvents(), keepClear: [], targets: [] }; window.ctx = ctx; window.THREE = THREE;
+const T = ctx.terrain = createTerrain(ctx); await Promise.all([gfx.ready, T.ready]); if (n('forest', 0)) { const { createForest } = await import('../src/forest.js'); ctx.forest = createForest(ctx); await ctx.forest.ready; }
+const guns = ctx.guns = createGuns(ctx); await guns.ready; console.log('loaded', Math.round(performance.now() - t0), 'ms'); const cam = gfx.camera, P0 = new THREE.Vector3(n('x', 0), 0, n('z', 0)); P0.y = T.height(P0.x, P0.z) + 1.55; let cur = null;
+const paint = async frames => { for (let i = 0; i < frames; i++) { gfx.render(1 / 60); await new Promise(r => setTimeout(r)); } };
+window.show = async (id, o = {}) => { if (cur) gfx.scene.remove(cur); if (guns.need) await guns.need(id); cur = guns.model(id, o); cur.position.copy(P0); cur.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0); gfx.scene.add(cur); cur.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); window.cur = cur; return cur; };
+window.look = async (id, { eye = [.8, .2, .1], at = [0, 0, -.2], fov = 40, frames = 14, ...o } = {}) => { await show(id, o); cam.position.set(...eye).add(P0); cam.up.set(0, 1, 0); cam.fov = fov; cam.updateProjectionMatrix(); cam.lookAt(at[0] + P0.x, at[1] + P0.y, at[2] + P0.z); cam.updateMatrixWorld(); T.update?.(cam.position); ctx.forest?.update?.(1 / 60, cam.position, 0); gfx.cut?.(); if (frames) await paint(frames); let t = 0; cur.traverse(m => { if (m.isMesh) t += (m.geometry.index?.count || m.geometry.attributes.position.count) / 3; }); return t; };
+window.paint = paint; window.guns = guns; window.LF = { ctx, gfx, THREE }; window.ok = true;
+</script>

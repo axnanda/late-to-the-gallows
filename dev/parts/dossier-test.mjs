@@ -1,0 +1,7 @@
+import { createDossier, HABITS } from '../../src/dossier.js';
+export default ok => {
+  const mem = {}, st = { get: k => mem[k] ? JSON.parse(mem[k]) : null, set: (k, v) => { mem[k] = JSON.stringify(v); }, del: k => { delete mem[k]; } }, run = (use, o) => { D.start(); for (const k of use) D.use(k, HABITS[k].need); return D.close(o); }; let D = createDossier(st);
+  ok(D.sheet().head === 'Nobody yet.', 'an empty dossier says so'); run(['long']); ok(D.level('long') === 1 && D.fx.screens && !D.fx.helmets, 'run two answers run one'); D = createDossier(st); ok(D.level('long') === 1, 'it is kept');
+  const before = JSON.stringify(D.data); run(['long'], { fibre: false }); ok(JSON.stringify(D.data) === before, 'unchanged when the fibre is cut'); run(['long'], { seen: false }); ok(JSON.stringify(D.data) === before, 'unchanged when nobody saw you');
+  run([]); ok(D.level('long') === 0, 'a habit you drop is forgotten'); for (let i = 0; i < 5; i++) run(['long', 'radio', 'night', 'heat']); ok(Object.keys(HABITS).filter(k => D.level(k) >= 2).length === 2, 'at most two habits above level one', JSON.stringify(D.fx.level)); ok(D.fx.level.long === 3 && D.fx.spotters, 'level three after five'); D.start(); D.use('close', 2); D.close(); ok(!D.level('close'), 'two takedowns are no habit yet'); D.burn(); ok(!mem.dossier && D.sheet().lines.length === 0, 'the file can be burned'); const E = createDossier({ get() { return null; }, set() { return false; }, del() {} }); E.use('dark'); E.close(); ok(E.level('dark') === 1, 'works without storage');
+};
