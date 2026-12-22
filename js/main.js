@@ -25,7 +25,7 @@ function loop(now){
   if (raw > .034) slow++; else slow = Math.max(0, slow - .5); if (slow > 90 && R.quality > .55) { R.quality -= .15; slow = 0; size(); }   // keep it moving on small machines
 }
 function frame(dt){
-  t += dt; poll(dt); document.body.classList.toggle('hastouch', input.device === 'touch'); touchVis();
+  t += dt; poll(dt); document.body.classList.toggle('hastouch', input.device === 'touch'); document.body.classList.toggle('haspad', input.device === 'pad'); touchVis();
   if (mode === 'flight' && !paused) { if (pressed('pause')) return pause(); inFlight(dt); }
   else if (mode === 'duel') duelTick(dt); else updateUI();
   if (mode !== 'flight') scenery(dt);
@@ -49,10 +49,16 @@ function scenery(dt){ if (!view) return; const c = R.cam; if (view.kind === 'doc
 function stage(sys, kind, a = 0){ F.clear(); F.buildShip(); F.world.build(sys); F.active = false; F.p = null; view = { kind, a, at:new T.Vector3(0,40,300) }; R.cam.fov = kind === 'long' ? 78 : 50; R.cam.updateProjectionMatrix(); R.fade = 0; }
 
 // ------------------------------------------------------------ title
+// In a browser: a way to fill the screen. On an Xbox, Edge starts with the
+// controller as a mouse, and only the player can hand it to the game. Full
+// screen comes first, since a page can't ask for it once that's done.
+const XBOX = /Xbox/i.test(navigator.userAgent), FULL = document.fullscreenEnabled && !/Electron/.test(navigator.userAgent);
+const fuller = () => (FULL ? `<button type="button" class="full" tabindex="-1">Full screen</button>` : '') + (XBOX ? `<p class="hold">Pick Full screen first. Then hold <b>\u2630</b> on the controller and choose Use game controls.</p>` : '');
+document.addEventListener('click', e => { if (e.target.closest?.('.full')) document.documentElement.requestFullscreen?.({ navigationUI:'hide' }).catch(() => {}); });
 function title(){
   mode = 'title'; hush(); clearHud(); paused = false; if (hasSave()) load(); else reset(); stage('tallow', 'title'); music('title');
   const has = hasSave(), items = [has && ['Continue', () => { load(); wipe(() => dock(true)); }, `${PORTS[S.at].place}, ${S.year}`], ['New game', () => has ? sure('Start again?', 'Your saved game will be written over.', opening, title) : opening()], ['Options', () => optionsScreen(title)]].filter(Boolean);
-  show('title', `<h1><span>Late to the </span>Gallows</h1><p class="sub">Every jump takes you four days. It takes everybody else years.</p><nav>${items.map((x,i) => opt(i, x[0], { sub:x[2] || '' })).join('')}</nav>`, { opts:items.map(x => ({ act:x[1] })), keys:[['ok','Choose']] });
+  show('title', `<h1><span>Late to the </span>Gallows</h1><p class="sub">Every jump takes you four days. It takes everybody else years.</p><nav>${items.map((x,i) => opt(i, x[0], { sub:x[2] || '' })).join('')}</nav><div class="tv">${fuller()}</div>`, { opts:items.map(x => ({ act:x[1] })), keys:[['ok','Choose']] });
 }
 function sure(h, p, yes, no){ show('pause', `<div><h2>${esc(h)}</h2><p style="margin:0 0 1em .8em">${esc(p)}</p>${opt(0,'Yes')}${opt(1,'No')}</div>`, { opts:[{ act:yes }, { act:no }], back:no, sel:1, keys:K.menu }); }
 function opening(){ reset(); S.started = true; save(); music('letter'); mode = 'cards'; let i = 0; const next = () => { if (i >= OPENING.length) { launch('bascombe'); return; } const c = OPENING[i++]; show('cards', `<h2>${esc(c.t)}</h2><p>${esc(c.s)}</p>`, { any:next, keys:K.go }); }; wipe(next); }

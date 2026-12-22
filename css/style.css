@@ -34,6 +34,10 @@ button:focus{outline:0}
 .title h1{font-size:clamp(46px,min(10.4vw,19vh),210px);line-height:.86;color:var(--bone);text-shadow:.035em .035em 0 var(--ink)}
 .title h1 span{display:block;font-size:.4em;line-height:1.1;margin-left:.08em}
 .title nav{position:absolute;left:5vw;bottom:8vh;width:min(23em,76vw)}
+.tv{position:absolute;right:4vw;top:4.4vh;width:min(17em,40vw);display:grid;justify-items:end;gap:.6em;text-align:right}
+.tv .full{pointer-events:auto;cursor:pointer;font:inherit;font-weight:700;font-size:1.1em;min-height:44px;padding:.3em 1.1em .36em;background:var(--bone);color:var(--ink)}.tv .full:hover{background:var(--gold)}
+.tv .hold{background:var(--ink);padding:.6em .9em .7em;line-height:1.25}.tv .hold b{color:var(--gold)}
+:fullscreen .tv .full,.haspad .tv{display:none}
 .title .load{margin-top:1.2em}
 .title .sub{margin:.9em 0 0 .3em;max-width:25em;font-size:1.12em;text-shadow:0 0 .6em var(--ink),0 1px 0 var(--ink)}
 
