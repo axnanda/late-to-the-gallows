@@ -1,8 +1,0 @@
-node_modules/
-desktop/build/
-xbox/layout/
-xbox/package/
-xbox/windows-check.png
-# testers are real people: keep their email addresses out of the repository
-testers*.txt
-.DS_Store
