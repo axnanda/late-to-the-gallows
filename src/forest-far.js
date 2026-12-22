@@ -17,8 +17,8 @@ vec4 crowns(vec2 p){ vec2 i=floor(p),f=p-i; float b=9.,id=0.; vec2 s=vec2(0.); f
       .replace('#include <map_fragment>', `
 { vec4 cr=texture2D(uCrown,vP.xz/2048.+.5); float con=cr.g/max(cr.r,.02),px=length(fwidth(vP.xz)); if(vTop<0.) discard;
   vec4 a=crowns(vP.xz/6.4),b=crowns(vP.xz/3.1+7.7); float w=1.-smoothstep(3.,9.,px),w2=1.-smoothstep(1.2,4.,px); bool ev=fract(a.y*5.7+.13)<con; float t=fract(a.y*3.1+.4),u=fract(a.y*9.7);
-  vec3 green=mix(vec3(.026,.040,.020),vec3(.048,.062,.026),t),bare=mix(vec3(.125,.105,.092),vec3(.098,.078,.070),t),dull=mix(vec3(.170,.086,.036),vec3(.205,.120,.052),t),gold=mix(vec3(.34,.215,.062),vec3(.29,.165,.050),t);
-  vec3 leaf=mix(dull,gold,smoothstep(.35,.9,cr.a+u*.5-.25)); vec3 hard=mix(bare,leaf,.30+.45*step(.45,u)*cr.a+.2*cr.a); vec3 c=ev?green:hard; vec3 avg=mix(mix(bare,mix(dull,gold,cr.a*.6),.5),vec3(.037,.050,.023),con);
+  vec3 green=mix(vec3(.029,.037,.013),vec3(.055,.063,.021),t),bare=mix(vec3(.125,.105,.092),vec3(.098,.078,.070),t),dull=mix(vec3(.170,.086,.036),vec3(.205,.120,.052),t),gold=mix(vec3(.34,.215,.062),vec3(.29,.165,.050),t);
+  vec3 leaf=mix(dull,gold,smoothstep(.35,.9,cr.a+u*.5-.25)); vec3 hard=mix(bare,leaf,.30+.45*step(.45,u)*cr.a+.2*cr.a); vec3 c=ev?green:hard; vec3 avg=mix(mix(bare,mix(dull,gold,cr.a*.6),.5),vec3(.042,.050,.017),con);
   gCr=mix(.80,.42+.58*smoothstep(.15,.95,a.x),w)*mix(.93,.70+.42*b.x,w2); gSl=(a.zw*w*1.5+b.zw*w2*.5)*(ev?1.35:1.); diffuseColor.rgb=mix(avg,c,w)*(.86+.28*mix(.5,u,w)); }`)
       .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
 { vec3 wn=inverseTransformDirection(normal,viewMatrix); wn=normalize(wn+vec3(-gSl.x,.25,-gSl.y)); normal=normalize((viewMatrix*vec4(wn,0.)).xyz); }`)

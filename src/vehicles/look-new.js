@@ -16,7 +16,7 @@ export const STYLE = {
 // ---- once per type: one buffer per kind and distance, body and wheels together
 const kits = {}; let mirrors = null; // one small rear view shared by all, for the car the player drives
 // In the game only the van is needed to begin with: the others come once it runs (gfx.later), or after 20 s where nobody says that it runs.
-const kitFor = (ctx, type) => type === 'van' || kits[type] || !ctx.loadout || !ctx.gfx?.later ? loadKit(type) : new Promise((ok, no) => { let on = false; const go = () => { if (on) return; on = true; const p = loadKit(type); p.then(ok, no); return p.catch(() => null).then(() => null); }; ctx.gfx.later(go, { name: type }).catch(() => {}); setTimeout(go, 20e3); });
+const kitFor = (ctx, type) => type === 'van' || kits[type] || !ctx.loadout || !ctx.gfx?.later ? loadKit(type) : new Promise((ok, no) => { let on = false; const go = () => { if (on) return; on = true; const p = loadKit(type); p.then(ok, no); return p.catch(() => null).then(() => null); }; ctx.gfx.later(go, { name: type }).catch(() => {}); setTimeout(go, 240e3); /* SHIP: gfx.later always comes; 20 s was sooner than a slow line had the first download */ });
 const rear = ctx => mirrors === null ? mirrors = createMirrors(ctx) || false : mirrors;
 // What would otherwise be built in play: the rear view, the first bullet hole, the first star in a window.
 export function warmLooks(ctx) {
@@ -75,7 +75,7 @@ export function makeNew(ctx, v, host, old) {
   const look = {
     U, mats, rig, hands: {}, ready: false, node: n => by[n] || null, kit: () => kit, lights() { }, led(on) { smooth.led = on ? 1 : 0; },
     update(dt, d = v.away || 0) {
-      if (!kit) return; const drv = v.driver && v.driver === ctx.player, cam = ctx.camera, zoom = cam ? Math.tan(cam.fov * .008727) / .6 : 1, z = d * zoom, l = z < NEAR[0] * (level === 0 ? 1.12 : 1) ? 0 : z < NEAR[1] * (level === 1 ? 1.08 : 1) ? 1 : 2;
+      if (!kit) return; const drv = v.driver && v.driver === ctx.player || ctx.player?.vehicle === v, cam = ctx.camera, zoom = cam ? Math.tan(cam.fov * .008727) / .6 : 1, z = d * zoom, l = z < NEAR[0] * (level === 0 ? 1.12 : 1) ? 0 : z < NEAR[1] * (level === 1 ? 1.08 : 1) ? 1 : 2;
       if (l !== level) { lods.forEach((L, i) => { for (const n in L) L[n].visible = i === l; }); level = l; caster.visible = l < 2; farCaster.visible = l === 2; }
       // doors, lids, wheels
       for (const e of v.shut.list) bone(e.name, o => { const s = e.shown || 0, p = D.parts[e.name]; o.position.copy(o.userData.rest); o.quaternion.copy(o.userData.turn); if (e.slide) { const k = clamp(s * 6), g = clamp((s - .08) / .92); o.position.x += e.slide[0] * k; o.position.z += e.slide[1] * g; } else if (s) o.quaternion.multiply(q.setFromAxisAngle(e.axis === 'x' ? X : Y, e.max * (1 - (1 - s) ** 1.6))); if (p?.state === 'loose') { o.position.y -= .025; o.quaternion.multiply(q.setFromAxisAngle(Z, .035)); } });

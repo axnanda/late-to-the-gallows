@@ -6,7 +6,7 @@ import { clamp, lerp } from './util.js'; import { wpos, wquat, halfY } from '../
 const A = V(), C = V(), E = V(), q_ = Q(), AX = [V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)];
 function loose(M, x, z, r, out) {
   const T = M.things; if (!T?.statics?.list || !T.bodies?.list) { const k = out.length; M.solids?.(x, z, r, out); let j = k; for (let i = k; i < out.length; i++) { const f = out[i].thing?.farm; if (!f || f.yard) out[j++] = out[i]; } out.length = j; return out; }
-  const g = M.height(x, z), R = r + .8; for (const L of [T.statics.list(), T.bodies.list()]) for (const b of L) {
+  const g = M.height(x, z), R = r + .8; const near_ = [], add_ = b => { near_.push(b); }; T.statics.about ? (T.statics.about(x, z, R, add_), T.bodies.about(x, z, R, add_)) : near_.push(...T.statics.list(), ...T.bodies.list()); /* SPEED: only the cells about here */ for (const b of near_) {
     const dx = b.c.x - x, dz = b.c.z - z, m = b.rad + R; if (dx * dx + dz * dz > m * m || !b.fixed && (b.awake || b.mass < 40)) continue; const t = b.parts[0]?.thing; if (!t || t.held || t.farm && !t.farm.yard) continue;
     for (const p of b.parts) {
       if (!p.body) continue; wpos(p, A); const s = p.size, big = (s[0] + s[1] + s[2]) / 2 + R, ex = A.x - x, ez = A.z - z; if (ex > big || ex < -big || ez > big || ez < -big) continue; wquat(p, q_); const h = halfY(q_, s); if (A.y + h < g + .35 || A.y - h > g + 1.7) continue;
@@ -18,13 +18,18 @@ function loose(M, x, z, r, out) {
 }
 
 export function makeWorld(ctx) {
+  // WORLD: what he passes for (a jacket of theirs, a hide, a coat of leaves) and what he carries that shines: asked of matter, a few times a second.
+  let gT = -1, gu = null, gl = 0; const about = () => { const M = ctx.matter, a = M?.actors?.player; if (!M?.lang?.guise || !a) return; if (Math.abs(M.clock - gT) < .25) return; gT = M.clock; gu = M.lang.guise(a); if (gu && (gu.looks === 'person' || gu.looks === 'vehicle')) gu = null; gl = M.glowOf?.(a) || 0; }, guise = () => (about(), gu), shines = () => (about(), gl);
   const T = ctx.terrain, S = () => ctx.site, F = () => ctx.forest, L = () => ctx.places, K = () => ctx.stones, V = {}, sum = (a, b) => 1 - (1 - a) * (1 - b), stairs = [];
   // Trees that were felled can come back with a radius below nothing (forest-ask.js marks them so): they are no longer there.
   const real = (out, from) => { for (let i = out.length; i-- > from;) if (out[i].r < 0) { out[i] = out[out.length - 1]; out.pop(); } };
   const w = {
+    // WORLD: somebody uses a thing because he was told to: a door, a switch, a lamp. What it does with it is the thing's own business.
+    use(q, u) { const M = ctx.matter, t = q?.isActor || q?.isThing ? q : M?.lang?.one?.(q, {}); if (!t) return; const a = M.actors.of(u); if (t.isThing) { const s = t.state || {}, L = t.parts?.find(p => p.doorOf)?.doorOf; if (L) ctx.site?.door?.(L.id, L.open > .5 ? 0 : 1, u); else if ('open' in s) M.rules.write(t, 'open', !s.open); else if ('on' in s) M.rules.write(t, 'on', !s.on); M.emit(t, 'use', a, {}); } else t.say?.('use', { who: u }); },
     game: true, height: (x, z) => T.height(x, z), rand: ctx.rand || Math.random, now: () => ctx.state?.time ?? 0,
     surface: (x, z) => T.surface ? T.surface(x, z) : 'leaves', open: (x, z) => T.open ? T.open(x, z) : 0, roadDist: (x, z) => T.roadDist ? T.roadDist(x, z) : 99,
     depth: (x, z) => ctx.water?.depth?.(x, z) || 0, wet: (x, z) => ctx.water?.noise?.(x, z) || (T.wet?.(x, z) || 0) * .3, prints: (x, z) => { const s = T.surface?.(x, z); return s === 'mud' || s === 'sand' || s === 'snow' || (T.wet?.(x, z) || 0) > .5; },
+    leaves: (x, z) => F()?.heat?.(x, z) ?? 1,          // PLAYTEST: the share of your warmth that gets up through the crowns (biome.js): next to nothing under hemlock, half under maples, all of it in a field
     biome: (x, z) => F()?.biome?.(x, z), hour: () => ctx.clock?.hour, rate: () => ctx.clock?.rate, temp: () => ctx.weather?.now?.temp, rain: () => ctx.weather?.now?.rain, learns: () => ctx.kit?.machineLearns?.(), sun: () => ctx.gfx?.sunDir, cloud: () => ctx.weather?.now?.cloud, layers: () => ctx.mission?.layers, trailcams: () => (L()?.cams || []).map(q => q.yaw === undefined && q.near ? { ...q, yaw: Math.atan2(-((q.near.x ?? q.x) - q.x), -((q.near.z ?? q.z - 1) - q.z)) } : q), seats: () => S()?.farm?.seats, docks: () => S()?.farm?.docks, doors: () => S()?.doors, windows: () => S()?.windows,
     light: () => ctx.clock?.light ? ctx.clock.light() : .9, places: () => (L()?.list || []).filter(p => p.name),
     // 0 clear .. 1 blocked: walls and ground block, plants add up
@@ -54,7 +59,7 @@ export function makeWorld(ctx) {
     },
     // What the player looks like to a watcher, beyond what the mission already says. Only the senses ever get this object.
     player(P) {
-      const p = ctx.player, k = ctx.kit; if (!p) return P; P.yaw = p.yaw; P.lean = p.lean || 0; P.aim = p.aim || 0; P.pitch = p.pitch || 0; P.glass = (p.scoped || p.holding === 'binos') && !(k?.now?.w?.head?.shade ?? k?.now?.shade) ? 1 : 0; const n = k?.now; P.civ = n?.civ ?? P.civ ?? 0; P.scent = k?.scent?.air ?? P.scent ?? 1; P.track = k?.scent?.track ?? 1; P.glow = ctx.maker?.glow || 0; P.foil = k?.S?.foil !== null && k?.S?.foil !== undefined; if (k?.seenAI) P.seenAI = k.seenAI(w.biome(P.x, P.z)?.id, P.speed || 0); P.lamp = !!(p.lamp?.on ?? p.lampOn ?? (typeof p.lamp === 'boolean' && p.lamp)); P.bleed = (ctx.body?.leak ?? ctx.body?.bleeding ?? 0) > 0 ? .1 : 0;
+      const p = ctx.player, k = ctx.kit; if (!p) return P; P.yaw = p.yaw; P.lean = p.lean || 0; P.aim = p.aim || 0; P.pitch = p.pitch || 0; P.glass = (p.scoped || p.holding === 'binos') && !(k?.now?.w?.head?.shade ?? k?.now?.shade) ? 1 : 0; const n = k?.now; P.civ = n?.civ ?? P.civ ?? 0; P.scent = k?.scent?.air ?? P.scent ?? 1; P.track = k?.scent?.track ?? 1; P.glow = Math.max(ctx.maker?.glow || 0, shines()); P.guise = guise(); P.foil = k?.S?.foil !== null && k?.S?.foil !== undefined; if (k?.seenAI) P.seenAI = k.seenAI(w.biome(P.x, P.z)?.id, P.speed || 0); P.lamp = !!(p.lamp?.on ?? p.lampOn ?? (typeof p.lamp === 'boolean' && p.lamp)); P.bleed = (ctx.body?.leak ?? ctx.body?.bleeding ?? 0) > 0 ? .1 : 0;
       if (p.presence) { const q = p.presence(V); if (q) { P.stance = q.stance ?? P.stance; P.eye = q.eye ?? P.eye; P.size = q.size; if (q.hidden) { const h = typeof q.hidden === 'object' ? q.hidden.k ?? .9 : .9; P.seen = Math.min(P.seen ?? 1, lerp(1, .04, h)); if (P.seenAI !== undefined) P.seenAI = Math.min(P.seenAI, lerp(1, .06, h)); P.hidden = h; } else P.hidden = 0; if (q.dead) P.alive = false; } } const bent = ctx.matter?.value ? ctx.matter.value('player', 'seen', 1) : 1; if (bent !== 1) { P.seen = Math.max(0, (P.seen ?? 1) * bent); if (P.seenAI !== undefined) P.seenAI = Math.max(0, P.seenAI * bent); } return P;
     },
     // His jam box: men near him cannot call in.

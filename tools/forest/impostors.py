@@ -1,5 +1,5 @@
 # Packs the far-tree pictures: python impostors.py <folder with i.json from impostors.html> <assets folder>
-# -> tex/forest-far2.webp (4096 wide, colour + alpha), tex/forest-far2-n.webp (half size: normal x y, leaf share), models/forest-far2.json {var, tile, shape}
+# -> tex/forest-far3.webp (4096 wide, colour + alpha), tex/forest-far3-n.webp (half size: normal x y, leaf share), models/forest-far3.json {var, tile, shape}
 import sys, json, glob, base64, numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter, distance_transform_edt
@@ -28,7 +28,7 @@ for i, (v, (tx, w, ty)) in enumerate(zip(V, tiles)):
     shapes.append([round(float({**ext, **cor}[k]), 3) for k in range(8)]); area = 0; P = [(sx * shapes[-1][k], sy * shapes[-1][k]) for k, (sx, sy) in enumerate([(-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0)])]
     for k in range(8): x0, y0 = P[k]; x1, y1 = P[(k + 1) % 8]; area += (x0 * y1 - x1 * y0) / 2
     print(v['name'].ljust(10), 'w', w, 'outline', '%.0f%%' % (area * 25), 'filled', '%.0f%%' % (100 * (a[:8] > .5).mean()), 'mean', (c[a > .5][:, :3].mean(0) * 255).astype(int))
-Image.fromarray(col, 'RGBA').save(A + '/tex/forest-far2.webp', quality=86, alpha_quality=88, method=4, exact=True)
-Image.fromarray(nor).resize((2048, H // 2), Image.BOX).save(A + '/tex/forest-far2-n.webp', quality=86, method=4)
-json.dump({'var': [v['var'] for v in V], 'tile': [[x, w, y, H] for x, w, y in tiles], 'shape': shapes, 'names': [v['name'] for v in V]}, open(A + '/models/forest-far2.json', 'w'))
+Image.fromarray(col, 'RGBA').save(A + '/tex/forest-far3.webp', quality=86, alpha_quality=88, method=4, exact=True)
+Image.fromarray(nor).resize((2048, H // 2), Image.BOX).save(A + '/tex/forest-far3-n.webp', quality=86, method=4)
+json.dump({'var': [v['var'] for v in V], 'tile': [[x, w, y, H] for x, w, y in tiles], 'shape': shapes, 'names': [v['name'] for v in V]}, open(A + '/models/forest-far3.json', 'w'))
 del nor; s = Image.fromarray(col, 'RGBA'); g = Image.new('RGBA', s.size, (150, 160, 170, 255)); g.alpha_composite(s); g.convert('RGB').resize((2048, H // 2), Image.LANCZOS).save(D + '/sheet.jpg', quality=88)

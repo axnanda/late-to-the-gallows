@@ -139,7 +139,6 @@ export const CREDITS = [
  [
   "Gear",
   [
-   "models/gearm4.glb, M4A1 Assault Rifle, changed: resurfaced, new suppressor, red dot, smart scope and risers modelled for this game, nisu (3DModelsCC0), opengameart.org/content/m4a1-assault-rifle, CC0 1.0 (see note)",
    "models/gearbolt.glb, Bolt Action Rifle 7.62, changed: burlap wrap, parts split so the bolt works, Mateusz Sadek, polyhaven.com/a/boltactionrifle762, CC0",
    "models/gearpistol.glb, Service Pistol, changed: suppressor, slide split, Mateusz Sadek, polyhaven.com/a/servicepistol, CC0",
    "models/gearkit.glb (binos), Binoculars, recoloured in the game, Derek Wight, polyhaven.com/a/binoculars, CC0",
@@ -181,9 +180,31 @@ export const CREDITS = [
   ]
  ],
  [
+  "Materials",
+  [
+   "meshoptimizer (vendor/three/addons/libs/meshoptdecoder.module.js, meshoptsimplifier.module.js), Arseny Kapoulkine, github.com/zeux/meshoptimizer, MIT License, unchanged",
+   "old wood, Rough Wood, Rob Tuytel",
+   "new wood, Oak Veneer 01, Jenelle van Heerden",
+   "bark, Bark Brown 02, Rob Tuytel",
+   "plywood, Plywood, Rob Tuytel",
+   "tin, Rusty Metal Sheet, Amal Kumar",
+   "rust, Rusty Metal 05, Amal Kumar",
+   "paint, Wood Peeling Paint Weathered, Dimitrios Savva (photographs), Rob Tuytel (processing)",
+   "steel, Metal Plate 02, Rob Tuytel",
+   "concrete, brick, Concrete Floor 02, Rob Tuytel",
+   "granite, Rock Face 03, Dario Barresi (photographs), Rico Cilliers (processing)",
+   "soil, Excavated Soil Wall, Amal Kumar",
+   "cloth, Cotton Jersey, colormass (photographs), Rico Cilliers (processing)",
+   "burlap, Hessian 230, colormass (photographs), Rico Cilliers (processing)",
+   "leather, Brown Leather, Rob Tuytel",
+   "leaves, Dry Decay Leaves, Amal Kumar",
+   "hay, Thatch Roof Angled, Dimitrios Savva (photographs), Rob Tuytel (processing)"
+  ]
+ ],
+ [
   "People",
   [
-   "models/people.bin, models/people-you, people-guard, people-officer, Avatars DeliveryMale01, MilitaryMale03, MilitaryMale04, PoliceMale02, PoliceMale04 (meshes, rigs, photo textures), changed: recoloured, badges and lettering...",
+   "models/people.bin, people-guard, people-officer, Avatars DeliveryMale01, MilitaryMale03, MilitaryMale04, PoliceMale02, PoliceMale04 (meshes, rigs, photo textures), changed: recoloured, badges and lettering removed, repacked,...",
    "models/people.bin (clips), Walk, run and idle motion clips from the same library, resampled, Microsoft (Microsoft Rocketbox Avatar Library), github.com/microsoft/Microsoft-Rocketbox, MIT",
    "models/people-detail.jpg, Cloth weave and mud tile, made for this game by tools/people/encode.py, own work",
    "models/people-ghillie.webp, Burlap strips drawn by tools/people/ghillie.py; the leaf sprays are the forest's rendered branches (see the forest credits), made for this game, own work",

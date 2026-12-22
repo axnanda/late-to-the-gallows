@@ -35,7 +35,7 @@ export function createLayer(ctx, F) {
   // Hurt machines die of less than their weight in iron: a round through the radiator, the panel, a server.
   const HP = { radiator: 260, panel: 160, tank: 900, engine: 5000, alternator: 2600 }, frail = id => { for (const { p } of vital[id]) { const h = id === 'genset' ? HP[Object.keys(HP).find(k => p.tags.has(k))] : id === 'server' ? 110 : 320; if (h && h < p.hp0) p.hp = p.hp0 = h; } if (id === 'server' && !T.server.firm) { T.server.firm = true; for (const p of T.server.parts) for (const b of p.bonds) if (!b.firm) { b.firm = true; b.hp *= 40; } } };        // the box holds together: what kills a server is what goes into it
   L.join = () => { const J = (type, a, b) => T[a] && T[b] && M.nets.join(type, T[a], T[b]); J('power', 'shed', 'dockshed'); J('power', 'barn', 'dockbarn'); J('power', 'house', 'ell'); };
-  L.start = () => { for (const id in STATE) { const t = T[id]; if (t) { Object.assign(t.state, STATE[id]); t.state.signal = id; } } L.spans = [...LINES.runs, ['line0', '@pole', 1, 1]].map(([from, to, p, f]) => ({ from, to, has: [p, f], links: [] })); L.feed = L.spans.at(-1); for (const r of L.spans) span(r); L.join(); rig(); for (const id in NEED) { count(id); if (T[id]) frail(id); } L.wired = true; L.on = { fibre: true, mast: true, gen: true, line: true, server: true }; t = 1; };
+  L.start = () => { for (const k in L.stood || {}) delete L.stood[k]; for (const id in STATE) { const t = T[id]; if (t) { Object.assign(t.state, STATE[id]); t.state.signal = id; } } L.spans = [...LINES.runs, ['line0', '@pole', 1, 1]].map(([from, to, p, f]) => ({ from, to, has: [p, f], links: [] })); L.feed = L.spans.at(-1); for (const r of L.spans) span(r); L.join(); rig(); for (const id in NEED) { count(id); if (T[id]) frail(id); } L.wired = true; L.on = { fibre: true, mast: true, gen: true, line: true, server: true }; t = 1; };
   // MATTER was reset around us: PLACES' pole goes and comes back, the span to it is hung up again without anybody noticing.
   L.again = () => { const f = L.feed; if (!f) return; for (const l of f.links || []) if (!l.cut) M.things.cutLink(l); f.links = []; f.off = null; pole = null; feedT = 1; };
   // Mended by their technician, or a new game: hang up again what fell.
@@ -51,8 +51,11 @@ export function createLayer(ctx, F) {
   let calm = 0; const theirs = b => !!b && !['you', 'player', 'world', 'mod'].includes(b) && b.kind !== 'player' && (!ctx.player || b !== ctx.player && b.ref !== ctx.player);
   M.listen?.('hit', (t, o, d) => { const p = d?.part; if (t && t === T.server && p && !p.gone && theirs(d.by) && p.tags?.has('vital')) p.hp += d.energy * (1 + p.char); });
   M.listen?.('explosion', (x, o, d) => { const h = T.server?.home; if (h && d && L.on.server && theirs(d.by) && Math.hypot(d.x - h.x, d.z - h.z) < 14) calm = 4; });
+  // WORLD: what has a switch has `on`, and a wish may throw it (power farm_mast off). The mission is told like of any other hand; what cannot be, goes back.
+  const SW = { line0: ['line', 'power:line'], genset: ['gen', 'power:gen'], mast: ['mast', 'net:mast'], server: ['server', 'server'] }, stood = L.stood = {};
+  const thrown = Y => { for (const id in SW) { const t = T[id], [k, sig] = SW[id], real = () => id === 'genset' ? Y.power.gen === 'running' : Y.is(k); if (!t || t.gone) continue; if (stood[id] !== undefined && !!t.state.on !== stood[id] && !!t.state.on !== real()) tell(sig, !!t.state.on, { by: by(t) || 'you' }); t.state.on = stood[id] = real(); } };
   L.update = dt => {
-    if ((t -= dt) > 0) return; t = .4; const Y = ctx.mission?.layers, P = Y?.power;
+    if ((t -= dt) > 0) return; t = .4; const Y = ctx.mission?.layers, P = Y?.power; if (Y?.is) thrown(Y);
     if (T.line0 && P && L.on.line) T.line0.state.on = P.line !== false; if (T.genset) T.genset.state.on = P ? P.gen === 'running' : false;
     // the generator
     if (L.on.gen && T.genset && harm('genset') >= 1) { L.on.gen = false; T.genset.state.source = 0; tell('power:gen', false, { hard: true, by: by(T.genset) }); F.site?.lost?.('generator'); }

@@ -13,7 +13,8 @@ export function createWheel(ctx, M) {
   W.close = () => { if (!W.on) return; W.on = false; hud.wheel?.(null); };
   // before the player moves: the mouse belongs to the ring while it is open
   W.step = dt => {
-    const down = input.is?.('wheel') && P.alive && !P.seized && !M.held && !M.drone && !M.riding; if (down && !W.on) { W.on = true; list = gather(); x = y = 0; pick = -1; held = 0; hud.wheel?.(list, -1); ctx.audio?.play?.('ui_tick', { gain: .25 }); }
+    /* XBOX: LB was used together with another button: that was the wish, not the ring */ input.riding = !!(P.vehicle || M.drone); if (input.second) { W.close(); return; }
+    const down = input.is?.('wheel') && P.alive && !P.seized && !M.held && !M.drone && !M.riding; if (down && !W.on) { W.on = true; list = gather(); x = y = 0; pick = -1; held = 0; hud.wheel?.(list, -1, input.pad ? input.seconds?.() : null); ctx.audio?.play?.('ui_tick', { gain: .25 }); }
     if (!W.on) return; if (!down) { W.close(); if (pick >= 0) { const q = list[pick]; if (q.off) ctx.audio?.play?.('ui_no', { gain: .3 }); else q.run(); } return; }
     held += dt; x += input.look.x * 6; y += input.look.y * 6; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } input.look.x = input.look.y = 0; let p = pick; if (l > .28) { const a = Math.atan2(x, -y); p = Math.round(((a + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * list.length) % list.length; } if (input.wheel) { p = ((p < 0 ? 0 : p) + Math.sign(input.wheel) + list.length) % list.length; input.wheel = 0; const a = p / list.length * Math.PI * 2; x = Math.sin(a); y = -Math.cos(a); }
     input.fire = input.aim = false; input.use?.('fire'); input.use?.('aim'); if (p !== pick) { pick = p; hud.wheel?.(list, pick); ctx.audio?.play?.('ui_tick', { gain: .18 }); } void n;

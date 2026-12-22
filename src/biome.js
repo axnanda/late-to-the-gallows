@@ -14,16 +14,16 @@ export const BIOMES = [
   B(3, 'spruce and fir', 1500, 4, 19, .38, .5, .2, 15, 70, .65, 'moss', [0, 0, .12, 1], { spruce: 55, fir: 28, birch: 12, snag: 5 }, { firlet: 620, deadfir: 260, hobble: 60 }),
   B(4, 'ledge woodland', 450, 5, 11, .3, .8, .7, 40, 10, 1, 'granite', [.05, .35, .1, .6], { spruce: 40, oak: 25, pine: 25, birch: 10 }, { firlet: 90, laurel: 170, witch: 40, blueberry: 260 }),
   B(5, 'dry oak and pine', 480, 13, 22, .52, 1.35, .5, 55, 35, 1, 'leaves', [.25, 1, .1, .35], { oak: 45, redmaple: 20, pine: 18, beech: 10, birch: 7 }, { witch: 110, oaklet: 170, beechlet: 90, pinelet: 60, laurel: 80, whip: 90, pole: 60 }),
-  B(6, 'northern hardwoods', 600, 12, 25, .56, 1.25, .5, 46, 45, 1, 'leaves', [.75, .75, .25, .08], { sugarmaple: 35, beech: 35, yellowbirch: 20, ash: 5, hemlock: 5 }, { striped: 95, hobble: 210, beechlet: 280, whip: 150, pole: 110, hemlet: 50, maplet: 60 }),
+  B(6, 'northern hardwoods', 600, 12, 25, .56, 1.25, .5, 46, 45, 1, 'leaves', [.75, .75, .25, .08], { sugarmaple: 40, beech: 26, yellowbirch: 21, ash: 6, hemlock: 7 }, { striped: 95, hobble: 210, beechlet: 190, whip: 150, pole: 110, hemlet: 50, maplet: 60 }),
   B(7, 'sugar bush', 230, 24, 25, .5, 1.2, .45, 80, 8, 1, 'leaves', [1, .05, .05, 0], { sugarmaple: 92, ash: 5, yellowbirch: 3 }, { maplet: 40, whip: 20 }),
   B(8, 'old field pine', 550, 16, 23, .5, .6, .25, 30, 15, .65, 'needles', [.2, 0, .2, .9], { pine: 65, redmaple: 15, graybirch: 10, spruce: 6, apple: 4 }, { juniper: 90, pinelet: 110, graylet: 80, whip: 60, deadfir: 60 }),
   B(9, 'maple swamp', 900, 5, 18, .45, 1.1, .5, 25, 50, .65, 'mud', [.8, 0, .15, .3], { redmaple: 45, fir: 25, ash: 12, hemlock: 8, snag: 10 }, { winterberry: 230, firlet: 170, whip: 140, alder: 90, deadfir: 60 }),
   B(10, 'cut-over', 90, 14, 22, .55, 1.7, .9, 25, 60, 1, 'slash', [.35, .1, .35, .1], { redmaple: 30, oak: 20, birch: 25, pine: 15, snag: 10 }, { graylet: 420, whip: 380, maplet: 160, bramble: 700 }),
   B(11, 'open cut', 0, 5, 8, .3, 1.0, 1.0, 120, 2, 1, 'grass', [.05, .05, .2, .05], {}, { juniper: 46, graylet: 120, blueberry: 420, pinelet: 26, bramble: 60 }),
-  B(12, 'field', 0, 5, 8, .3, .85, 1.0, 250, 0, 1, 'grass', [.05, 0, .05, 0], {}, {}),
+  B(12, 'field', 0, 5, 8, .3, .85, 1.0, 250, 0, 1, 'grass', [.05, 0, .05, 0], {}, { graylet: 34, whip: 40, firlet: 14, juniper: 12, maplet: 24 }),      // these only stand in the rim, where the ground is not open
   // the northern hardwoods come in three phases: the common one above, a white birch bench and a beech thicket
   B(6, 'birch bench', 750, 9, 23, .55, 1.2, .5, 42, 45, 1, 'leaves', [.35, .05, 1, .15], { birch: 60, redmaple: 20, aspen: 10, fir: 10 }, { striped: 70, hobble: 150, firlet: 130, whip: 170, pole: 130, beechlet: 60 }),
-  B(6, 'beech thicket', 420, 13, 22, .5, 1.3, .45, 8, 60, .65, 'leaves', [.15, 1, .1, .03], { beech: 74, sugarmaple: 12, yellowbirch: 10, hemlock: 4 }, { beechlet: 5200, beechpole: 900, striped: 40, hobble: 60 }),
+  B(6, 'beech thicket', 420, 13, 22, .5, 1.3, .45, 8, 60, .65, 'leaves', [.15, 1, .1, .03], { beech: 66, sugarmaple: 17, yellowbirch: 12, hemlock: 5 }, { beechlet: 4200, beechpole: 480, striped: 40, hobble: 60 }),
 ];
 export const BENCH = 13, THICKET = 14;
 const L = (...a) => a, box = p => p.reduce((b, [x, z]) => [Math.min(b[0], x), Math.min(b[1], z), Math.max(b[2], x), Math.max(b[3], z)], [1e9, 1e9, -1e9, -1e9]);

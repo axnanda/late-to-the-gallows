@@ -33,9 +33,14 @@ export function createSun({ renderer, scene, camera, sunDir, sunCol, REV, fast }
   function axes() { ax.set(0, 1, 0).cross(sunDir).normalize(); ay.copy(sunDir).cross(ax).normalize(); const w = 1024 * (Math.abs(ax.x) + Math.abs(ax.z)) + 20, c = f3.shadow.camera, h = 1331 * sunDir.y + 184; f3.target.position.set(0, 380, 0); f3.position.copy(f3.target.position).addScaledVector(sunDir, 2200); c.left = -w; c.right = w; c.top = h; c.bottom = -h; c.near = 10; c.far = 4400; c.updateProjectionMatrix(); }
   const target = (w, h) => { // a map without the colour layer three.js would add: one byte a pixel instead of four
     const m = new THREE.WebGLRenderTarget(w, h, { format: THREE.RedFormat, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), d = m.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); d.format = THREE.DepthFormat; d.compareFunction = REV ? THREE.GreaterEqualCompare : THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; return m; };
+  // SPEED: the colour layer goes altogether once three.js has set the map up: depth only, the chip need not run a pixel shader for solid things nor store anything but depth. (Called while the map is bound.)
+  const gl = renderer.getContext(), props = renderer.properties;
+  function bare(map) { if (!gl.framebufferTexture2D || !gl.checkFramebufferStatus) return; const F = gl.FRAMEBUFFER, C = gl.COLOR_ATTACHMENT0, c = props.get(map.texture).__webglTexture; if (!c) return; gl.framebufferTexture2D(F, C, gl.TEXTURE_2D, null, 0); gl.drawBuffers([gl.NONE]); const ok = gl.checkFramebufferStatus(F); if (ok !== undefined && ok !== gl.FRAMEBUFFER_COMPLETE) { gl.framebufferTexture2D(F, C, gl.TEXTURE_2D, c, 0); gl.drawBuffers([C]); return; } renderer.clear(); gl.deleteTexture(c); }
+  // SPEED: the ball round a piece of view is wide, the view itself is a wedge in it: about half of maps 0 and 1 can never be seen. Only the wedge's own box is drawn; its place goes to every shader.
+  const rects = [new THREE.Vector4(0, 0, 1, 1), new THREE.Vector4(0, 0, 1, 1)];
   function setMaps(level) {
     sizes = SIZES[level]; for (let i = 0; i < 4; i++) { const s = suns[i].shadow; let [w, h] = i < 3 ? sizes.near[i] : sizes.far; if (fast) { w = Math.min(w, 1024) * (i === 3 ? 2 : 1); h = i > 1 ? w / 2 : w; } if (s.map) { s.map.depthTexture?.dispose(); s.map.dispose(); } s.mapSize.set(w, h); s.map = target(w, h); s.camera.updateProjectionMatrix(); s.needsUpdate = i < 3; const k = box[i]; if (k) k.r = 0; }
-    const rt = renderer.getRenderTarget(); renderer.setClearColor(0, 1); for (const l of suns) { renderer.setRenderTarget(l.shadow.map); renderer.clear(); } renderer.setRenderTarget(rt); farDirty = true; all = 4;      // empty = all sun. Every map must exist before anything is drawn: a map never drawn into is no shadow picture yet, and WebGL throws away each draw that reads it (the far one stays empty until its scene arrives)
+    const rt = renderer.getRenderTarget(); renderer.setClearColor(0, 1); for (const l of suns) { renderer.setRenderTarget(l.shadow.map); renderer.clear(); bare(l.shadow.map); } renderer.setRenderTarget(rt); farDirty = true; all = 4;      // empty = all sun. Every map must exist before anything is drawn: a map never drawn into is no shadow picture yet, and WebGL throws away each draw that reads it (the far one stays empty until its scene arrives)
   }
 
   // ---- where the maps lie this frame ----
@@ -51,6 +56,7 @@ export function createSun({ renderer, scene, camera, sunDir, sunCol, REV, fast }
       const tn = Math.tan(camera.fov * Math.PI / 360), pad = R * .06 + .3; k.u0 = k.v0 = k.d0 = 1e9; k.u1 = k.v1 = -1e9;
       for (const d of [near, far]) for (let q = 0; q < 4; q++) { p.copy(camera.position).addScaledVector(fwd, d).addScaledVector(right, (q & 1 ? 1 : -1) * d * tn * camera.aspect).addScaledVector(top, (q & 2 ? 1 : -1) * d * tn).sub(k.c); const u = p.dot(ax), v = p.dot(ay), e = p.dot(sunDir); k.u0 = Math.min(k.u0, u); k.u1 = Math.max(k.u1, u); k.v0 = Math.min(k.v0, v); k.v1 = Math.max(k.v1, v); k.d0 = Math.min(k.d0, e); }
       k.u0 = Math.max(-R, k.u0 - pad); k.u1 = Math.min(R, k.u1 + pad); k.v0 = Math.max(-R, k.v0 - pad); k.v1 = Math.min(R, k.v1 + pad); k.d0 -= pad;
+      const W = s.mapSize.x, H = s.mapSize.y, x0 = Math.floor((k.u0 / R + 1) / 2 * W), y0 = Math.floor((k.v0 / vR + 1) / 2 * H), x1 = Math.ceil((k.u1 / R + 1) / 2 * W), y1 = Math.ceil((k.v1 / vR + 1) / 2 * H); s.map?.scissor.set(x0, y0, x1 - x0, y1 - y0); rects[i].set(x0 / W, y0 / H, x1 / W, y1 / H);
     }
     stats.redraws[i]++; if (!api.quiet) for (const f of fills) f(i, k);
   }
@@ -85,7 +91,9 @@ export function createSun({ renderer, scene, camera, sunDir, sunCol, REV, fast }
     for (const o of sets[i].children) if (o.visible && !(o.isInstancedMesh && !o.count)) out.push(o);
     stats.casters[i] = out.length;
   }
-  function drawList(light, cam, i) { const kept = [], fine = []; for (const o of root.children) { if (o.children.length) { kept.push(o, o.children); o.children = NONE; } const g = i && o.isMesh && !o.isSkinnedMesh && o.geometry.userData.far; if (g) { fine.push(o, o.geometry); o.geometry = g; } } root.layers.mask = cam.layers.mask; sm.needsUpdate = true; try { base.call(sm, [light], root, cam); } finally { for (let q = 0; q < kept.length; q += 2) kept[q].children = kept[q + 1]; for (let q = 0; q < fine.length; q += 2) fine[q].geometry = fine[q + 1]; } }
+  function drawList(light, cam, i) { const kept = [], fine = []; for (const o of root.children) { if (o.children.length) { kept.push(o, o.children); o.children = NONE; } const g = i && o.isMesh && !o.isSkinnedMesh && o.geometry.userData.far; if (g) { fine.push(o, o.geometry); o.geometry = g; } } root.layers.mask = cam.layers.mask; sm.needsUpdate = true; const map = light.shadow.map;
+    const rt = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel(); if (i < 2 && map) { map.scissorTest = false; renderer.setRenderTarget(map); renderer.clear(); map.scissorTest = true; }                 // the whole map is emptied first; it stays bound, so the chip does it in one pass
+    try { base.call(sm, [light], root, cam); } finally { if (map) map.scissorTest = false; if (renderer.getRenderTarget() !== rt) renderer.setRenderTarget(rt, face, mip); for (let q = 0; q < kept.length; q += 2) kept[q].children = kept[q + 1]; for (let q = 0; q < fine.length; q += 2) fine[q].geometry = fine[q + 1]; } }
   sm.render = function (lights, scn, cam) {
     if (scn !== scene || cam !== camera) return base.call(sm, lights, scn, cam); if (sm.autoUpdate === false && !sm.needsUpdate) return;
     const look = ++watch % 4 === 0; let due = false; for (let i = 0; i < 3; i++) if (suns[i].shadow.needsUpdate) due = true; if (!due && !look) return;
@@ -99,7 +107,7 @@ export function createSun({ renderer, scene, camera, sunDir, sunCol, REV, fast }
 
   axes();
   return Object.assign(api, {
-    suns, sun: suns[0], sets, box, ax, ay, stats, setMaps, update, bakeFar,
+    rects, suns, sun: suns[0], sets, box, ax, ay, stats, setMaps, update, bakeFar,
     casters(i, mesh) { mesh.castShadow = true; sets[i].add(mesh); return mesh; }, onCascade(f) { fills.push(f); all = Math.max(all, 1); return f; },
     touch(ball) { if (!ball || box[2].r === 0 || box[2].hits(ball.center.x, ball.center.y, ball.center.z, Math.max(ball.radius, 1))) dirty2 = true; }, refresh(k = 2) { all = Math.max(all, k); },
     setFar(s) { farScene = s; farDirty = true; }, addFar(o) { if (farScene) { o.castShadow = true; farScene.add(o); farDirty = true; } }, rebakeFar() { farDirty = true; },

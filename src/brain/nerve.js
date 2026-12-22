@@ -2,6 +2,7 @@
 import { clamp, dist, lerp, compass, yawTo } from './util.js';
 import { bearing } from '../signal.js';
 
+const TAKES = { sick: [-.5, -.35], pain: [-.3, 0], calm: [-.1, -.3], sleep: [-.5, -.6], alert: [.05, .3], strength: [.12, 0], warmth: [0, -.05] };          // for a full dose: how much faster he walks, how much sharper he is
 export function createNerve(B) {
   const { world, units, W, mem, talk, rand } = B, now = () => B.clock, near = (u, r) => units.some(v => v !== u && v.alive && v.K.person && !v.out_ && !v.surrendered && dist(u, v) < r);
   const N = {
@@ -24,6 +25,18 @@ export function createNerve(B) {
       if (u.running && u.fear < .3 + .3 * u.nerve) { u.running = false; u.job = null; talk.say(u.name, 'I am all right. I am coming back.', 'back' + u.id, 10); }
       // close, caught, and nobody to help: hands up
       if (hot && u.sees && dist(u, u.seen) < 13 && (u.reloadT > 0 || u.mag <= 0 || u.hp < u.maxHp * .45 || !near(u, 25)) && u.fear > .5 + .5 * u.nerve) N.surrender(u);
+    },
+
+    // ---- WORLD: what he swallowed, how tired he is, what a wish does to his legs and his eyes. fit: how fast, wits: how sharp. 1 is as he came. Asked for one body a frame.
+    fit(u) {
+      const t = u.tired || 0; let p = 1 - .35 * t, w = 1 - .4 * t; if (u.dosed) { let any = false; for (const k in u.dosed) { const q = u.dosed[k], n = q.n; if (now() > q.end) { delete u.dosed[k]; continue; } any = true; const e = TAKES[k]; if (e) { p *= 1 + e[0] * n; w *= 1 + e[1] * n; } } if (!any) u.dosed = undefined; }
+      p *= world.bend?.(u, 'speed') ?? 1; u.fit = Math.abs(p - 1) < .002 ? 1 : clamp(p, .15, 3); u.wits = Math.abs(w - 1) < .002 ? 1 : clamp(w, .15, 1.6);
+    },
+    dose(u, k, n, secs = 60) {
+      if (!u.alive || !u.K.person) return; if (n <= 0) { if (u.dosed) delete u.dosed[k]; return; } (u.dosed ||= {})[k] = { n: clamp(n), end: now() + secs }; N.fit(u);
+      if (k === 'calm' || k === 'steadiness') { u.fear = Math.max(0, u.fear - n * (k === 'calm' ? 1 : .4)); u.suppressed *= 1 - n; } else if (k === 'pain') N.add(u, .25 * n); else if (k === 'alert') u.tired = clamp((u.tired || 0) - n);
+      else if (k === 'sick' && n > .3) { talk.mutter(u, talk.pick(['I am going to be sick.', 'Something I ate. God.']), 'sick', 14); if (!u.sees) B.plan.order(u, { order: 'sit', for: 4 + 14 * n }); }
+      else if (k === 'sleep') { u.tired = clamp((u.tired || 0) + n * .6); if (n < .5 || u.out_ || u.tied) return; talk.mutter(u, talk.pick(['I need to sit down a minute.', 'Why am I so...', 'My legs are gone.']), 'drowsy', 12); const doze = u.dosed.sleep; B.later(3 + 14 * (1 - n), () => { if (u.dosed?.sleep !== doze || !u.alive || u.out_ || u.tied) return; u.mishap = { what: 'a drug', t: now(), n: 9, dosed: true }; B.brain.takedown(u, 'sleep'); B.later(Math.max(60, secs), () => { if (u.asleep && !u.alive && !u.tied && !u.held && !u.gone) N.wake(u); }); }); }
     },
 
     // ---- giving up
@@ -51,7 +64,7 @@ export function createNerve(B) {
     rouse(b, u) { if (b.rousing || !b.asleep) return; const L = units.filter(v => v.alive && v.K.person && !v.out_ && !v.surrendered && !v.op && !v.inside && dist(v, b) < 220).sort((p, q) => dist(p, b) - dist(q, b)), v = u?.K.person ? u : L[0]; if (!v) return; b.rousing = v; B.plan.give(v, 'wake', { x: b.x, z: b.z }, { who: b, keep: 0 }); },
     wake(b) {
       if (b.alive && !b.tied) return; mem.woken = (mem.woken || 0) + 1; const k = b.takenAt; b.alive = true; b.asleep = false; b.tied = false; b.found = false; b.rousing = null; b.surrendered = null; b.hp = Math.max(b.hp, b.maxHp * .7); b.aware = 0; b.fear = Math.max(b.fear, .3); b.job = null; b.told = false; B.emit('unitUp', { unit: b });
-      B.later(1.5, () => { if (!b.alive) return; const at = k ? talk.place(k.x, k.z).at : null; B.senses.why('told', null, { name: b.name }); B.raise(2); if (k) B.senses.report(b, k.x, k.z, 20 + Math.min(120, (now() - k.t) * 1.4), .5); talk.urgent(b.name, at ? `He came up behind me, ${at}. One man. ${mem.kit === 'digital' ? 'Lights on his face.' : 'Nothing on him, no lights, no radio.'}` : 'Somebody put me down. I never saw him.', 'told' + b.id); });
+      B.later(1.5, () => { if (!b.alive) return; const at = k ? talk.place(k.x, k.z).at : null; const h = b.mishap && k && Math.abs(b.mishap.t - k.t) < 2 ? b.mishap : null; b.mishap = undefined; if (h) B.raise(1); else { B.senses.why('told', null, { name: b.name }); B.raise(2); } if (h) { talk.urgent(b.name, h.dosed ? 'I went out like a light. There was something in what I had.' : `${h.what[0].toUpperCase() + h.what.slice(1)} on my head${at ? `, ${at}` : ''}. I never saw where it came from.`, 'told' + b.id); return; } if (k) B.senses.report(b, k.x, k.z, 20 + Math.min(120, (now() - k.t) * 1.4), .5); talk.urgent(b.name, at ? `He came up behind me, ${at}. One man. ${mem.kit === 'digital' ? 'Lights on his face.' : 'Nothing on him, no lights, no radio.'}` : 'Somebody put me down. I never saw him.', 'told' + b.id); });
     },
   };
   // He runs: to the barn, or away down the road when the barn is the wrong side of the trouble.
@@ -64,7 +77,7 @@ export function createNerve(B) {
   }
   function bleed(u, dt) {
     if (u.out_ !== 'down') { u.fear = clamp(u.fear - .02 * dt); return; } u.bleedT -= dt; u.cryT -= dt; if (u.bleedT <= 0) { B.brain.kill(u, null, { bled: true }); return; }
-    if (u.cryT <= 0) { u.cryT = 7 + rand() * 6; const at = talk.place(u.x, u.z).at; if (!u.cried && u.jammed <= 0 && W.relay) { u.cried = true; B.raise(2); talk.urgent(u.name, `I'm hit. ${at[0].toUpperCase() + at.slice(1)}. I can't get up.`, 'medic' + u.id); u.found = true; N.help(u); } else { talk.mutter(u, talk.pick(['Help me.', 'Somebody. Please.', 'God, it hurts.', 'Do not leave me here.']), 'cry', 32); for (const v of units) if (v !== u && v.alive && v.K.person && !v.out_ && dist(u, v) < 32) { u.found = true; N.help(u, v); break; } } }
+    if (u.cryT <= 0) { u.cryT = 7 + rand() * 6; const at = talk.place(u.x, u.z).at; if (!u.cried && u.jammed <= 0 && W.relay) { u.cried = true; const luck = B.doubt?.luck(u); B.raise(luck ? 1 : 2); talk.urgent(u.name, luck ? `${u.mishap.what[0].toUpperCase() + u.mishap.what.slice(1)} came down on me, ${at}. I can't get up.` : `I'm hit. ${at[0].toUpperCase() + at.slice(1)}. I can't get up.`, 'medic' + u.id); u.found = true; N.help(u); } else { talk.mutter(u, talk.pick(['Help me.', 'Somebody. Please.', 'God, it hurts.', 'Do not leave me here.']), 'cry', 32); for (const v of units) if (v !== u && v.alive && v.K.person && !v.out_ && dist(u, v) < 32) { u.found = true; N.help(u, v); break; } } }
     else if (u.found && !u.helper?.alive && rand() < .1) N.help(u);
   }
   return N;

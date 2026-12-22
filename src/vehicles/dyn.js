@@ -16,7 +16,7 @@ export function createState(K) {
     speed: 0, gear: 1, shiftT: 0, rpm: 0, we: 0, load: 0, clutchK: 0, lockUp: 0, cvt: K.drive?.cvt?.[0] || 0, burnt: 0, mtq: 0, dir: 1,
     // what is broken
     hurt: { power: 1, misfire: 0, bent: 0, brakes: 1, shaft: 0, noShift: 0 }, assist: true,
-    ground: 0, slip: 0, bump: 0, squeal: 0, air: 0, g: 0, gx: 0, gy: 0, gz: 0, mu: .7, t: 0, esc: 0, absOn: 0, extra: null, cutT: 0,
+    ground: 0, slip: 0, bump: 0, squeal: 0, air: 0, rock: 0, gas: 0, g: 0, gx: 0, gy: 0, gz: 0, mu: .7, t: 0, esc: 0, absOn: 0, extra: null, cutT: 0,
   };
   S.wheels = [];
   K.axleZ.forEach((z, ax) => { for (const side of [-1, 1]) { const s = ax ? K.susp.r : K.susp.f, r = K.radii[ax] ?? K.r;
@@ -58,11 +58,11 @@ export const invMass = (S, x, y, z, nx, ny, nz) => { const a = x - S.p.x, b = y 
 // ------------------------------------------------------------------ the driver ------------------------------------------------------------------
 // in: {throttle, brake, steer, hand, analog, low, lock}. Fills S.thr S.brk S.hand S.dir and the front wheels' angle.
 export function pilot(S, I, h) {
-  const K = S.K, D = K.drive, V = abs(S.speed), vf = S.speed, on = S.on; let thr = on ? clamp(I.throttle || 0, -1, 1) : 0, brk = on ? clamp(I.brake || 0) : 0; if (!D) { S.thr = S.brk = 0; S.hand = 0; return; }
+  const K = S.K, D = K.drive, V = abs(S.speed), vf = S.speed, on = S.on, bent = S.bent; let thr = on ? clamp(I.throttle || 0, -1, 1) : 0, brk = on ? clamp(I.brake || 0) : 0; if (!D) { S.thr = S.brk = 0; S.hand = 0; return; }
   if (thr < 0 && (vf > .7 || S.dir > 0 && vf > .25)) { brk = max(brk, -thr); thr = 0; } else if (thr > 0 && (vf < -.7 || S.dir < 0 && vf < -.25)) { brk = max(brk, thr); thr = 0; }
   if (thr < -.02 && S.dir > 0 && V < .8) { S.dir = -1; S.gear = -1; S.shiftT = max(S.shiftT, .25); } else if (thr > .02 && S.dir < 0 && V < .8) { S.dir = 1; S.gear = 1; S.shiftT = max(S.shiftT, .25); }
   // A foot takes a moment to go down: keys are not switches. The right foot also eases off when wheels spin badly on loose ground (a driver feels it).
-  const up = I.analog ? 14 : 5.2, t = abs(thr); let grip = 1; if (S.assist && !I.analog && t > .5 && !D.tc) { const spun = S.spin || 0; if (spun > .35 && V > 1.5) grip = clamp(1.25 - spun * .75, .45, 1); } if (S.assist && D.diesel) { const f = (S.wheels[0].N + S.wheels[1].N) / S.wheels[0].N0 / 2; S.light = (S.light || 0) + ((f < .12 ? 1 : 0) - (S.light || 0)) * min(1, h * (f < .12 ? 9 : 2)); grip *= 1 - S.light; }   // the front goes light: ease off before it stands up
+  const up = I.analog ? 14 : 5.2, t = abs(thr) * (bent && bent.top < 1 ? clamp((K.top * bent.top - V) * .6 + .1) : 1);          /* WORLD: a wish that slows it is a governor */ let grip = 1; if (S.assist && !I.analog && t > .5 && !D.tc) { const spun = S.spin || 0; if (spun > .35 && V > 1.5) grip = clamp(1.25 - spun * .75, .45, 1); } if (S.assist && D.diesel) { const f = (S.wheels[0].N + S.wheels[1].N) / S.wheels[0].N0 / 2; S.light = (S.light || 0) + ((f < .12 ? 1 : 0) - (S.light || 0)) * min(1, h * (f < .12 ? 9 : 2)); grip *= 1 - S.light; }   // the front goes light: ease off before it stands up
   S.thr += clamp(t * grip - S.thr, -h * 9, h * up); S.brk += clamp(brk - S.brk, -h * 9, h * (I.analog ? 16 : 6)); S.hand = on ? clamp(I.hand || 0) : max(clamp(I.hand ?? 1), S.free ? 0 : 1);
   S.low = !!I.low && !!D.low; S.lock = !!I.lock; S.stuckT = clamp((S.stuckT || 0) + ((S.spin || 0) > .3 && V < 9 ? h : V > 13 ? -h * .5 : 0), 0, 1); S.four = K.awd || !!D.part && (S.low || (I.four ?? (S.four ? S.stuckT > 0 : S.stuckT > .6)));
   S.hold = on && t < .02 && brk < .02 && V < (S.hold ? 1.2 : .55) && !S.free; // pulling away uphill: the brake comes off as the clutch bites
@@ -91,12 +91,12 @@ const diff = (a, b, T, L, h, hard) => { // share torque T between two wheels; L:
 function driveline(S, h) {
   const K = S.K, D = K.drive, w = S.wheels, alive = S.on && S.hurt.power > 0 && S.cutT <= 0 && S.run; for (const k of w) k.Td = 0; S.J = 0; if (!D) return; const fw = (w[0].om + w[1].om) / 2, rw = (w[2].om + w[3].om) / 2, L = D.lsd;
   if (D.kind === 'ev') {
-    const P = D.kw * 1000 * S.hurt.power, one = (om, share, a, b) => { const v = om * S.dir, top = min(D.nm * D.ratio * share, P * share / max(abs(om), 8)) * (abs(om) * D.ratio * RPM > D.max ? 0 : 1); let T = alive ? S.thr * top * S.dir : 0; if (alive && S.thr < .04 && v > .4) T = -D.regen * S.m * G * K.r * share * clamp(v * K.r / 4) * S.dir; if (D.tc && T * om >= 0) { const sp = max(a.ratio * S.dir, b.ratio * S.dir); if (sp > .10) S.tcK = max(.05, (S.tcK ?? 1) - h * 14); else S.tcK = min(1, (S.tcK ?? 1) + h * 3); T *= S.tcK; } diff(a, b, T * D.eff, L, h, false); return T; };
+    const P = D.kw * 1000 * S.hurt.power, one = (om, share, a, b) => { const v = om * S.dir, top = min(D.nm * D.ratio * share, P * share / max(abs(om), 8)) * (abs(om) * D.ratio * RPM > D.max ? 0 : 1); let T = alive ? S.thr * top * S.dir : 0; if (alive && S.thr < .04 && v > .4) T = -D.regen * S.m * G * K.r * share * clamp(v * K.r / 4) * S.dir; if (D.tc && T * om >= 0) { const sp = max(a.ratio * S.dir, b.ratio * S.dir); if (sp > .10) S.tcK = max(.05, (S.tcK ?? 1) - h * 14); else S.tcK = min(1, (S.tcK ?? 1) + h * 3); T *= S.tcK; } T *= S.bent?.pull ?? 1; diff(a, b, T * D.eff, L, h, false); return T; };
     const T = one(fw, D.split, w[0], w[1]) + one(rw, 1 - D.split, w[2], w[3]); S.we = abs(rw) * D.ratio; S.mtq = T; S.load += (S.thr - S.load) * min(1, h * 9); return;
   }
   const four = S.four, out = (four ? (fw + rw) / 2 : rw), rev = S.gear < 0, ratio = (D.kind === 'cvt' ? rev ? -D.rev : S.cvt : rev ? -D.rev : D.gears[S.gear - 1]) * D.final * (S.low ? D.low : 1), wt = out * ratio, idle = D.idle / RPM, shifting = S.shiftT > 0; S.ratioNow = ratio;
   // engine: what it gives at this speed and pedal, less its own friction and pumping
-  const rpm = S.we * RPM, blip = shifting && D.kind === 'manual' ? 0 : 1, fr = (D.fric[0] + D.fric[1] * rpm) * clamp(S.we / 12), pw = S.hurt.power * (S.hurt.misfire > 0 && Math.sin(S.t * 61) + Math.sin(S.t * 23.7) < S.hurt.misfire * 2.4 - 1.6 ? .1 : 1); let thr = S.thr * blip; const gov = clamp((idle - S.we) * .035 + .10, 0, .6); thr = max(thr, gov); if (D.diesel) thr = max(thr, clamp((D.idle * 1.02 + (D.max - D.idle) * S.thr - rpm) * .02)) * clamp((D.max * 1.04 - rpm) * .02); if (rpm > D.max) thr *= clamp(1 - (rpm - D.max) / 120);
+  const rpm = S.we * RPM, blip = shifting && D.kind === 'manual' ? 0 : 1, fr = (D.fric[0] + D.fric[1] * rpm) * clamp(S.we / 12), pw = S.hurt.power * (S.bent?.pull ?? 1) * (S.hurt.misfire > 0 && Math.sin(S.t * 61) + Math.sin(S.t * 23.7) < S.hurt.misfire * 2.4 - 1.6 ? .1 : 1); let thr = S.thr * blip; const gov = clamp((idle - S.we) * .035 + .10, 0, .6); thr = max(thr, gov); if (D.diesel) thr = max(thr, clamp((D.idle * 1.02 + (D.max - D.idle) * S.thr - rpm) * .02)) * clamp((D.max * 1.04 - rpm) * .02); if (rpm > D.max) thr *= clamp(1 - (rpm - D.max) / 120);
   let Te = alive ? thr * (D.tq(rpm) + fr) * pw - fr : -fr * 1.4, Tp = 0, Tt = 0; S.load += (clamp(max(S.thr * blip, gov * .4)) * (alive ? 1 : 0) - S.load) * min(1, h * 10);
   if (D.kind === 'auto') {
     if (wt < S.we) { const nu = clamp(wt / max(S.we, 1), -1, 1), c = nu < .72 ? 1 : 1 - ((nu - .72) / .28) ** 1.6; Tp = D.kf * S.we * S.we * c; Tt = Tp * max(1, D.tr - (D.tr - 1) * max(nu, 0) / .86); } else { Tp = -min(D.kf * wt * wt, 260) * clamp((wt - S.we) / max(wt, 20) * 5.5); Tt = Tp; }
@@ -122,6 +122,8 @@ export function forces(S, W, h) {
   const zr = (K.axleZ[1] ?? 0) - com.z; S.sideR = -(vx + yr * zr) * sign(-vz || 1); S.gradeF = Z.y;                                                              // sideways speed of the back axle, positive when steering left (positive) would catch it
   const flat = Y.y > .38, d0 = S.steer + S.hurt.bent * .06; let muF = 0, muN = 0, bump = 0;
   // ---- wheels on the ground
+  // PLAYTEST: rocking it out. Every change from forward to back while it hardly moves lets the wheels climb out of half of their holes and packs what is under them; three or four of them and it goes. Without this a wet ditch beside the road was the end of every drive.
+  { const g = S.on && abs(S.in?.throttle || 0) > .4 ? sign(S.in.throttle) : 0; if (g && g !== S.gas) { if (S.gas && V < 1.4) { S.rock = min(1, S.rock + .3); for (const k of wheels) k.dig *= .5; } S.gas = g; } if (S.rock > 0) S.rock = max(0, S.rock - h * (V > 2.5 ? .7 : .035)); }
   for (const k of wheels) {
     k.N = k.N || 0; const ax = wheels[k.i ^ 1], su = k.su, L = K.axleZ[1] - K.axleZ[0]; k.delta = 0; if (k.front) { k.delta = d0; if (abs(d0) > .02) { const R = L / Math.tan(d0); k.delta = Math.atan(L / (R + k.side * k.x * k.side)); } }   // the inner wheel turns further (R is to the left for positive angles)
     const hy = k.r - su.droop + k.c; toWorld(S, k.x, hy, k.z, k.hub); const cd = Math.cos(k.delta), sd = Math.sin(k.delta), fx = -Z.x * cd - X.x * sd, fy = -Z.y * cd - X.y * sd, fz = -Z.z * cd - X.z * sd, fl = hyp(fx, fz) || 1;
@@ -144,7 +146,7 @@ export function forces(S, W, h) {
     // directions along and across the wheel, in the plane of the ground
     let fn = fx * n.x + fy * n.y + fz * n.z, tx = fx - n.x * fn, ty = fy - n.y * fn, tz = fz - n.z * fn, tl = hyp(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl; k.t.x = tx; k.t.y = ty; k.t.z = tz; k.b.x = ty * n.z - tz * n.y; k.b.y = tz * n.x - tx * n.z; k.b.z = tx * n.y - ty * n.x;
     velAt(S, k.P.x, k.P.y, k.P.z, tmp); if (gv) { tmp.x -= gv.x; tmp.y -= gv.y; tmp.z -= gv.z; } k.Vx = tmp.x * tx + tmp.y * ty + tmp.z * tz; k.Vy = tmp.x * k.b.x + tmp.y * k.b.y + tmp.z * k.b.z;
-    const G0 = SURF[k.s] || SURF.road, tr = TREAD[K.tyre.tread]; let mu = surfMu(k.s, W.wet || 0, W.frost || 0, G0.mu) * (tr[k.s] ?? 1) * K.grip * (k.on ? .62 + .38 * k.p : .55); const nr = N / S.Nr; mu *= clamp(1.09 - .09 * nr, .70, 1.09); k.stiff = 1 / clamp(.62 + .38 * nr, .7, 1.5); if (k.s === 'water') mu *= clamp(1.2 - V * .02, .4, 1); k.mu = mu; k.cap = mu * N; if (k.front) { muF += mu; muN++; }
+    const G0 = SURF[k.s] || SURF.road, tr = TREAD[K.tyre.tread]; let mu = surfMu(k.s, W.wet || 0, W.frost || 0, G0.mu) * (tr[k.s] ?? 1) * K.grip * (S.bent?.grip ?? 1) * (k.on ? .62 + .38 * k.p : .55); const nr = N / S.Nr; mu *= clamp(1.09 - .09 * nr, .70, 1.09); k.stiff = 1 / clamp(.62 + .38 * nr, .7, 1.5); if (k.s === 'water') mu *= clamp(1.2 - V * .02, .4, 1); if (S.rock > 0 && mu < .62) mu = min(.62, mu * (1 + .9 * S.rock)); k.mu = mu; k.cap = mu * N; if (k.front) { muF += mu; muN++; }
     // a wheel that spins in soft ground digs a hole; it climbs out by rolling
     const soft = G0.soft * (1 + (W.wet || 0) * .6); if (soft > 0) { const sv = max(0, abs(k.om * k.r) - abs(k.Vx)); k.dig = clamp(k.dig + soft * sv * clamp(1 - V / 2) * h * .035 * (k.dig < k.r * .55 ? 1 : 0) - k.dig * max(0, V - .25) * h * 1.6, 0, k.r * .6); } else k.dig *= 1 - min(1, V * h * 3);
     k.rr = (min(G0.rr, .02) + (1 - k.p) * .16) * N * k.r; k.res = (max(0, G0.rr - .02) * (tr[k.s] > 1.2 ? .8 : 1) + k.dig / k.r * .85 + (k.on ? 0 : .35)) * N;

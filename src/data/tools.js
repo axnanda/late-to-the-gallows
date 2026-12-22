@@ -31,6 +31,7 @@ export default {
     { id: 'light_it', name: 'Set it alight', target: '(#flammable | #tinder) & kind:thing & !burning & !#tool', tool: '#firestarter | burning', when: 'target.wet < .35 && !is(target, "#green")', why: 'It is too wet, or too green, to take the flame.', hold: 1.5, noise: 2, pose: 'light', during: [['spark', 'target', { n: 2 }]], effects: [['ignite', 'target']] },
     { id: 'drink', name: 'Drink', target: 'kind:thing[it.litres > .1 && it.liquid == "water"]', hold: 2, reach: 2, pose: 'drink', effects: [['add', 'target', 'litres', -.3, { min: 0 }], ['treat', 'player', 'fluid', 'any'], { if: 'target.boiled || is(target, "canteen")', do: [['warm', 'player', '=target.temp > 35 ? .4 : 0']], else: [['timer', 'gut', '40m']] }] },
     { id: 'pour_on', name: 'Pour water on it', target: 'burning', tool: '#container[it.litres > .5 && it.liquid == "water"]', hold: .8, noise: 8, pose: 'pour', effects: [['pour', 'tool', 'target', 5]] },
+    { id: 'pour_in', name: 'Pour it in', target: '#container[it.room > .1 && !it.held && (it.litres < .05 || it.liquid == tool.liquid)]', tool: '#container[it.litres > .1]', hold: 1.5, noise: 5, pose: 'pour', effects: [['pour', 'tool', 'target', 20]] },
     { id: 'fill_from', name: 'Fill it from this', target: '#container[it.litres > .2]', tool: '#container[it.litres < .1]', hold: 1.5, noise: 5, pose: 'pour', effects: [['pour', 'target', 'tool', 20]] },
   ],
   rules: [{ on: 'timer(gut)', do: [['dose', 'player', 'sick', .35, '2h'], ['tell', 'That water was not clean.']] }],

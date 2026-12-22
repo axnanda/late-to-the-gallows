@@ -24,7 +24,7 @@ export function createSenses(B) {
   // The answer to "why was I noticed". One sentence at most every ten seconds, and the first five stay for the end card.
   let whyWas = '';
   function why(cause, f, x = {}) {
-    const text = whyLine(cause, f || {}, x), t = now(); if (B.whys.length < 24) B.whys.push({ t, cause, text, x: P_?.x, z: P_?.z }); B.lastWhy = { cause, text, t }; if (t - whyT < 10 || cause === whyWas && t - whyT < 60 && W.alert >= 3) return; whyWas = cause;          /* the same reason again in the same fight is no news */ whyT = t; B.emit('why', { cause, text, glyph: GLYPH[cause] || 'eye', d: f?.d });
+    const text = whyLine(cause, f || {}, x), t = now(), L = B.whys.at(-1); if (B.whys.length < 24 && !(L && L.cause === cause && t - L.t < 20)) B.whys.push({ t, cause, text, x: P_?.x, z: P_?.z }); B.lastWhy = { cause, text, t }; if (t - whyT < 10 || cause === whyWas && t - whyT < 60 && W.alert >= 3) return; whyWas = cause;          /* the same reason again in the same fight is no news */ whyT = t; B.emit('why', { cause, text, glyph: GLYPH[cause] || 'eye', d: f?.d });
   }
 
   // ---------------------------------------------------------------- the track he leaves: a point every 3 m. Water breaks it.
@@ -76,19 +76,20 @@ export function createSenses(B) {
     // eyes and cameras
     const night = clamp((.3 - (P.light ?? .7)) / .25), day = K.battery ? Math.max(P.light ?? .7, .6) : K.fixed ? Math.max(P.light ?? .7, .3) : Math.max(P.light ?? .7, Math.min(.9, lampK)), dark = K.fixed || lampK > .3 ? 1 : lerp(1, .5, night);
     const light = lerp(.35, 1, clamp(day)), size = (veh ? 2.6 : lerp(1, .3, clamp(P.stance || 0))) * lean, moving = lerp(.62, 1.5, clamp((P.speed || 0) / 5)), shine = !K.battery && night > .2 && P.glow > .05 && !veh ? P.glow * night * clamp(1.3 - d / 28) : 0, camo = (K.person ? P.seen : P.seenAI ?? P.seen) ?? 1;
-    const eff = K.range * (veh ? 2.4 : 1) * Math.sqrt(light * size * camo) * lerp(.8, 1.15, W.alert / 3) * (lamp > 1 ? lerp(1, 2.2, night) : lerp(dark, 1.25, shine)) * (u.sight ?? 1) * (world.bend?.(u, 'see') ?? 1);
+    const eff = K.range * (veh ? 2.4 : 1) * Math.sqrt(light * size * camo) * lerp(.8, 1.15, W.alert / 3) * (lamp > 1 ? lerp(1, 2.2, night) : lerp(dark, 1.25, shine)) * (u.sight ?? 1) * (world.bend?.(u, 'see') ?? 1) * (u.wits ?? 1) * (u.idle === 'doze' ? .3 : 1);
     let eye = 0, heat = 0, thermal = false; const drive = u.tele && B.tele?.notice;
     if (drive) { const v = B.tele.notice(u, { d, off, open, warm, light: day, size, speed: P.speed || 0, seen: camo, heat: P.heat ?? 1, moving: Math.hypot(u.out.moveX, u.out.moveZ) > .1, dusk: night, blend: P.blend }); eye = v; }
     else {
       if (K.battery) eye = d < K.range && open > .3 ? .95 / 1.2 / lerp(.6, 1.25, B.difficulty) * clamp(.3 + (P.speed || 0)) : 0;
       else if (u.kind !== 'uav') { const k = clamp(1.12 - d / eff); eye = k * k * 3.2 * moving * cone * open * open; if (d < 9 && open > .5 && cone >= .45) eye = Math.max(eye, (5 - 3.6 * clamp((d - 3) / 6)) * lerp(1, .55, night * (lampK > .3 ? 0 : 1))); if (W.alert < 3 && K.person) eye = Math.min(eye, lerp(.95, 1.55, B.difficulty) + 5 * clamp((9 - d) / 6)); }
       // heat, from above through thin crowns or along the ground
-      if (K.thermal && d < K.thermal) { const cold = P.foil && d < 60 && (world.open?.(P.x, P.z) ?? 0) > .6 ? .16 : 0, H = Math.max(cold, clamp((P.heat ?? 1) * (veh ? 1.6 : 1) - .16, 0, 1.2)); /* foil in the open is a hole in the warm ground */ heat = H * clamp(1.2 - d / K.thermal) * 2.6 * warm * (u.kind === 'uav' ? .55 : 1) * (busy(u) ? .15 : 1); }
+      if (K.thermal && d < K.thermal) { const cold = P.foil && d < 60 && (world.open?.(P.x, P.z) ?? 0) > .6 ? .16 : 0, H = Math.max(cold, clamp((P.heat ?? 1) * (veh ? 1.6 : 1) - .16, 0, 1.2)); /* foil in the open is a hole in the warm ground */ heat = H * clamp(1.2 - d / K.thermal) * 2.6 * warm * (u.kind === 'uav' ? .55 : 1) * (busy(u) ? .15 : 1); /* PLAYTEST: from above it looks through the crowns, and which wood you walk in decides */ if (K.fly && d > 6 && world.leaves) heat *= lerp(1, world.leaves(tx, tz), clamp(((eyeY - ty) / d - .22) / .3)); }
       thermal = heat > eye;
     }
-    let v = Math.max(eye, heat) * u.style.gain; if (v <= .015) return v;
+    let v = Math.max(eye, heat) * u.style.gain * (u.trust > .15 ? 1 - .5 * u.trust : 1);          /* WORLD: whom he half trusts he does not want to have seen */ if (v <= .015) return v;
     // a man with a bird gun and an orange vest, outside the wire, is only a nuisance
     if (K.person && !veh && hunterCover(u, P, d, v, step)) return v;
+    if (P.guise) { const k = B.guise.fools(u, P, d, v, step, { night, thermal, veh, meter }); if (k === true) return v; v *= k; }          // WORLD: in their jacket, under a deer's hide, in a coat of leaves
     u.aware = Math.min(1.6, u.aware + v * step * lerp(.6, 1.25, B.difficulty));
     if (u.aware > meter.v || meter.who === u) {
       const m = meter; m.v = Math.min(1, u.aware); m.angle = Math.atan2(-(u.x - P.x), -(u.z - P.z)); m.who = u; m.thermal = thermal; m.friendly = false; m.cause = thermal ? 'heat' : K.fixed ? 'camera' : lamp > 1 && night > .3 ? 'lamp' : K.machine ? 'machine' : 'eyes'; m.glyph = GLYPH[m.cause];
@@ -117,6 +118,7 @@ export function createSenses(B) {
   // Sure of him. A man must call it in first: that is your two seconds.
   const heardX = { x: 0, z: 0, kind: '', from: null };
   function spotted(u, was, d, thermal, veh, P) {
+    if (u.trust >= .6) { u.sees = false; u.aware = .7; meter.friendly = meter.who === u; if (!was && d < 30 && u.K.person) talk.mutter(u, talk.pick(['Go on. I did not see you.', 'It is you. Keep your head down.', 'Not this way. The other side.']), 'friend' + u.id, 60); return; }          // WORLD: he is with you
     if (u.spared && u.out_) { if (d < 30) talk.mutter(u, talk.pick(['I did not see you. Go.', 'Nobody here. That is what I will tell them.', 'You could have left me. Go on, get.']), 'spared' + u.id, 120); return; }      // you dressed his wound
     if (u.tele) B.tele.saw(u); if (u.K.machine && u.tele?.mode !== 'ridden' && now() - (mem.logT ?? -99) > 60) { mem.logT = now(); world.learns?.(); }                  // a machine has your picture now
     const s = u.seen, x = { name: u.name, bird: u.kind === 'uav' || u.K.fly, lampBeam: lampWho && lampK > .3, at: u.kind === 'camera' ? talk.place(u.x, u.z).at : null };
@@ -145,6 +147,7 @@ export function createSenses(B) {
   function calls(dt) { for (const u of units) if (u.call !== undefined) { if (!u.alive || u.out_ && u.out_ !== 'hurt' || u.surrendered || (u.jammed > 0 || B.player && world.muted?.(u, B.player)) && B.guardJam !== false && u.K.person) { u.call = undefined; B.emit('callCut', { unit: u }); continue; } if ((u.call -= dt) <= 0) called(u); } }
   // Half sure. The first time at a quiet hour it stays between him and the trees.
   function glimpse(u, x, z, d, thermal) {
+    if (u.trust >= .6) return;
     if (now() - (u.glimpseT ?? -9) < 1.6) return; const again = now() - (u.glimpseT ?? -99) < 20; u.glimpseT = now(); const r = 5 + d * .12, gx = x + (eyes() - .5) * r * 1.6, gz = z + (eyes() - .5) * r * 1.6;
     if (u.K.person && W.alert < 1 && !again) { wonder(u, gx, gz, r, 'huh'); return; }
     report(u, gx, gz, r, .35); if (W.alert < 1) why(meter.cause || 'eyes', F, { name: u.name, bird: u.kind === 'uav' }); B.raise(1); u.lookAt = { x: gx, z: gz }; u.lookT = 4;
@@ -188,6 +191,7 @@ export function createSenses(B) {
     const ey = u.y + (u.K.fly ? 0 : u.K.eye); for (const b of units) if ((!b.alive || b.out_ || b.tied) && b !== u && b.K.person && !b.found) {
       const d = dist(b, u), reach = (b.hidden || b.body?.hidden > .5) ? 4 : b.out_ ? 34 : 24; if (d > reach || d > 3 && Math.abs(wrap(yawTo(u, b) - u.yaw - (u.scan || 0))) > 1.2 || world.sight(u.x, ey, u.z, b.x, b.y + .3, b.z) > .7) continue; if (u.tele && !u.style.plan) { if (now() - (b.flagT ?? -99) > 25) { b.flagT = now(); B.tele.flag?.(u, b.x, b.z, 4, 1); } continue; }          // a loop does not know what lies there: it lifts an arm and asks, and he is found when a person looks through it
       b.found = true; const who = u.K.person ? u.name : u.tele?.op?.name || 'WARDEN';
+      const luck = B.doubt?.luck(b); if (luck) { B.raise(1); b.found = true; talk.urgent(who, `${b.name} is down, ${talk.place(b.x, b.z).at}. ${cap(b.mishap.what)} came down on him.`, 'body' + b.id); if (b.alive) B.nerve.help(b, u); else if (b.asleep) B.nerve.rouse(b, u); else if (u.K.person) { B.nerve.saw(u, b); B.plan.checkOn(b); } continue; }          /* WORLD */
       B.raise(2); report(u, b.x, b.z, 32 + Math.min(60, (now() - b.deadT) * 1.5), .5); if (b.alive) { talk.urgent(who, `${b.name} is hurt! ${cap(talk.place(b.x, b.z).at)}!`, 'body' + b.id); B.nerve.help(b, u); continue; }
       why('body', null, { name: b.name }); talk.urgent(who, b.asleep ? `${b.name} is down, ${talk.place(b.x, b.z).at}! He is breathing.` : `Man down! ${b.name} is down, ${talk.place(b.x, b.z).at}!`, 'body' + b.id); if (b.asleep) B.nerve.rouse(b, u); if (u.K.person) B.nerve.saw(u, b); else if (!b.asleep) B.plan.checkOn(b);
     }
@@ -241,7 +245,7 @@ export function createSenses(B) {
     // the October rule: one bird gun far off, in daylight, is only October
     const bird = shot && (n.civ ?? (n.by === 'you' ? B.player?.civ ?? 0 : 0)) >= .6 && W.alert < 2 && (world.light?.() ?? .8) > .3 && Math.hypot(n.x - B.home.x, n.z - B.home.z) > 450 && (now() - huntT > 600 || huntN < 1);
     for (const u of units) {
-      if (!u.alive || !u.K.hear || u.hacked || u.out_ || u.tied) continue; const dx = n.x - u.x, dz = n.z - u.z, d = Math.hypot(dx, dz), ear = (u.ears ?? u.K.hear) * (world.bend?.(u, 'hear') ?? 1); if (d > n.loud * ear * 1.3) continue; const c = carry(u, n, dx, dz, d); if (d > c) continue; if (u.tele) { if (!(u.K.nose && Math.hypot(u.out.moveX, u.out.moveZ) > .1 && !shot)) { heardX.x = n.x + (eyes() - .5) * d * .25; heardX.z = n.z + (eyes() - .5) * d * .25; heardX.kind = n.kind; heardX.from = n.from || (n.kind === 'stone' && mine && B.player && d < 40 ? B.player : null); B.tele.heard(u, heardX); } if (!shot || u.style.lost) continue; }
+      if (!u.alive || !u.K.hear || u.hacked || u.out_ || u.tied) continue; const dx = n.x - u.x, dz = n.z - u.z, d = Math.hypot(dx, dz), bent = (world.bend?.(u, 'hear') ?? 1) * (u.wits ?? 1), ear = (u.ears ?? u.K.hear) * bent; if (d > n.loud * ear * 1.3) continue; const c = carry(u, n, dx, dz, d) * bent; if (d > c) continue; if (u.tele) { if (!(u.K.nose && Math.hypot(u.out.moveX, u.out.moveZ) > .1 && !shot)) { heardX.x = n.x + (eyes() - .5) * d * .25; heardX.z = n.z + (eyes() - .5) * d * .25; heardX.kind = n.kind; heardX.from = n.from || (n.kind === 'stone' && mine && B.player && d < 40 ? B.player : null); B.tele.heard(u, heardX); } if (!shot || u.style.lost) continue; }
       heard++; const newOne = !first; if (newOne) { first = u; fd = d; } if (u.K.person && u.kind !== 'officer' && d < nd && !u.sees && (!u.job || ['patrol', 'post', 'hold', 'idle'].includes(u.job.type))) { nd = d; near = u; }
       const q = clamp(1 - d / c), sig = lerp(.3, .1, q), a = Math.atan2(dx, -dz) + (eyes() - .5) * sig * 2, _ = newOne && (firstA = a), rr = d * (1 + (eyes() - .5) * .5), gx = u.x + Math.sin(a) * rr, gz = u.z - Math.cos(a) * rr;
       know(u, gx, gz, 4 + d * .22); if (!u.sees) { u.lookAt = { x: gx, z: gz }; u.lookT = shot ? 6 : 3.5; } if (shot && d < 120) u.suppressed = Math.min(1, u.suppressed + .06); if (shot && u.asleepish) u.asleepish = 0;
@@ -277,7 +281,8 @@ export function createSenses(B) {
   }
   // A bearing from a receiver: {x, z, angle, sigma, id, what?}
   function rf(b) {
-    if (!W.relay) return; belief.ray(b.x, b.z, b.angle, Math.max(.03, b.sigma * 1.25), 0, 0, .8); W.clueAt = now(); mem.rf = now(); mem.fixes = (mem.fixes || 0) + 1; if (W.alert < 1 || belief.peak.r < 45 && !mem.fixTold) { if (belief.peak.r < 45) mem.fixTold = true; why('radio', { d: 0 }, { what: b.what }); } B.raise(1); B.emit('fix', { cause: 'radio', x: b.x, z: b.z, what: b.what });
+    if (!W.relay) return; /* PLAYTEST: on a quiet hill the first bearing is a question, not an alarm: you hear that they listen, and have ten seconds or so to go dark. Before this the loud kit was known six seconds after the van's door. */ if (!(Math.abs(now() - (mem.rfT ?? -99)) < 45)) mem.rf0 = now(); mem.rfT = now(); if (W.alert < 1 && now() - mem.rf0 < lerp(16, 8, B.difficulty)) { belief.ray(b.x, b.z, b.angle, Math.max(.05, b.sigma * 2), 0, 0, .35); talk.say('WARDEN', `Something is sending, ${say3(b.angle)} from ${b.id === 'uav' ? 'the big bird' : 'the mast'}. Listening. Once more and I have a line.`, 'rf0', 30); return; }
+    belief.ray(b.x, b.z, b.angle, Math.max(.03, b.sigma * 1.25), 0, 0, .8); W.clueAt = now(); mem.rf = now(); mem.fixes = (mem.fixes || 0) + 1; if (W.alert < 1 || belief.peak.r < 45 && !mem.fixTold) { if (belief.peak.r < 45) mem.fixTold = true; why('radio', { d: 0 }, { what: b.what }); } B.raise(1); B.emit('fix', { cause: 'radio', x: b.x, z: b.z, what: b.what });
     talk.say('WARDEN', belief.peak.r < 45 ? `Emitter, ${talk.place(belief.peak.x, belief.peak.z).at}. ${b.what ? 'It is a ' + b.what + '.' : ''}` : `Emitter, bearing ${say3(b.angle)} from ${b.id === 'mast' ? 'the mast' : b.id === 'uav' ? 'the big bird' : 'the ' + (b.name || b.id)}.`, 'rf', 14);
   }
   // Negative evidence: units look at likely cells in their view; empty ground loses probability. A few units per call.

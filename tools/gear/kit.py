@@ -2,7 +2,7 @@
 # texture baking to one atlas, and glb export. Front is +Y, right is +X, up is +Z (three.js: front -Z).
 import bpy, bmesh, math, os, sys, time
 from mathutils import Vector as V, Matrix, Euler
-SCR = 'work/gear/'
+SCR = os.environ.get('NH', '.') + '/gear/'
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')) + '/'
 R = math.radians
 
@@ -435,7 +435,7 @@ def shot(path, d=(-1, -1.3, .45), target=None, dist=None, lens=60, res=(960, 540
     P = [o.matrix_world @ V(c) for o in ms for c in o.bound_box]; lo = V([min(p[i] for p in P) for i in range(3)]); hi = V([max(p[i] for p in P) for i in range(3)])
     t = V(target) if target else (lo + hi) / 2; dist = dist or (hi - lo).length * .5 * lens / 18
     if not s.world:
-        w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; nt = w.node_tree; e = nt.nodes.new('ShaderNodeTexEnvironment'); e.image = bpy.data.images.load('work/src/get/env.hdr'); nt.links.new(e.outputs[0], nt.nodes['Background'].inputs[0]); nt.nodes['Background'].inputs[1].default_value = env
+        w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; nt = w.node_tree; e = nt.nodes.new('ShaderNodeTexEnvironment'); e.image = bpy.data.images.load(os.environ.get('NH', '.') + '/src/get/env.hdr'); nt.links.new(e.outputs[0], nt.nodes['Background'].inputs[0]); nt.nodes['Background'].inputs[1].default_value = env
         l = bpy.data.lights.new('sun', 'SUN'); l.energy = 3.2; l.angle = R(.6); l.color = (1, .78, .52); lo_ = bpy.data.objects.new('sun', l); s.collection.objects.link(lo_); lo_.rotation_euler = V((-.75, -.55, .32)).to_track_quat('Z', 'Y').to_euler()
         c = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); s.collection.objects.link(c); s.camera = c; c.data.clip_start = .01
         s.view_settings.view_transform = 'AgX'

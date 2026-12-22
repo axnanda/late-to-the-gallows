@@ -1,0 +1,6 @@
+<!-- What the ahead-of-time compiler must keep even if it sees no use for it. -->
+<Directives xmlns="http://schemas.microsoft.com/netfx/2013/01/metadata">
+  <Application>
+    <Assembly Name="*Application*" Dynamic="Required All" />
+  </Application>
+</Directives>

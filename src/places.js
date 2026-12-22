@@ -9,6 +9,7 @@ import { createWires } from './places/wires.js';
 import { createLife } from './places/life.js';
 import { createDoors } from './places/doors.js';
 import { installPlaceRooms, sendRooms, skyAt } from './places/rooms.js';
+import { spare } from './gfx/pace.js';
 const DEG = Math.PI / 180, SHOW = 210, HIDE = 250, UID = 5e6, hyp = Math.hypot, r3 = v => Math.round(v * 1e3) / 1e3;
 const inflate = async b => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 
@@ -63,17 +64,17 @@ export function createPlaces(ctx, o = {}) {
   function spawnLoose(p, l, i) { const m = M(), [name, at, yaw = 0, s = {}] = l, bp = pick(m, name); if (!bp) return; const w = toWorld(p, at); if (at[1] !== null && !s.hang && !s.stuck) { const h = m.ray?.(w.x, w.y + .05, w.z, 0, -1, 0, .7); if (h && h.t > .06) w.y -= h.t - .05; }                       // set down, not dropped
     const th = m.spawn(bp, { uid: p.uid + 500 + i, x: w.x, y: at[1] === null ? undefined : w.y + .004 + lowOf(m, bp), z: w.z, yaw: p.yaw + yaw * DEG, quiet: true, anchored: !!s.hang, state: s.state, ...(s.lay && lying(p.yaw + yaw * DEG, w.x, w.z)) }); if (!th) return; th.state.found = p.id; const o = th.main?.p || w; p.loose.push({ th, i, x: o.x, y: o.y, z: o.z }); }
   const lows = new Map(); function lowOf(m, bp) { const b = typeof bp === 'string' ? m.data.blueprint(bp) : bp; if (!lows.has(b)) { let low = 1e9; for (const q of b.parts) { const s = q.size, r = (q.rot || [0, 0, 0]).some(v => v) || q.q ? Math.min(...s) / 2 : (s[1] ?? s[0]) / 2; low = Math.min(low, (q.at?.[1] || 0) - r); } lows.set(b, low); } return -lows.get(b); }
-  function load(p) { if (p.loaded || p.wait) return; p.wait = true; if (p.things.length) p.things.length = 0; for (const t of p.info.things) queue.push([p, t]); queue.push([p, null]); }
-  function finish(p) { p.wait = false; p.loaded = true; plug(p); const gone = p.taken || (p.taken = new Set()); if (!o.noLoose) p.info.loose.forEach((l, i) => { if (!gone.has(i)) spawnLoose(p, l, i); }); p.hidden = null; veil(p, false); ctx.events?.emit?.('place:loaded', { place: p }); }
+  function load(p) { if (p.loaded || p.wait) return; p.wait = true; if (p.things.length) p.things.length = 0; for (const t of p.info.things) queue.push([p, t]); /* SPEED: the loose things one by one as well, not twenty in one frame */ p.taken ||= new Set(); if (!o.noLoose) p.info.loose.forEach((l, i) => queue.push([p, null, l, i])); queue.push([p, null]); }
+  function finish(p) { p.wait = false; p.loaded = true; plug(p); p.hidden = null; veil(p, false); ctx.events?.emit?.('place:loaded', { place: p }); }
   // Drawn or not: the real parts share their meshes (32 m cells) only with their neighbours. FARM's painter, when it is there, sees to that by itself.
   function veil(p, on) { if (p.hidden === on) return; p.hidden = on; farShow(p.id, on); const S = new Set(); for (const t of p.things) for (const q of t.parts) if (q.batch?.key && q.batch.fixed) S.add(q.batch); for (const b of S) b.mesh.visible = !on || !b.parts.every(q => owner.get(q.thing.uid)?.hidden); }
   // Is this loose thing still where it was put? Is this place as it was built?
   const there = l => { const t = l.th, q = t.main?.p; return !t.gone && !t.held && !!q && hyp(q.x - l.x, q.z - l.z) < .6 && Math.abs(q.y - l.y) < .7; };
   const intact = p => p.loaded && !p.touched && p.things.length === p.info.things.length && p.things.every((t, i) => { const e = t.bp; void i; if (t.gone || t.parts.length !== t.bp.parts.length) return false; for (const k in e.state || {}) { const a = e.state[k], b = t.state[k]; if (a !== b && !(typeof a === 'number' && Math.abs(a - b) < .1 * Math.abs(a))) return false; } return true; });
   P.load = id => { const p = by.get(id), m = M(); if (m && hooked !== m) hook(m); if (p) load(p); while (queue.length) step(); return p; };
-  function step() { const [p, t] = queue.shift(); if (t) spawnThing(p, t); else finish(p); }
-  P.update = (dt, eye) => {
-    if (dead || !raw || !list.length) return; const m = M(); if (!m) return; if (hooked !== m) hook(m); const e = eye || m.eye || ctx.camera?.position; if (!e) return; if (fresh) { fresh = false; for (const p of list) if (hyp(p.x - e.x, p.z - e.z) < 70) P.load(p.id); } if (queue.length) step(); wires?.update(dt, e); life?.update(dt); doors?.step(dt);
+  function step() { const [p, t, l, i] = queue.shift(); if (t) spawnThing(p, t); else if (l) { if (!p.taken.has(i)) spawnLoose(p, l, i); } else finish(p); }
+  let held = 0; P.update = (dt, eye) => {
+    if (dead || !raw || !list.length) return; const m = M(); if (!m) return; if (hooked !== m) hook(m); const e = eye || m.eye || ctx.camera?.position; if (!e) return; if (fresh) { fresh = false; for (const p of list) if (hyp(p.x - e.x, p.z - e.z) < 70) P.load(p.id); } if (queue.length && (spare(ctx.gfx, 1) === 1 || ++held > 6)) { held = 0; step(); } /* SPEED: not in a frame that is late already */ wires?.update(dt, e); life?.update(dt); doors?.step(dt);
     if ((next -= dt) > 0) return; next = .3; for (const r of rooms) { const p = by.get(r.place); if (!p.touched) { r.hurt = 0; continue; } const i = Math.max(0, p.info.things.findIndex(t => t.id === r.thing)), t = p.things.find(t => t.id === p.info.things[i].id); r.hurt = !t || t.gone ? 1 : Math.min(1, Math.max(0, .97 - t.parts.length / p.info.things[i].n) * 1.7); }                       // holes let the day in
     sendRooms(rooms, e); let best = null, bd = 1e9; for (const p of list) { const d = hyp(p.x - e.x, p.z - e.z); if (!p.loaded && !p.wait && d < p.show && d < bd) { bd = d; best = p; } else if (p.loaded) { if (d > p.show + HIDE - SHOW) veil(p, true); else if (d < p.show) veil(p, false); } } if (best && queue.length < 6) load(best); played = performance.now();
   };

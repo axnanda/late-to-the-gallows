@@ -2,6 +2,7 @@
 """tex.py <dl dir> <out dir>: the eight surfaces as two strips of 1024 px squares (assets/tex/land-stone.webp colour + cavity, land-stone-n.webp normal).
 Sources (all CC0, Poly Haven): rock_moss_set_01/02, mossy_rock, rock_boulder_dry, rock_08, moss_01, excavated_soil_wall, bark_brown_02. The granite grain is made here.
 0 boulder atlas A | 1 boulder atlas B | 2 granite grain (0.8 m) | 3 granite with map lichen (1.6 m) | 4 feather moss (0.45 m) | 5 granite with pale crusts (2 m) | 6 soil with small stones (1 m) | 7 root and driftwood bark (0.8 m)"""
+import os
 import sys, numpy as np
 from PIL import Image
 from scipy.spatial import cKDTree
@@ -56,4 +57,4 @@ a = col[-1]; f = np.clip(fbm(61, 40, 4) - .9, 0, 1)[..., None]; a[..., :3] = (a[
 tile('bark_brown_02', (.115, .092, .068), .6)
 c = np.vstack(col); n = np.vstack(nor); print('means', [(x[..., :3] ** 2.2).mean((0, 1)).round(3).tolist() for x in col])
 Image.fromarray((c * 255 + .5).astype(np.uint8), 'RGBA').save(O + 'land-stone.webp', quality=86, method=6, alpha_quality=80, exact=True); Image.fromarray((np.clip(n, 0, 1) * 255 + .5).astype(np.uint8), 'RGB').save(O + 'land-stone-n.webp', quality=86, method=6)
-Image.fromarray((np.hstack(col)[..., :3] * 255).astype(np.uint8)).resize((4096, 512)).save('work/land/strip.jpg', quality=90)
+Image.fromarray((np.hstack(col)[..., :3] * 255).astype(np.uint8)).resize((4096, 512)).save(os.environ.get('NH', '.') + '/land/strip.jpg', quality=90)

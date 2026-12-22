@@ -42,6 +42,7 @@ const TALK = [
   { id: 'stones', when: q => q.stones, l: [[0, 'There is that little noise again.'], [1, 'Squirrel.'], [0, 'Squirrels do not have an arm like that.']] },
   { id: 'rifle', when: q => q.sniper, l: [[0, 'I am not crossing that yard.'], [1, 'You think he is still up there?'], [0, 'He could see us the whole time. We were eating lunch, and he could see us.']] },
   { id: 'slept', when: q => q.woken, l: [[0, 'What was it like?'], [1, 'Like nodding off at the wheel. Then I am on the ground and it is cold.'], [0, 'He could have done anything.'], [1, 'I know. He did not. I cannot stop thinking about that part.']] },
+  { id: 'word', l: [[0, 'What is the word tonight? I was not listening.'], [1, '{w}. Do not make me say it louder.'], [0, 'Who comes up with these?'], [1, 'It does.']], tip: 'They ask for a word at night. Now you know it.' },
   { id: 'spared', when: q => q.spared, l: [[0, 'He put the bandage on you?'], [1, 'Said to keep my hand on it. Like a nurse.'], [0, 'So what do you do if you see him?'], [1, 'I have very bad eyes, {o}. Always have.']] },
   { id: 'scrap', when: q => q.scrap, l: [[0, 'Who is going to pay for that one?'], [1, 'It has a little number on it. Somebody signed for it.'], [0, 'It was you. I watched you sign for it.']] },
   { id: 'waved', when: q => q.rode, l: [[0, 'One of them waved at me.'], [1, 'They do not wave.'], [0, 'That is why I am telling you.']] },
@@ -88,7 +89,7 @@ export function createChat(B) {
         const c = cur, { a, b } = c; if (!free(a) || b && !c.robot && !free(b) || W.alert > c.alert || b && dist(a, b) > (c.walk ? 12 : 8)) return stop(W.alert <= c.alert);
         if (b && !c.walk) { a.lookAt = at(b); a.lookT = 1; if (!c.robot) { b.lookAt = at(a); b.lookT = 1; } }
         if ((c.t -= d) > 0) return; const q = c.l[c.i++]; if (!q) { if (c.tip) B.emit('overheard', { id: c.id, text: c.tip, x: a.x, z: a.z, who: [who(a), b && who(b)] }); return stop(false); }
-        c.n = c.i; line(q[0] ? b : a, q[1].replace('{o}', b ? who(q[0] ? a : b) : ''), c.id || 'alone'); c.t = secs(q[1]) + .35 + rand() * .7; return;
+        c.n = c.i; line(q[0] ? b : a, q[1].replace('{w}', B.guise ? B.guise.word()[0].toUpperCase() + B.guise.word().slice(1) : 'Granite').replace('{o}', b ? who(q[0] ? a : b) : ''), c.id || 'alone'); c.t = secs(q[1]) + .35 + rand() * .7; return;
       }
       if ((next -= d) > 0) return; next = 6; if (W.alert > 1 || W.phase !== 'calm') return;
       // Only where somebody could hear it: a talk that nobody hears is not worth its jokes. The ear is the camera's, nobody's behaviour is told where you are.

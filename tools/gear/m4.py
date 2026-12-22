@@ -1,8 +1,9 @@
 # M4 family: nisu's CC0 rifle re-surfaced with worn anodising and paint, plus a suppressor, red dot and smart scope.
+import os
 import sys; sys.path.insert(0, __file__.rsplit('/', 1)[0])
 from kit import *
 reset(); K = .84
-src = import_glb('work/src/get/m4b.glb')
+src = import_glb(os.environ.get('NH', '.') + '/src/get/m4b.glb')
 nm = next(i for i in bpy.data.images if 'Normal' in i.name)
 def withn(f): # keep the maker's normal map (screws, markings) under our wear
     def g(n):

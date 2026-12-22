@@ -2,7 +2,7 @@
 # bank.json: packs: [[file, bytes]...]; sounds: name -> [pack, offset, bytes, loop seconds or 0, loudness in dB]
 import os, subprocess, json, wave, re, sys, glob; import numpy as np
 from concurrent.futures import ThreadPoolExecutor
-B = os.environ.get('AUDIO_WORK', 'work/audio/') + 'out/'; DST = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../assets/audio/')
+B = os.environ.get('AUDIO_WORK', os.environ.get('NH', '.') + '/audio/') + 'out/'; DST = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../assets/audio/')
 PART = ['ui', 'you', 'guns', 'matter', 'world', 'machines', 'music']; META = {}; WHERE = {}
 for p in PART:
     for n, m in json.load(open(B + f'_{p}.json'))['meta'].items(): META[n] = m; WHERE[n] = p

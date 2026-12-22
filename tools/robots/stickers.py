@@ -91,7 +91,7 @@ def img(n):
     else: i=ALL[n]()
     a=np.asarray(i.convert('RGBA')).astype(np.float32)/255; return np.concatenate([np.where(a[...,:3]<=.04045,a[...,:3]/12.92,((a[...,:3]+.055)/1.055)**2.4),a[...,3:]],2)
 if __name__=='__main__':
-    o='work/robots/out/'; names(o+'names.png'); S=Image.new('RGB',(1560,900),(90,90,90)); x=y=0
+    o=os.environ.get('NH', '.') + '/robots/out/'; names(o+'names.png'); S=Image.new('RGB',(1560,900),(90,90,90)); x=y=0
     for n in list(ALL)+['leaf0','leaf1','leaf2','leaf4','screen0','screen1','screen2']:
         i=(Image.fromarray((np.clip(img(n),0,1)**(1/2.2)*255).astype(np.uint8))); 
         if x+i.width>1560: x=0; y+=270

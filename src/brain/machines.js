@@ -79,6 +79,7 @@ export function createMachines(B) {
     if (b.down > T.clock) { o.act = 'fallen'; o.prone = 1; return true; } o.prone = 0; if (b.mode === 'yours') return yours(u, dt);
     const dock = b.st === 'dock' || b.st === 'rack'; if (dock) { const n = T.nodes.get(b.home); u.docked = n; if (u.bay === undefined) { let i = 0; const used = new Set(api.bodies.filter(v => v !== u && v.bay !== undefined && v.tele.home === b.home).map(v => v.bay)); while (used.has(i)) i++; u.bay = i; } if (!K.fly) { o.act = 'dock'; u.sees = false; return true; } } else { u.docked = null; u.bay = undefined; }
     if (K.fly) { hover(u, w, dt, dock); return true; }
+    if (u.offT > now()) { reel(u, dt); return true; }          // PLAYTEST
     const seen = u.sees && now() - u.seen.t < .6, gun = T.canFire(u); let v = w.v, dx = w.x - u.x, dz = w.z - u.z, d = Math.hypot(dx, dz); u.scan = b.mode === 'loop' || b.mode === 'ridden' ? fix(u.scan || 0, clamp(w.head || 0, -2.6, 2.6), Math.min(1, dt * (b.mode === 'loop' ? 9 : 3.5))) : 0; o.scan = u.scan;
     if (seen && b.mode === 'ridden' && W.alert >= 2 && !b.hand && !K.post && !(gun && !K.hands)) { const e = Math.hypot(u.seen.x - u.x, u.seen.z - u.z) || 1, q = K.hands ? .55 : 2.1; dx = (u.seen.x - u.x) / e * Math.max(0, e - q); dz = (u.seen.z - u.z) / e * Math.max(0, e - q); d = Math.max(0, e - q); w.x = u.x + dx; w.z = u.z + dz; w.v = v = d > .1 ? e < 5 ? Math.max(2, K.run * .6) : K.run : 0; }      // he has you on his own screen
     if (b.hand && !w.v && b.mode === 'loop') o.act = 'wave'; if (b.mode === 'lost' && !w.v) o.act = 'off';
@@ -95,8 +96,17 @@ export function createMachines(B) {
   }
   // You are in the loft: what has legs like yours, or four, takes the stairs after you, when somebody is in it who knows that you are up there.
   const level = (u, w, b) => { const H = B.W.high; if (!H || !B.storeys || b.mode !== 'ridden' && b.mode !== 'warden' || u.kind !== 'humanoid' && u.kind !== 'dog' || W.alert < 2 || now() - H.t > 45 || Math.hypot(w.x - H.x, w.z - H.z) > 12) return null; return B.storeys.over(w.x, w.z).includes(H.S) ? H.S : null; };
-  // A hand on your sleeve. Only a person may do that, unless you killed one of them.
-  function grab(u, b) { const P = B.player; if (!b.K.hands || !P || !u.sees || W.alert < 2 || !T.canTouch(u) || P.vehicle || now() < (u.grabT || 0)) return; const s = u.seen; if (now() - s.t > .4 || Math.hypot(s.x - u.x, s.z - u.z) > 1.35) return; u.grabT = now() + 4; u.out.act = 'grab'; B.emit('seize', { unit: u, who: b.op?.name, secs: 1.5, others: api.bodies.filter(v => v !== u && v.alive && v.tele.K.hands && T.canTouch(v) && dist(v, u) < 2.4).length }); world.ctx?.player?.seize?.(u, 1.5); }
+  // A hand on your sleeve. Only a person may do that, unless you killed one of them. PLAYTEST (NOTICE 14:55): who loses his grip is off balance for 2.5 s and does not try again for 12; the others near him wait 5.
+  const holds = u => { const q = B.player?.seized; return !!q && (q.u === u || q.v === u); };
+  function grab(u, b) {
+    const P = B.player; if (!b.K.hands || !P) return; if (holds(u)) { u.out.act = 'grab'; return; } if (!u.sees || W.alert < 2 || !T.canTouch(u) || P.vehicle || b.down > T.clock || now() < (u.grabT || 0) || now() < (u.offT || 0)) return;
+    const s = u.seen; if (now() - s.t > .4 || Math.hypot(s.x - u.x, s.z - u.z) > 1.35) return; u.grabT = now() + 4; u.out.act = 'grab'; B.emit('seize', { unit: u, who: b.op?.name, secs: 3 });
+  }
+  function loose(u) { const t = now(); u.offT = t + 2.5; u.grabT = t + 12; u.shake = 1; for (const v of api.bodies) if (v !== u && v.alive && v.tele.K.hands && dist(v, u) < 4 && !holds(v)) v.grabT = Math.max(v.grabT || 0, t + 5); }
+  const letGo = u => { if (u?.tele && holds(u)) world.ctx?.player?.letGo?.(u, 'hurt'); };
+  api.grip = { loose: e => { if (!e.on && e.unit?.tele && e.unit.alive && e.why !== 'gone') loose(e.unit); }, hurt: e => letGo(e.unit) };          // brain.js listens
+  // thrown off balance: two steps back, then it stands while its rider finds the picture again
+  function reel(u, dt) { const o = u.out, P = B.player?.pos, k = u.offT - now() - 1.5; o.act = null; o.aim = 0; o.stutter = true; if (P && k > 0) { const dx = u.x - P.x, dz = u.z - P.z, l = Math.hypot(dx, dz) || 1; o.moveX = dx / l * 1.5; o.moveZ = dz / l * 1.5; } u.path = u.goal = null; }
 
   // Flying bodies: where to, how high, how fast. drones.js flies them there, round the trees.
   function hover(u, w, dt, dock) {

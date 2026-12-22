@@ -27,7 +27,7 @@ float hazeTau(float y0, float dy, float t) { return hazeTau1(lAir.x, 420., y0, d
 
 // ---- pieces of three.js that this game replaces, for every built-in material ----
 const LIT_PARS = FIELD + `
-uniform vec3 lAmb[ 12 ]; uniform vec4 lWet;                       // light from +x -x +y -y +z -z: in the open, and in the wood; lWet: wet, rain, frost, standing water
+uniform vec3 lAmb[ 12 ]; uniform vec4 lWet; uniform float lampsOff;                       // light from +x -x +y -y +z -z: in the open, and in the wood; lWet: wet, rain, frost, standing water
 #if ! defined( LEAF ) && ! defined( NO_AO )
 uniform highp sampler2D lAo; uniform mat4 lAoVP; uniform vec4 lAoCam;
 #endif
@@ -66,8 +66,13 @@ if ( lWet.x + lWet.z > .01 ) {
   diffuseColor.rgb *= mix( 1., .52, por * ltWet );
   #endif
   roughnessFactor = mix( roughnessFactor, mix( .10, .34, por ), ltWet * .85 );
-  float fr = lWet.z * smoothstep( .45, .85, wn.y ) * ( 1. - under ) * ( 1. - ltWet ) * ( .55 + .9 * fract( sin( dot( floor( ltP * 260. ), vec3( 12.99, 78.2, 37.7 ) ) ) * 43758.5 ) );
+  float fr = min( lWet.z, 1. ) * smoothstep( .45, .85, wn.y ) * ( 1. - under ) * ( 1. - ltWet ) * ( .55 + .9 * fract( sin( dot( floor( ltP * 260. ), vec3( 12.99, 78.2, 37.7 ) ) ) * 43758.5 ) );
   diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .62, .66, .72 ), saturate( fr * .7 ) ); roughnessFactor = mix( roughnessFactor, .8, saturate( fr ) );
+  if ( lWet.z > 1. ) { float sn = saturate( ( lWet.z - 1. ) * 2.2 * smoothstep( .35, .8, wn.y ) * ( 1. - .6 * under ) - .25 * fract( sin( dot( floor( ltP * 60. ), vec3( 12.99, 78.2, 37.7 ) ) ) * 43758.5 ) )
+    #ifdef ROOMS
+    * smoothstep( .55, .9, ltRoom )
+    #endif
+    ; diffuseColor.rgb = mix( diffuseColor.rgb, vec3( .74, .77, .82 ), sn ); roughnessFactor = mix( roughnessFactor, .85, sn ); }
 }
 #endif
 #endif
@@ -107,6 +112,8 @@ export function patchChunks(C, rooms = null) {
   C.lights_physical_fragment = LIT_WET + C.lights_physical_fragment;
   C.lights_fragment_begin = '#ifndef LIT_DONE\n#define LIT_DONE\nlitPlace( vViewPosition );\n#endif\n' + C.lights_fragment_begin;
   const m = C.lights_fragment_maps, a = m.indexOf('#if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )'); C.lights_fragment_maps = m.slice(0, a).replace('iblIrradiance += getIBLIrradiance( geometryNormal );', '') + LIT_AMBIENT;
+  // SPEED: light thrown about inside the roughness matters for bare metal; on earth, bark, cloth and paint it is less than one part in a hundred.
+  { const A = 'vec3 singleScatter = BRDF_GGX( lightDir, viewDir, normal, material );', c = C.lights_physical_pars_fragment; if (c.split(A).length === 2) C.lights_physical_pars_fragment = c.replace(A, A + '\n#ifdef LIT_ROUGH\nreturn singleScatter;\n#else\nif ( max3( material.specularColorBlended ) < .09 ) return singleScatter;\n#endif'); }
   C.lights_physical_pars_fragment += '\n#ifdef LIT_ROUGH\n#undef RE_IndirectSpecular\n#endif\n';
   // Rough things work their share of mirrored light out by formula instead of reading three.js's table: the ground needs every one of the 16 textures a shader may have on a Mac.
   { const A = 'uniform sampler2D dfgLUT;', c = C.lights_physical_pars_fragment; if (c.includes(A)) C.lights_physical_pars_fragment = c.replace(/texture2D\( dfgLUT, (vec2\( [^()]+ \)) \)\.rg/g, 'ltDfg( $1 )').replace(A, `
@@ -131,25 +138,34 @@ export const SUN_SHADOW = `
 #else
   #define SUNZ( z, b ) ( ( z ) - ( b ) )
 #endif
-float sunTaps( sampler2DShadow m, vec3 c, vec2 px, float r, float phi, float zunit ) {
+// SPEED: the places of the taps are fixed (a sunflower), only their turn changes from pixel to pixel. Written out: no sine, cosine or root for each tap.
+mat2 sunTurn( vec2 t, vec2 px ) { return mat2( t.x * px.x, t.y * px.y, - t.y * px.x, t.x * px.y ); }
+float sunTaps( sampler2DShadow m, vec3 c, vec2 px, float r, vec2 turn, float zunit ) {
   // First ask, wide: is something more than 6 m nearer to the sun in the way? Far blockers cast soft edges, near ones crisp.
-  float far = 0.; vec2 wide = px * r * 3.2; float zf = SUNZ( c.z, 6. * zunit );
-  for ( int i = 0; i < 3; i ++ ) far += 1. - texture( m, vec3( c.xy + vogelDiskSample( i, 3, phi ) * wide, zf ) );
-  vec2 rr = px * r * ( 1. + 2.4 * far / 3. ); float s = 0.;
-  for ( int i = 0; i < 6; i ++ ) s += texture( m, vec3( c.xy + vogelDiskSample( i, 6, phi + 1. ) * rr, c.z ) );
-  return s / 6.;
+  mat2 M = sunTurn( turn, px * r ), W = M * 3.2; float zf = SUNZ( c.z, 6. * zunit );
+  float far = texture( m, vec3( c.xy + W * vec2( 0.40825, 0.00000 ), zf ) ) + texture( m, vec3( c.xy + W * vec2( -0.52140, 0.47764 ), zf ) ) + texture( m, vec3( c.xy + W * vec2( 0.07981, -0.90938 ), zf ) );
+  M *= 3.4 - .8 * far;
+  return ( texture( m, vec3( c.xy + M * vec2( 0.15597, 0.24291 ), c.z ) )
+    + texture( m, vec3( c.xy + M * vec2( -0.48340, -0.12775 ), c.z ) )
+    + texture( m, vec3( c.xy + M * vec2( 0.57158, -0.29994 ), c.z ) )
+    + texture( m, vec3( c.xy + M * vec2( -0.25895, 0.71852 ), c.z ) )
+    + texture( m, vec3( c.xy + M * vec2( -0.33383, -0.79910 ), c.z ) )
+    + texture( m, vec3( c.xy + M * vec2( 0.86889, 0.40212 ), c.z ) ) ) / 6.;
 }
+// SPEED: only a part of maps 0 and 1 is drawn, the part the view can see (gfx/shadows.js); sunRect says which. Outside it the next map answers.
+uniform vec4 sunRect[ 2 ];
+bool sunPart( vec3 c, vec4 r, float e ) { vec2 a = min( c.xy - r.xy, r.zw - c.xy ); return min( a.x, a.y ) > e && c.z > 0. && c.z < 1.; }
 bool sunIn( vec3 c, float e ) { vec2 a = abs( c.xy - .5 ); return max( a.x, a.y ) < e && c.z > 0. && c.z < 1.; }
 float sunShadow() {
-  float n = interleavedGradientNoise( gl_FragCoord.xy + 5.588238 * directionalLightShadows[ 0 ].shadowRadius ), phi = n * PI2, e = .492 - n * .03;
+  float n = interleavedGradientNoise( gl_FragCoord.xy + 5.588238 * directionalLightShadows[ 0 ].shadowRadius ), phi = n * PI2, e = .492 - n * .03, e1 = .006 + n * .016; vec2 turn = vec2( cos( phi ), sin( phi ) );
   vec3 c = vDirectionalShadowCoord[ 0 ].xyz;
-  if ( sunIn( c, e ) ) { c.z = SUNZ( c.z, directionalLightShadows[ 0 ].shadowBias ); return sunTaps( directionalShadowMap[ 0 ], c, 1. / directionalLightShadows[ 0 ].shadowMapSize, 2.6, phi, directionalLightShadows[ 0 ].shadowIntensity ); }
+  if ( sunPart( c, sunRect[ 0 ], e1 ) ) { c.z = SUNZ( c.z, directionalLightShadows[ 0 ].shadowBias ); return sunTaps( directionalShadowMap[ 0 ], c, 1. / directionalLightShadows[ 0 ].shadowMapSize, 2.6, turn, directionalLightShadows[ 0 ].shadowIntensity ); }
   c = vDirectionalShadowCoord[ 1 ].xyz;
-  if ( sunIn( c, e ) ) { c.z = SUNZ( c.z, directionalLightShadows[ 1 ].shadowBias ); return sunTaps( directionalShadowMap[ 1 ], c, 1. / directionalLightShadows[ 1 ].shadowMapSize, directionalLightShadows[ 1 ].shadowRadius * .8, phi, directionalLightShadows[ 1 ].shadowIntensity ); }
-  c = vDirectionalShadowCoord[ 2 ].xyz; float s = 0.; vec2 px;
-  if ( sunIn( c, e ) ) { c.z = SUNZ( c.z, directionalLightShadows[ 2 ].shadowBias ); px = directionalLightShadows[ 2 ].shadowRadius / directionalLightShadows[ 2 ].shadowMapSize; for ( int i = 0; i < 5; i ++ ) s += texture( directionalShadowMap[ 2 ], vec3( c.xy + vogelDiskSample( i, 5, phi ) * px, c.z ) ); return s / 5.; }
+  if ( sunPart( c, sunRect[ 1 ], e1 ) ) { c.z = SUNZ( c.z, directionalLightShadows[ 1 ].shadowBias ); return sunTaps( directionalShadowMap[ 1 ], c, 1. / directionalLightShadows[ 1 ].shadowMapSize, directionalLightShadows[ 1 ].shadowRadius * .8, turn, directionalLightShadows[ 1 ].shadowIntensity ); }
+  c = vDirectionalShadowCoord[ 2 ].xyz; vec2 px;
+  if ( sunIn( c, e ) ) { c.z = SUNZ( c.z, directionalLightShadows[ 2 ].shadowBias ); px = directionalLightShadows[ 2 ].shadowRadius / directionalLightShadows[ 2 ].shadowMapSize; mat2 M = sunTurn( turn, px ); return ( texture( directionalShadowMap[ 2 ], vec3( c.xy + M * vec2( 0.31623, 0.00000 ), c.z ) ) + texture( directionalShadowMap[ 2 ], vec3( c.xy + M * vec2( -0.40387, 0.36998 ), c.z ) ) + texture( directionalShadowMap[ 2 ], vec3( c.xy + M * vec2( 0.06182, -0.70440 ), c.z ) ) + texture( directionalShadowMap[ 2 ], vec3( c.xy + M * vec2( 0.50906, 0.66397 ), c.z ) ) + texture( directionalShadowMap[ 2 ], vec3( c.xy + M * vec2( -0.93418, -0.16524 ), c.z ) ) ) / 5.; }
   c = vDirectionalShadowCoord[ 3 ].xyz;
-  if ( sunIn( c, .499 ) ) { c.z = SUNZ( c.z, directionalLightShadows[ 3 ].shadowBias ); px = directionalLightShadows[ 3 ].shadowRadius / directionalLightShadows[ 3 ].shadowMapSize; for ( int i = 0; i < 4; i ++ ) s += texture( directionalShadowMap[ 3 ], vec3( c.xy + vogelDiskSample( i, 4, phi ) * px, c.z ) ); return s / 4.; }
+  if ( sunIn( c, .499 ) ) { c.z = SUNZ( c.z, directionalLightShadows[ 3 ].shadowBias ); px = directionalLightShadows[ 3 ].shadowRadius / directionalLightShadows[ 3 ].shadowMapSize; mat2 M = sunTurn( turn, px ); return ( texture( directionalShadowMap[ 3 ], vec3( c.xy + M * vec2( 0.35355, 0.00000 ), c.z ) ) + texture( directionalShadowMap[ 3 ], vec3( c.xy + M * vec2( -0.45154, 0.41365 ), c.z ) ) + texture( directionalShadowMap[ 3 ], vec3( c.xy + M * vec2( 0.06912, -0.78754 ), c.z ) ) + texture( directionalShadowMap[ 3 ], vec3( c.xy + M * vec2( 0.56914, 0.74235 ), c.z ) ) ) / 4.; }
   return 1.;
 }
 #endif
@@ -162,9 +178,12 @@ export const SUN_LIGHT = `
   #endif
   if ( directLight.color.r + directLight.color.g > .002 ) {
     #ifdef USE_SHADOWMAP
+    #ifndef LEAF
+    if ( dot( geometryNormal, directLight.direction ) <= 0. ) directLight.color = vec3( 0. ); else                 // SPEED: turned away from the sun: nothing to ask the shadow maps
+    #endif
     if ( receiveShadow ) { ltSun = sunShadow(); directLight.color *= ltSun; }
     #endif
-    RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+    if ( directLight.color.r + directLight.color.g > 0. ) RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
   }
 }`;
 
@@ -279,14 +298,15 @@ float mistAt(vec3 p, vec4 f) { float h = p.y - f.b, n = textureLod(noiseTex, p.x
 `;
 
 export const VOL = DEPTH + AIRLIB + `
-in vec2 vUv; layout(location = 0) out vec4 o; uniform float frame; uniform mat4 shM[4]; uniform highp sampler2DShadow sh0, sh1, sh2, sh3; uniform vec4 lLampP[6], lLampC[6], lLampD[6]; uniform float lLampN;
+in vec2 vUv; layout(location = 0) out vec4 o; uniform float frame; uniform mat4 shM[4]; uniform vec4 sunRect[2]; uniform highp sampler2DShadow sh0, sh1, sh2, sh3; uniform vec4 lLampP[6], lLampC[6], lLampD[6]; uniform float lLampN;
 // Glow of a lamp in damp air. All round: a closed form. A beam: six samples, spaced by the angle they are seen under from the lamp.
 vec3 lampAir(vec3 dir, float L, float j) { vec3 s = vec3(0.); for (int i = 0; i < 6; i++) { if (float(i) >= lLampN) break; vec3 o = lLampP[i].xyz - camPos; float R = lLampP[i].w, b = dot(o, dir), h2 = max(dot(o, o) - b * b, 1e-3), h = sqrt(h2); if (h > R || b < -R) continue; h = max(h, .35);
     float half1 = sqrt(R * R - min(h2, R * R)), a0 = atan((max(0., b - half1) - b) / h), a1 = atan((min(L, b + half1) - b) / h); if (a1 <= a0) continue; float k = fieldAt(lLampP[i].xz).r, d = lAir.x + lAir.y * (.08 + .30 * k) + lAir.z * .5 + lFog.x * .7;
     if (lLampC[i].w < -1.5) s += lLampC[i].rgb * d * (a1 - a0) / h * .08 * smoothstep(R, R * .5, h);
     else { float w = 0.; for (int q = 0; q < 6; q++) { float a = mix(a0, a1, (float(q) + j) / 6.); vec3 p = dir * (b + h * tan(a)) - o; float r = length(p); w += smoothstep(lLampC[i].w, lLampD[i].w, dot(p / r, lLampD[i].xyz)) * smoothstep(R, R * .4, r) * smoothstep(.2, 3., r); } s += lLampC[i].rgb * d * (a1 - a0) / h * w / 6. * .05; } } return s; }
+bool part(vec3 c, vec4 r) { return all(greaterThan(c.xy, r.xy)) && all(lessThan(c.xy, r.zw)); }
 bool inside(vec3 c) { vec2 a = abs(c.xy - .5); return max(a.x, a.y) < .495; }
-float sunAt(vec3 w) { vec3 c = (shM[0] * vec4(w, 1.)).xyz; if (inside(c)) return texture(sh0, c); c = (shM[1] * vec4(w, 1.)).xyz; if (inside(c)) return texture(sh1, c); c = (shM[2] * vec4(w, 1.)).xyz; if (inside(c)) return texture(sh2, c); c = (shM[3] * vec4(w, 1.)).xyz; return inside(c) ? texture(sh3, c) : 1.; }
+float sunAt(vec3 w) { vec3 c = (shM[0] * vec4(w, 1.)).xyz; if (part(c, sunRect[0])) return texture(sh0, c); c = (shM[1] * vec4(w, 1.)).xyz; if (part(c, sunRect[1])) return texture(sh1, c); c = (shM[2] * vec4(w, 1.)).xyz; if (inside(c)) return texture(sh2, c); c = (shM[3] * vec4(w, 1.)).xyz; return inside(c) ? texture(sh3, c) : 1.; }
 void main() {
   ivec2 S = textureSize(depth, 0), p = min(ivec2(gl_FragCoord.xy) * 2, S - 1); vec2 uv = (vec2(p) + .5) / vec2(S); float d = texelFetch(depth, p, 0).r; bool sky = ISSKY(d); float z = sky ? 9000. : lin(d);
   vec3 ray = viewM * vpos(uv, 1.), dir = normalize(ray); float L = z * length(ray), end = min(L, 140.), j = fract(ign(gl_FragCoord.xy) + frame * .618034), c = dot(dir, sunDir), T = 1., t0 = 0., ha = sky ? 0. : lAir.x; vec3 acc = vec3(0.), H = hz(dir), sun = sunCol * (phase(c, .76) * .75 + phase(c, .2) * .25); bool lit = sunCol.r > .001;
@@ -355,7 +375,12 @@ void main() { ivec2 S = textureSize(depth, 0); float z = 3e4; for (int y = -1; y
 
 // ---- lens, film and print ----
 export const FILM = DEPTH + `
-in vec2 vUv; layout(location = 0) out vec4 o; uniform sampler2D src, bloomTex, expTex, focTex, heatTex, noiseTex; uniform vec2 size; uniform float ads, thermal, night, hurt, wet, zoomMask, time, exposure, sharp, aspect; uniform vec4 lPrint, lEye, body; uniform vec3 lLift, lGain; uniform vec2 body2;                              // body: pale, faint, daze, pain; body2: cold, pulse
+in vec2 vUv; layout(location = 0) out vec4 o; uniform sampler2D src, bloomTex, expTex, focTex, heatTex, noiseTex; uniform vec2 size; uniform float time, exposure, sharp, aspect; uniform vec4 lPrint, lEye; uniform vec3 lLift, lGain;
+#ifdef PLAIN
+const float ads = 0., thermal = 0., night = 0., hurt = 0., wet = 0., zoomMask = 0.; const vec4 body = vec4(0.); const vec2 body2 = vec2(0.);            // SPEED: a healthy man with his bare eyes: nearly every frame. A third of the code
+#else
+uniform float ads, thermal, night, hurt, wet, zoomMask; uniform vec4 body; uniform vec2 body2;
+#endif                              // body: pale, faint, daze, pain; body2: cold, pulse
 vec3 agx(vec3 c) {
   c = mat3(.6274, .0691, .0164, .3293, .9195, .0880, .0433, .0113, .8956) * c; c = mat3(.856627153315983, .137318972929847, .11189821299995, .0951212405381588, .761241990602591, .0767994186031903, .0482516061458583, .101439036467562, .811302368396859) * c;
   c = clamp((log2(max(c, 1e-10)) + 12.47393) / 16.5, 0., 1.); vec3 x = c * c, y = x * x; c = 15.5 * y * x - 40.14 * y * c + 31.96 * y - 6.868 * x * c + .4298 * x + .1191 * c - .00232;

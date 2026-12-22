@@ -10,7 +10,7 @@ export function createWarm({ renderer, scene, camera, setup, passes }) {
   // Shaders of a thing that will appear later (a robot that lands, a wreck): resolves when it can be added without a hitch.
   // Its pictures go over one material a frame.
   const frame = () => new Promise(r => { let d = false; const f = () => { if (!d) { d = true; r(); } }; requestAnimationFrame(f); setTimeout(f, 60); });
-  async function prepare(o) { const M = new Set(); o.traverse(m => { if (drawable(m)) each(m, x => M.add(x)); }); for (const m of M) { setup(m); for (const k in m) if (m[k]?.isTexture && !m[k].isRenderTargetTexture && !m[k].isExternalTexture && (m[k].image?.width || m[k].image?.data)) R.initTexture(m[k]); await frame(); } passes.target(() => R.compile(o, camera, scene)); await settle(8000); return o; }
+  async function prepare(o) { const M = new Set(); o.traverse(m => { if (drawable(m)) each(m, x => M.add(x)); }); for (const m of M) { setup(m); for (const k in m) if (m[k]?.isTexture && !m[k].isRenderTargetTexture && !m[k].isExternalTexture && (m[k].image?.width || m[k].image?.data)) R.initTexture(m[k]); await frame(); } passes.target(() => R.compile(o, camera, scene)); await settle(8000); passes.forget?.(o); return o; }
 
   // Things that need not be there at the start: later(() => load(...)) runs them one after another once the game is ready.
   // What a job returns (an object, or a list of them) is prepared as above. Resolves with it; first = true jumps the queue.
@@ -43,6 +43,6 @@ export function createWarm({ renderer, scene, camera, setup, passes }) {
     out.done = true; out.programs = R.info.programs.length; out.ms = Math.round(performance.now() - t0); tell(1); return out;
   }
   // Called every frame: remembers shaders that were built in play, with the name of what asked for them, so that we can find who did it.
-  let seen = 0; function watch() { const n = R.info.programs.length; if (!out.done) { seen = n; return; } if (n > seen) for (const p of R.info.programs.slice(seen)) if (out.late.length < 40) out.late.push(p.name + ' ' + (p.type || '')); seen = n; }
+  let seen = 0; function watch() { const n = R.info.programs.length; if (!out.done) { seen = n; return; } if (n > seen && out.late.length < 80) { const L = R.info.programs.slice(seen), who = new Map(), mark = (o, m) => { const q = m && R.properties?.get(m)?.programs; if (q) for (const p of q.values()) if (L.includes(p) && !who.has(p)) { const l = []; for (let x = o; x && x !== scene; x = x.parent) if (x.name) l.push(x.name); who.set(p, l.slice(0, 3).join(' < ')); } }; scene.traverse(o => { if (o.material) { each(o, m => mark(o, m)); mark(o, o.customDepthMaterial); } }); for (const p of L) out.late.push(`${p.name || p.type || '?'}: ${who.get(p) || 'nobody in the scene'}`); } seen = n; }
   return { all, prepare, later, goOn() { open = true; pump(); }, get left() { return jobs.length + (busy ? 1 : 0); }, watch, list, state: out, add(o) { if (o && !list.includes(o)) list.push(o); return o; } };
 }

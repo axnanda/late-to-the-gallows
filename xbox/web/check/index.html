@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Live Free: Xbox check</title>
+<meta name="claude:search" content="A forty second test for a TV: can the browser of this console or computer play the game Live Free? It draws an autumn wood, measures speed and memory, watches the controller, and shows everything on one screen with a short code to photograph. Dark forest green, large letters.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/* 1u is a hundredth of the largest 16:9 picture that fits: the page looks the same on every TV. --k shrinks the last screen if it would not fit. */
+:root { color-scheme: dark; --u: min(1vw, 1.7777vh); --k: 1; --bg: #10201a; --deep: #0a1511; --ink: #f4f2ea; --soft: #b9c7bd; --line: #2f4a3e; --leaf: #e2552b; --ok: #1f7f50; --mid: #a8690f; --no: #b0301f; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--ink); font: calc(1.45 * var(--u)) / 1.35 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+#view, #back { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+#view { visibility: hidden; }
+main { position: fixed; inset: 0; display: none; }
+main.on { display: flex; flex-direction: column; }
+h1 { font-size: calc(4.1 * var(--u)); line-height: 1.05; margin: 0 0 calc(1.2 * var(--u)); font-weight: 700; letter-spacing: -.015em; }
+p { margin: 0 0 calc(1 * var(--u)); }
+button { font: inherit; font-weight: 600; color: var(--ink); background: var(--deep); border: calc(.18 * var(--u)) solid var(--soft); border-radius: calc(.6 * var(--u)); padding: calc(.75 * var(--u)) calc(1.8 * var(--u)); cursor: pointer; }
+button:hover { background: #24463a; }
+button.big { background: var(--leaf); border-color: var(--leaf); color: #fff; font-size: calc(2.2 * var(--u)); padding: calc(1.1 * var(--u)) calc(3.4 * var(--u)); }
+button.big:hover { background: #c74520; }
+button:focus-visible, button.at { outline: calc(.32 * var(--u)) solid #fff; outline-offset: calc(.22 * var(--u)); }
+.row { display: flex; flex-wrap: wrap; gap: calc(1.4 * var(--u)); align-items: center; }
+.pad { width: calc(17 * var(--u)); flex: none; display: block; }
+.pad .b { fill: #1c332a; stroke: #7f978a; stroke-width: 1.4; } .pad .s { fill: var(--ink); stroke: var(--ink); } .pad .n { fill: var(--leaf); stroke: #fff; }
+.pad text { font: 700 8px "Segoe UI", system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; fill: #cfdad3; } .pad .s + text { fill: #10201a; } .pad .n + text { fill: #fff; }
+
+#start { justify-content: flex-end; }
+#start > div { background: var(--bg); padding: calc(3 * var(--u)) calc(4.5 * var(--u)) calc(3.4 * var(--u)); display: grid; grid-template-columns: 1fr auto; gap: calc(3 * var(--u)); align-items: end; }
+#start p { max-width: 72ch; font-size: calc(1.65 * var(--u)); }
+#start .small { color: var(--soft); font-size: calc(1.4 * var(--u)); margin: calc(1.3 * var(--u)) 0 0; }
+#note { background: var(--mid); color: #fff; padding: calc(1.3 * var(--u)) calc(4.5 * var(--u)); font-size: calc(1.7 * var(--u)); font-weight: 600; margin: 0; }
+#note:empty { display: none; }
+
+#run { justify-content: flex-end; }
+#run > div { background: var(--deep); padding: calc(1.6 * var(--u)) calc(4 * var(--u)) calc(2 * var(--u)); display: grid; grid-template-columns: 1fr auto; gap: calc(3 * var(--u)); align-items: center; }
+#what { font-size: calc(2.5 * var(--u)); font-weight: 700; line-height: 1.15; margin: 0; }
+#more { font-size: calc(1.55 * var(--u)); color: var(--soft); margin: calc(.4 * var(--u)) 0 calc(1 * var(--u)); min-height: 1.35em; }
+#bar { height: calc(1 * var(--u)); background: #21392f; border-radius: calc(.5 * var(--u)); overflow: hidden; margin-bottom: calc(1.1 * var(--u)); }
+#bar i { display: block; height: 100%; width: 0; background: var(--leaf); }
+#run .row { justify-content: space-between; flex-wrap: nowrap; }
+
+#done { background: var(--bg); font-size: calc(1.34 * var(--k) * var(--u)); line-height: 1.24; }
+#verdict { padding: calc(1.1 * var(--k) * var(--u)) calc(3.6 * var(--u)) calc(1.1 * var(--k) * var(--u)); color: #fff; background: var(--no); }
+#verdict.v1 { background: var(--ok); } #verdict.v2 { background: var(--mid); }
+#verdict h1 { font-size: calc(3.3 * var(--k) * var(--u)); margin: 0; }
+#verdict p { margin: calc(.35 * var(--k) * var(--u)) 0 0; font-size: calc(1.55 * var(--k) * var(--u)); }
+#facts { flex: 1; min-height: 0; padding: calc(.5 * var(--k) * var(--u)) calc(3.6 * var(--u)); display: grid; grid-template-columns: 1fr 1fr; column-gap: calc(2.6 * var(--u)); align-content: space-evenly; }
+#facts dl { margin: 0; }
+#facts div { display: grid; grid-template-columns: calc(11.5 * var(--k) * var(--u)) 1fr; gap: calc(.8 * var(--u)); padding: calc(.42 * var(--k) * var(--u)) 0; border-top: 1px solid var(--line); }
+#facts div:first-child { border-top: 0; }
+#facts dt { color: var(--soft); } #facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+#facts .w dd::before, #facts .x dd::before { content: "Weak"; background: var(--mid); color: #fff; border-radius: calc(.3 * var(--u)); padding: 0 .45em; margin-right: .5em; font-weight: 700; } #facts .x dd::before { content: "Problem"; background: var(--no); }
+#foot { background: var(--deep); padding: calc(1.1 * var(--k) * var(--u)) calc(3.6 * var(--u)) calc(1.3 * var(--k) * var(--u)); display: grid; grid-template-columns: auto 1fr auto; gap: calc(2.2 * var(--u)); align-items: center; }
+#qr { width: calc(10.6 * var(--k) * var(--u)); height: calc(10.6 * var(--k) * var(--u)); background: #fff; display: block; }
+#code { font: 700 calc(1.95 * var(--k) * var(--u)) / 1.25 Consolas, "Cascadia Mono", ui-monospace, monospace; letter-spacing: .02em; margin: 0 0 calc(.5 * var(--k) * var(--u)); overflow-wrap: break-word; user-select: all; }
+#next { margin: 0 0 calc(.8 * var(--k) * var(--u)); font-size: calc(1.4 * var(--k) * var(--u)); }
+#foot button { padding: calc(.45 * var(--k) * var(--u)) calc(1.2 * var(--u)); }
+#foot .pad { width: calc(13 * var(--k) * var(--u)); }
+
+/* Upright screens (a telephone): one long page instead. */
+@media (max-aspect-ratio: 1/1) {
+  :root { --u: 11px; } body { overflow: auto; } main { position: static; min-height: 100%; }
+  #start > div, #run > div, #facts, #foot { grid-template-columns: 1fr; padding-inline: 18px; } #verdict, #note { padding-inline: 18px; } #run .row { flex-wrap: wrap; } #start { padding-top: 40vh; } #start > div { position: relative; }
+}
+</style>
+</head>
+<body>
+<canvas id="back"></canvas>
+<canvas id="view"></canvas>
+
+<main id="start">
+  <p id="note" role="status"></p>
+  <div>
+    <div>
+      <h1>Can this machine play Live Free?</h1>
+      <p>Takes about 40 seconds. At the end, take one photo of the screen. Nothing is sent anywhere.</p>
+      <div class="row"><button class="big" id="go">Start</button><button id="goSafe">Start without the memory test</button><button id="goLast" hidden>Show the last result</button></div>
+      <p class="small">The memory test fills memory in small steps and then lets it go. If the browser closes during it, open this page again: it remembers how far it got.</p>
+    </div>
+    <svg class="pad" viewBox="0 0 200 118" role="img" aria-label="Controller"></svg>
+  </div>
+</main>
+
+<main id="run">
+  <div>
+    <div>
+      <p id="what" role="status">Getting ready</p>
+      <p id="more"></p>
+      <div id="bar"><i></i></div>
+      <div class="row"><span><b>Meanwhile:</b> press every button on the controller except B, and push both sticks.</span><button id="stop">Stop</button></div>
+    </div>
+    <svg class="pad" viewBox="0 0 200 118" role="img" aria-label="Controller: what you have pressed lights up"></svg>
+  </div>
+</main>
+
+<main id="done">
+  <header id="verdict"><h1></h1><p></p></header>
+  <section id="facts"></section>
+  <footer id="foot">
+    <canvas id="qr" width="370" height="370" role="img" aria-label="The code as a QR picture"></canvas>
+    <div>
+      <p id="code"></p>
+      <p id="next"></p>
+      <div class="row"><button id="again">Test again (hold A)</button><button id="rest" hidden>Go on with the rest (hold A)</button></div>
+    </div>
+    <svg class="pad" viewBox="0 0 200 118" role="img" aria-label="Controller: what you have pressed lights up"></svg>
+  </footer>
+</main>
+
+<script>
+{
+/* ---- 1. What was found, and the short code for it. read.mjs uses this very part to read a code back. ----
+   R holds the results. FIELDS says how each one is packed: [name, bits, value -> number, number -> value]. */
+/*CODEC*/
+const MB = 128;                                                          // one memory step
+const HZ = [0, 30, 50, 60, 75, 90, 120, 144], DPR = [0, 1, 1.25, 1.5, 2, 2.5, 3, 4];
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const whole = [v => Math.round(v || 0), n => n], flag = [v => v ? 1 : 0, n => !!n];
+const by = k => [v => Math.round((v || 0) / k), n => n * k];
+const log = [v => v > 0 ? clamp(1 + Math.round(Math.log(v / .5) / Math.log(1.2)), 1, 63) : 0, n => n ? +(.5 * 1.2 ** (n - 1)).toPrecision(2) : 0];   // milliseconds, within 10 %
+const oneOf = L => [v => Math.max(0, L.indexOf(v)), n => L[n]];
+const NEED = ['EXT_color_buffer_float', 'OES_texture_float_linear', 'EXT_texture_filter_anisotropic', 'EXT_clip_control', 'KHR_parallel_shader_compile', 'WEBGL_multi_draw', 'WEBGL_lose_context', 'WEBGL_debug_renderer_info'];
+const BOX = ['', 'Xbox One', 'Xbox Series S', 'Xbox Series X', 'Xbox'], KIND = ['Edge', 'app', 'Chrome', 'other browser'], MAKER = ['hidden', 'AMD', 'NVIDIA', 'Intel', 'Apple', 'Microsoft', 'none', 'other'], WAY = ['other', 'D3D11', 'Vulkan', 'GL or Metal'];
+const PHASES = ['', 'facts', 'speed', 'screen', 'gl', 'p1', 'p2', 'mg', 'mc', 'mb'], SAY = ['', 'reading the browser', 'timing programs', 'timing the screen', 'asking the graphics chip', 'drawing at 1080p', 'drawing at 1440p', 'filling graphics memory', 'filling ordinary memory', 'filling both memories'];
+const MEM_END = ['not tested', 'top reached', 'stopped there', 'the page died'];
+const FIELDS = [
+  ['v', 4, ...whole], ['verdict', 2, ...whole], ['why', 4, ...whole], ['box', 3, ...oneOf(BOX)], ['kind', 2, ...oneOf(KIND)], ['major', 8, v => clamp((v | 0) - 60, 0, 255), n => n && n + 60], ['framed', 1, ...flag],
+  ['gl', 2, ...whole], ['maker', 3, ...oneOf(MAKER)], ['way', 2, ...oneOf(WAY)], ['tex', 3, v => v ? clamp(Math.round(Math.log2(v)) - 10, 1, 7) : 0, n => n ? 1024 << n : 0], ['units', 2, v => v >= 32 ? 3 : v >= 16 ? 2 : v ? 1 : 0, n => [0, 8, 16, 32][n]],
+  ['floats', 4, ...whole], ['comp', 4, ...whole], ['pack', 2, ...whole], ['ext', 8, ...whole],
+  ['wasm', 2, ...whole], ['worker', 1, ...flag], ['avif', 1, ...flag], ['webp', 1, ...flag], ['gzip', 1, ...flag], ['ls', 1, ...flag], ['idb', 1, ...flag], ['sound', 1, ...flag], ['js', 6, ...log], ['wa', 6, ...log],
+  ['pad', 2, ...whole], ['pressed', 5, ...whole], ['btn', 2, v => v > 17 ? 3 : v === 17 ? 2 : v ? 1 : 0, n => [0, 16, 17, 18][n]], ['sticks', 2, ...whole], ['bkey', 2, ...whole],
+  ['vw', 8, v => clamp(Math.round((v || 0) / 20), 0, 255), n => n * 20], ['vh', 7, v => clamp(Math.round((v || 0) / 20), 0, 127), n => n * 20], ['dpr', 3, ...oneOf(DPR)], ['hz', 3, ...oneOf(HZ)],
+  ['build', 6, ...log], ['ms1', 6, ...log], ['fps1', 7, v => clamp(Math.round(v || 0), 0, 127), n => n], ['late1', 3, v => clamp(Math.round((v || 0) * 10), 0, 7), n => n / 10], ['ms2', 6, ...log], ['fps2', 7, v => clamp(Math.round(v || 0), 0, 127), n => n],
+  ['mg', 5, ...by(MB)], ['mgEnd', 2, ...whole], ['mc', 5, ...by(MB)], ['mcEnd', 2, ...whole], ['mb', 5, ...by(MB)], ['mbEnd', 2, ...whole], ['died', 4, ...oneOf(PHASES)],
+];
+const ABC = '0123456789ABCDEFGHJKMNPQRSTVWXYZ', BITS = FIELDS.reduce((a, f) => a + f[1], 0), LONG = Math.ceil(BITS / 5);
+const sumUp = s => { let a = 7; for (const c of s) a = (a * 33 + ABC.indexOf(c) + 1) % 1021; return ABC[a >> 5] + ABC[a & 31]; };   // two letters that notice a slip
+function toCode(R) { let n = 0n; for (const [k, b, f] of FIELDS) n = n << BigInt(b) | BigInt(clamp(f(R[k]) | 0, 0, 2 ** b - 1)); n <<= BigInt(LONG * 5 - BITS); let s = ''; for (let i = 0; i < LONG; i++) { s = ABC[Number(n & 31n)] + s; n >>= 5n; } s += sumUp(s); return s.match(/.{1,4}/g).join('-'); }
+function fromCode(t) { const s = t.toUpperCase().replace(/^\s*LF1/, '').replace(/O/g, '0').replace(/[IL]/g, '1').replace(/[^0-9A-Z]/g, ''); if (s.length !== LONG + 2) throw new Error(`the code has ${LONG + 2} letters, this one ${s.length}`); if (sumUp(s.slice(0, LONG)) !== s.slice(LONG)) throw new Error('a letter is wrong'); let n = 0n; for (const c of s.slice(0, LONG)) n = n << 5n | BigInt(ABC.indexOf(c)); n >>= BigInt(LONG * 5 - BITS); const R = {}; for (const [k, b, , g] of [...FIELDS].reverse()) { R[k] = g(Number(n & (1n << BigInt(b)) - 1n)); n >>= BigInt(b); } return R; }
+
+/* What the game needs. The drawing test is built like the game at its middle setting; low costs about two fifths of that.
+   Memory: the game takes 1 to 2 GB while it runs. PROGRAMS: how long our two timing loops take on an ordinary computer. */
+const PROGRAMS = { js: 12, wa: 12 }, LOW_MB = 1000, FULL_MB = 2000;
+const WHY = ['', 'this browser has no WebGL 2', 'it cannot draw into the fine pictures the game needs', 'pictures are made without the graphics chip', 'the drawing is too slow', 'too little memory', 'programs run far too slowly here', 'it lacks WebAssembly with SIMD, which the physics needs', 'it cannot unpack the game files', 'the graphics chip is a little slow', 'memory is a little short', 'textures cannot be packed, so they are half as sharp', 'the drawing stopped in the middle', 'the page died during the test', 'the test was not finished'];
+const gb = m => (m / 1024).toFixed(1).replace('.0', '') + ' GB';
+const memory = R => { const t = [R.mg, R.mc, R.mb].filter((_, i) => [R.mgEnd, R.mcEnd, R.mbEnd][i] > 0); return R.mbEnd ? R.mb : t.length ? Math.min(...t) : -1; };   // -1: not known
+function judge(R) {                                                       // -> [0 not finished, 1 runs, 2 low settings, 3 cannot; why]
+  const M = memory(R), slow = Math.max(R.js / PROGRAMS.js, R.wa / PROGRAMS.wa) || 0;
+  const at = PHASES.indexOf(R.died || ''); if (at === 4 || at === 5) return [3, 13]; if (at > 0 && at < 4 && !R.gl) return [0, 13]; if (R.gl === undefined) return [0, 14];
+  if (!R.gl) return [3, 1]; if (!(R.floats & 1)) return [3, 2]; if (R.maker === 'none') return [3, 3]; if (R.lost && !R.ms1) return [3, 12]; if (R.ms1 > 110) return [3, 4]; if (M >= 0 && M < LOW_MB) return [3, 5];
+  if (R.wasm < 2) return [3, 7]; if (slow > 12) return [3, 6]; if (!R.gzip) return [3, 8];
+  if (!R.ms1) return [0, 14]; if (at === 6) return [2, 13]; if (R.lost) return [2, 12]; if (R.ms1 > 15) return [2, 9]; if (M >= 0 && M < FULL_MB) return [2, 10]; if (!(R.comp & 1) || !(R.comp & 2) || R.pack !== 1) return [2, 11]; return [1, 0];
+}
+const HEADLINE = ['The test was not finished', 'The game should run', 'It may run at low settings', 'It cannot run here'];
+const headline = R => R.verdict === 3 ? `${HEADLINE[3]}: ${WHY[R.why]}` : HEADLINE[R.verdict];
+
+/* The lines of the last screen: [name, words, 0 fine | 1 weak | 2 missing]. T: longer words that do not fit into the code. */
+function lines(found, T = {}) {
+  const R = { ...found }; for (const [k] of FIELDS) if (k !== 'gl') R[k] ??= k === 'maker' ? 'hidden' : k === 'way' ? 'other' : k === 'box' || k === 'died' ? '' : 0; const G = (words, state) => R.gl ? [words, state] : ['not tested', 0], ms = v => v ? v < 10 ? +v.toFixed(1) : Math.round(v) : '?';
+  const list = a => a.filter(Boolean).join(', '), pic = (ms, f, late) => ms ? `${f ? f + ' a second' : 'about ' + Math.max(1, Math.round(1000 / ms)) + ' a second'}; chip needs ${ms < 10 ? +ms.toFixed(1) : Math.round(ms)} ms, room for ${Math.max(1, Math.round(1000 / ms))}${late >= .02 ? `; ${Math.round(late * 100)}% late` : ''}` : 'not tested';
+  const mem = (m, e) => e ? (e === 1 ? `${gb(m)} and more` : `${m ? gb(m) : 'not even one step'}, then ${e === 3 ? 'the page died' : 'it stopped'}`) : 'not tested', lack = NEED.filter((_, i) => !(R.ext >> i & 1)), low = (m, e, k) => e && m < k ? 2 : 0, both = memory(R);
+  return [
+    ['Browser', T.browser || `${R.kind} ${R.major || '?'}${R.box ? ` on ${R.box}` : ''}${R.framed ? ', in a frame' : ''}`, 0],
+    ['WebGL 2', R.gl ? (R.gl === 1 ? 'yes, but the browser calls it slow' : 'yes, with the options of the game') : R.gl === undefined ? 'not tested' : 'no', R.gl ? R.gl === 1 ? 1 : 0 : R.gl === undefined ? 0 : 2],
+    ['Graphics chip', ...G(T.chip || (R.maker === 'none' ? 'none (computed)' : `${R.maker} through ${R.way}`), R.maker === 'none' ? 2 : 0)],
+    ['Largest texture', ...G(`${R.tex} pixels; ${R.units} at a time`, R.tex < 4096 || R.units < 16 ? 2 : 0)],
+    ['Float targets', ...G(list([R.floats & 1 && '16 bit', R.floats & 2 && '32 bit', R.floats & 4 && '11 bit', R.floats & 8 && 'depth 32 bit']) || 'none', R.floats & 1 ? R.floats & 8 ? 0 : 1 : 2)],
+    ['Packed textures', ...G(`${list([R.comp & 1 && 'BC7', R.comp & 2 && 'BC5', R.comp & 4 && 'BC3', R.comp & 8 && 'ASTC or ETC']) || 'none'}; ${['our packer not tried', 'our packer works', 'our packer gives wrong pictures', 'our packer fails'][R.pack]}`, (R.comp & 3) === 3 && R.pack === 1 ? 0 : 1)],
+    ['Extensions', ...G(R.ext === 255 ? 'all 8 of the game' : `${8 - lack.length} of 8; not ${lack.map(s => s.replace(/^[A-Z]+_/, '')).join(', ')}`, R.ext & 1 ? 0 : 2)],
+    ['Programs', `${R.wasm ? `WebAssembly yes${R.wasm > 1 ? '' : ', no SIMD'}` : 'WebAssembly no'}; ${ms(R.js)} and ${ms(R.wa)} ms (12 is usual)${T.cores ? `, ${T.cores} cores` : ''}`, R.wasm < 2 || Math.max(R.js, R.wa) > 144 ? 2 : Math.max(R.js, R.wa) > 40 ? 1 : 0],
+    ['Workers, files', `workers ${R.worker ? 'yes' : 'no'}, unpacking ${R.gzip ? 'yes' : 'no'}, sound ${R.sound ? 'yes' : 'no'}`, R.gzip ? R.worker && R.sound ? 0 : 1 : 2],
+    ['Pictures', `AVIF ${R.avif ? 'yes' : 'no'}, WebP ${R.webp ? 'yes' : 'no'}`, R.avif && R.webp ? 0 : 2],
+    ['Storage', R.ls || R.idb ? R.ls && R.idb ? 'both stores work' : `only the ${R.ls ? 'small' : 'large'} store works` : 'none: the game would forget everything', R.ls ? 0 : 1],
+    ['Controller', R.pad ? `${T.pad || ['', 'seen', 'seen, unusual layout', 'forbidden here'][R.pad]}${R.pad < 3 ? `; ${R.btn >= 18 ? 'over 17' : R.btn} buttons, ${R.pressed} pressed, ${['no stick', 'one stick', 'both sticks'][R.sticks]} moved${T.emulation ? `, mode ${T.emulation}` : ''}` : ''}` : T.keys ? 'arrives as keys, not as a controller' : 'not seen by the page yet', R.pad === 1 ? 0 : R.pad === 3 ? 2 : 1],
+    ['B button', ['not pressed yet', 'stays on the page', 'goes back, but the page can hold it', T.b ? 'leaves the page (or you closed it)' : 'leaves the page'][R.bkey], R.bkey === 3 ? 1 : 0],
+    ['Screen', `${T.screen || `page ${R.vw} x ${R.vh}, scale ${R.dpr || '?'}`}; ${R.hz ? R.hz + ' Hz' : 'rate not known'}`, 0],
+    ['At 1080p', R.slow ? `far too slow: ${ms(R.ms1)} ms for a tiny picture` : pic(R.ms1, R.fps1, R.late1), R.ms1 > 110 ? 2 : R.ms1 > 15 ? 1 : 0],
+    ['At 1440p', pic(R.ms2, R.fps2), 0],
+    ['Shaders', R.build ? `12 made in ${R.build < 1000 ? Math.round(R.build) + ' ms' : (R.build / 1000).toFixed(1) + ' s'}` : 'not tested', R.build > 8000 ? 1 : 0],
+    ['Graphics memory', mem(R.mg, R.mgEnd), low(R.mg, R.mgEnd, LOW_MB)], ['Ordinary memory', mem(R.mc, R.mcEnd), low(R.mc, R.mcEnd, LOW_MB)],
+    ['Both together', mem(R.mb, R.mbEnd), low(R.mb, R.mbEnd, LOW_MB) || (R.mbEnd && both < FULL_MB ? 1 : 0)],
+  ];
+}
+/*CODEC-END*/
+
+/* ---- 2. Small helpers ---- */
+const $ = id => document.getElementById(id), OPT = globalThis.__check || {};                         // OPT: only our own tests set it (smaller memory, more patience)
+const sleep = ms => new Promise(r => setTimeout(r, ms)), now = () => performance.now(), SLOW = OPT.slow || 1;
+const raf = () => new Promise(r => { let d = 0; const f = () => { if (!d) { d = 1; r(now()); } }; requestAnimationFrame(f); setTimeout(f, 250); });   // goes on when the page is hidden
+const within = (p, ms, what) => Promise.race([p, sleep(ms * SLOW).then(() => { throw new Error(what || 'took too long'); })]);
+const middle = (a, k = .5) => [...a].sort((x, y) => x - y)[Math.min(a.length - 1, a.length * k | 0)];
+const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let R = {}, T = {}, S = { n: 0, phase: '', over: false }, running = false, halt = false;            // results, long words, where we are
+
+/* ---- 3. Remembering: in both stores, and written through to the disk before every risky step. ---- */
+const KEY = 'livefree-check'; let base = null;
+const openBase = () => new Promise((ok, no) => { const q = indexedDB.open(KEY, 1); q.onupgradeneeded = () => q.result.createObjectStore('s'); q.onsuccess = () => ok(q.result); q.onerror = q.onblocked = () => no(q.error || new Error('blocked')); });
+const small = { get() { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } }, put(t) { try { localStorage.setItem(KEY, t); return true; } catch { return false; } } };
+const putBase = t => new Promise((ok, no) => { const x = base.transaction('s', 'readwrite', { durability: 'strict' }); x.objectStore('s').put(t, KEY); x.oncomplete = () => ok(true); x.onerror = x.onabort = () => no(x.error); });
+const getBase = () => new Promise((ok, no) => { const q = base.transaction('s').objectStore('s').get(KEY); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+async function remember() { S.n++; const t = JSON.stringify({ ...S, R, T }); small.put(t); if (base) try { await Promise.race([putBase(t), sleep(400)]); } catch { base = null; } }
+async function recall() { let a = small.get(), b = null; try { base = await within(openBase(), 3000); b = JSON.parse(await within(getBase(), 2000) || 'null'); } catch { base = null; } return (a?.n || 0) >= (b?.n || 0) ? a : b; }
+
+/* ---- 4. The controller: read directly, and as the browser's pointer or keys. ---- */
+const SHAPES = [['c', 150, 78, 'A'], ['c', 164, 64, 'B'], ['c', 136, 64, 'X'], ['c', 150, 50, 'Y'], ['r', 34, 18, 38, 9, 'LB'], ['r', 128, 18, 38, 9, 'RB'], ['r', 40, 3, 26, 11, 'LT'], ['r', 134, 3, 26, 11, 'RT'], ['o', 86, 60, 4.5], ['o', 114, 60, 4.5], ['o', 50, 62, 13], ['o', 122, 92, 13], ['r', 73, 78, 10, 10], ['r', 73, 98, 10, 10], ['r', 63, 88, 10, 10], ['r', 83, 88, 10, 10], ['o', 100, 44, 7]];
+for (const el of document.querySelectorAll('.pad')) el.innerHTML = '<path d="M48 32 Q100 26 152 32 Q178 34 186 74 Q194 112 176 115 Q164 116 146 108 L54 108 Q36 116 24 115 Q6 112 14 74 Q22 34 48 32Z" fill="#0a1511" stroke="#7f978a" stroke-width="1.6"/>'
+  + SHAPES.map(([k, x, y, a, b, t], i) => k === 'c' ? `<circle class="b" data-b="${i}" cx="${x}" cy="${y}" r="7.5"/><text x="${x}" y="${y}">${a}</text>` : k === 'o' ? `<circle class="b" data-b="${i}" cx="${x}" cy="${y}" r="${a}"/>` : `<rect class="b" data-b="${i}" x="${x}" y="${y}" width="${a}" height="${b}" rx="2"/>` + (t ? `<text x="${x + a / 2}" y="${y + b / 2}">${t}</text>` : '')).join('')
+  + '<circle class="k" cx="50" cy="62" r="7" fill="#7f978a"/><circle class="k" cx="122" cy="92" r="7" fill="#7f978a"/>';
+const P = { seen: new Set(), axes: [0, 0], old: 0, t: 0, hold: 0, b: 0, a: 0, mouse: -1e9, guard: false, ask: false };
+addEventListener('pointerdown', () => { P.mouse = now(); }, true);
+const pads = () => { try { const L = [...(navigator.getGamepads?.() || [])].filter(g => g?.connected); return L.find(g => g.buttons.length >= 12) || L[0] || null; } catch { R.pad = 3; return null; } };
+function watchPad() {
+  const g = pads(), t = now(); if (!g) return; const std = g.mapping === 'standard'; let d = 0; const before = P.seen.size + P.axes[0] + P.axes[1] + (R.pad || 0);
+  g.buttons.forEach((b, i) => { if (b.pressed || b.value > .5) { d |= 1 << i; P.seen.add(i); } });
+  for (const s of [0, 1]) if (Math.hypot(g.axes[s * 2] || 0, g.axes[s * 2 + 1] || 0) > .7) P.axes[s] = 1;
+  R.pad = std ? 1 : 2; R.btn = g.buttons.length; R.pressed = P.seen.size; R.sticks = P.axes[0] + P.axes[1]; T.seen = [...P.seen]; T.axes = P.axes; T.pad = g.id.replace(/\s*\(.*$/, '').replace(/^\s*[0-9a-f]{4}-[0-9a-f]{4}-/i, '').slice(0, 34) || 'seen'; T.padId = g.id.slice(0, 90); T.rumble = !!g.vibrationActuator;
+  for (const el of document.querySelectorAll('.pad')) { if (!el.getClientRects().length) continue; for (const e of el.querySelectorAll('.b')) e.setAttribute('class', 'b' + (d >> +e.dataset.b & 1 ? ' n' : P.seen.has(+e.dataset.b) ? ' s' : '')); el.querySelectorAll('.k').forEach((k, s) => { const x = clamp(g.axes[s * 2] || 0, -1, 1), y = clamp(g.axes[s * 2 + 1] || 0, -1, 1); k.setAttribute('transform', `translate(${x * 6} ${y * 6})`); if (P.axes[s]) k.setAttribute('fill', '#f4f2ea'); }); }
+  const up = P.old & ~d, was = P.old; P.old = d; if (d & 2 && !(was & 2)) sawB(); if (d & 1 && !(was & 1)) P.a = t;
+  const ax = g.axes[0] || 0, ay = g.axes[1] || 0, go = (d >> 15 & 1) - (d >> 14 & 1) + (d >> 13 & 1) - (d >> 12 & 1) || (Math.abs(ax) > .6 ? Math.sign(ax) : Math.abs(ay) > .6 ? Math.sign(ay) : 0);
+  if (go && t > P.hold) { P.hold = t + (P.moved ? 180 : 380); P.moved = true; if (!running) move(go); } else if (!go) { P.moved = false; P.hold = 0; }
+  // A works when it is let go, so that one press does one thing. During the test it is only counted. On the last screen it must be held, because people are trying out buttons there.
+  if (up & 1 && !running) { const last = $('done').classList.contains('on'), b = document.querySelector('button.at') || (last ? null : buttons()[0]); if (b && (!last || t - P.a > 800)) setTimeout(() => { if (!running && P.mouse < P.a - 100) b.click(); }, 120); }   // if the browser made a click out of the same press, the pointer decides
+  if (before !== P.seen.size + P.axes[0] + P.axes[1] + (R.pad || 0)) changed();
+}
+const buttons = () => [...document.querySelectorAll('main.on button')].filter(b => !b.hidden);
+function point(b) { document.querySelectorAll('button.at').forEach(e => e.classList.remove('at')); if (b) { b.classList.add('at'); b.focus({ preventScroll: true }); } }
+function move(d) { const L = buttons(), i = L.findIndex(b => b.classList.contains('at')); point(L[i < 0 ? 0 : (i + d + L.length) % L.length]); }
+let lastPress = 0; const press = (id, f) => $(id).addEventListener('click', () => { if (now() - lastPress < 450) return; lastPress = now(); f(); });     // the pointer and the direct reading may both report one press
+
+/* B: does it leave the page? We put a mark into the history; going back then lands on us instead of leaving, if the browser plays fair. */
+function guard() { try { history.pushState({ check: 1 }, ''); P.guard = true; } catch { P.guard = false; } }
+function sawB() { P.b = now(); setTimeout(() => { if (!R.bkey) { R.bkey = 1; changed(); } }, 1500); }
+addEventListener('popstate', () => { if (!P.guard) return; R.bkey = 2; P.guard = false; changed(); setTimeout(guard, 50); });
+addEventListener('pagehide', () => { if (P.b && now() - P.b < 2500) R.bkey = 3; else if (P.ask && !R.bkey && R.box && !(R.pad === 1 || R.pad === 2)) { R.bkey = 3; T.b = true; } S.left = true; S.n++; small.put(JSON.stringify({ ...S, R, T })); if (base) putBase(JSON.stringify({ ...S, R, T })).catch(() => 0); });
+addEventListener('pageshow', e => { if (e.persisted) { S.left = false; if (!running) boot(); } });
+addEventListener('keydown', e => {                                                                    // a keyboard, or a browser that turns the controller into keys (codes 195 to 218)
+  const k = e.keyCode; if (k >= 195 && k <= 218) T.keys = true; if (k === 196 || /^(GoBack|BrowserBack)$/.test(e.key) || R.box && e.key === 'Escape') sawB(); if (running) return;
+  const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key] || { 204: 1, 206: 1, 203: -1, 205: -1 }[k]; if (d) { e.preventDefault(); move(d); } if (k === 195) { e.preventDefault(); (document.querySelector('button.at') || buttons()[0])?.click(); }
+});
+
+/* ---- 5. Pictures we paint ourselves: maple leaves (background and cut-outs) and a bumpy surface. ---- */
+const dice = s => () => (s = Math.imul(s ^ s >>> 15, 0x2c1b3c6d) + 0x9e3779b9 | 0, ((s ^ s >>> 13) >>> 0) / 4294967296);
+const HALF = [[0, -1], [.1, -.68], [.27, -.76], [.17, -.36], [.4, -.5], [.68, -.66], [.62, -.44], [.94, -.3], [.62, -.14], [.44, -.06], [.6, .16], [.24, .14], [.08, .3], [.03, .3]];
+function leaf(g, x, y, s, a, fill, vein) { g.save(); g.translate(x, y); g.rotate(a); g.scale(s, s); g.beginPath(); HALF.forEach(([u, v], i) => i ? g.lineTo(u, v) : g.moveTo(u, v)); g.lineTo(.03, .85); g.lineTo(-.03, .85); for (const [u, v] of [...HALF].reverse()) g.lineTo(-u, v); g.closePath(); g.fillStyle = fill; g.fill(); g.strokeStyle = vein; g.lineWidth = .035; g.beginPath(); for (const [u, v] of [[0, -.85], [.5, -.5], [-.5, -.5], [.75, -.22], [-.75, -.22]]) { g.moveTo(0, .28); g.lineTo(u, v); } g.stroke(); g.restore(); }
+const FALL = ['#c8461c', '#e07a1f', '#d99a27', '#a62a1a', '#8f4a20', '#e2b23a', '#7a5a24'];
+function paintBack() {                                                                                // the ground of an October wood, behind the first screen
+  const c = $('back'), g = c.getContext('2d'), r = dice(5); c.width = 1920; c.height = 1080; g.fillStyle = '#2a1d10'; g.fillRect(0, 0, 1920, 1080); if (!g.ellipse) return;
+  for (let i = 0; i < 900; i++) { const k = i / 900, s = 34 + r() * 46; g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 12; g.shadowOffsetY = 6; g.globalAlpha = .5 + k * .5; leaf(g, r() * 1960 - 20, r() * 1120 - 20, s, r() * 6.3, FALL[r() * 7 | 0], 'rgba(40,20,5,.45)'); }
+  g.globalAlpha = 1; g.shadowColor = 'transparent'; const l = g.createLinearGradient(0, 0, 1920, 1080); l.addColorStop(0, 'rgba(255,214,150,.22)'); l.addColorStop(1, 'rgba(10,15,20,.55)'); g.fillStyle = l; g.fillRect(0, 0, 1920, 1080);
+}
+function leafSheet(n) { const c = Object.assign(document.createElement('canvas'), { width: n, height: n }), g = c.getContext('2d'), r = dice(11), h = n / 2; for (let q = 0; q < 4; q++) for (let i = 0; i < 26; i++) { const v = 150 + r() * 105 | 0, a = r() * 6.3, d = Math.sqrt(r()) * h * .36; leaf(g, (q & 1) * h + h / 2 + Math.cos(a) * d, (q >> 1) * h + h / 2 + Math.sin(a) * d, h * (.085 + r() * .05), r() * 6.3, `rgb(${v},${v},${v})`, 'rgba(70,70,70,.6)'); } return c; }
+function bumps(n) { const r = dice(3), G = 32, L = Array.from({ length: G * G }, () => r()), H = new Float32Array(n * n), at = (x, y) => L[(y % G) * G + x % G], d = new Uint8Array(n * n * 4); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { let v = 0, a = .5; for (let o = 1; o < 8; o *= 2) { const u = x / n * G / 2 * o, w = y / n * G / 2 * o, i = u | 0, j = w | 0, s = u - i, t = w - j; v += a * ((at(i, j) * (1 - s) + at(i + 1, j) * s) * (1 - t) + (at(i, j + 1) * (1 - s) + at(i + 1, j + 1) * s) * t); a *= .55; } H[y * n + x] = v; } for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = y * n + x, k = i * 4; d[k] = clamp(128 + (H[i] - H[y * n + (x + 1) % n]) * 900, 0, 255); d[k + 1] = clamp(128 + (H[i] - H[(y + 1) % n * n + x]) * 900, 0, 255); d[k + 2] = H[i] * 230; d[k + 3] = r() * 255; } return d; }
+
+/* The game's own texture packer (src/tex.js), to see whether this chip gets it right. */
+const VS = `#version 300 es
+void main(){ gl_Position=vec4(vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.),0.,1.); }`;
+const HEAD = `#version 300 es
+precision highp float; precision highp int; precision highp usampler2D; uniform highp sampler2D src; uniform int lod; uniform bool srgb; uniform int from;
+vec3 enc(vec3 c){ return mix(c*12.92, 1.055*pow(max(c,0.),vec3(1./2.4))-.055, step(.0031308,c)); }
+`;
+const BC7 = HEAD + `uniform bool opaque; out uvec4 o;
+void main(){ ivec2 b=ivec2(gl_FragCoord.xy)*4, S=textureSize(src,lod)-1; vec4 p[16]; vec4 m=vec4(0.), lo=vec4(255.), hi=vec4(0.);
+  for(int i=0;i<16;i++){ vec4 t=texelFetch(src,min(b+ivec2(i&3,i>>2),S),lod); if(srgb) t.rgb=enc(t.rgb); if(opaque) t.a=1.; p[i]=t*255.; m+=p[i]; lo=min(lo,p[i]); hi=max(hi,p[i]); } m/=16.;
+  mat4 C=mat4(0.); for(int i=0;i<16;i++){ vec4 d=p[i]-m; C+=outerProduct(d,d); } vec4 ax=hi-lo; { vec4 d=C*vec4(1.); if(dot(d,d)>0.) { ax=C[0]; float q=C[0][0]; for(int k=1;k<4;k++) if(C[k][k]>q){ q=C[k][k]; ax=C[k]; } } } for(int k=0;k<4;k++){ float l=length(ax); if(l<1e-4) break; ax=C*(ax/l); } float L=length(ax); ax=L>1e-4?ax/L:vec4(.5);
+  float t0=1e9,t1=-1e9; for(int i=0;i<16;i++){ float t=dot(p[i]-m,ax); t0=min(t0,t); t1=max(t1,t); } vec4 e0=clamp(m+ax*t0,0.,255.), e1=clamp(m+ax*t1,0.,255.);
+  for(int r=0;r<2;r++){ vec4 d=e1-e0; float dd=max(dot(d,d),1e-3), aa=0.,ab=0.,bb=0.; vec4 A=vec4(0.),B=vec4(0.); for(int i=0;i<16;i++){ float w=floor(clamp(dot(p[i]-e0,d)/dd,0.,1.)*15.+.5)/15., v=1.-w; aa+=v*v; ab+=v*w; bb+=w*w; A+=p[i]*v; B+=p[i]*w; } float det=aa*bb-ab*ab; if(abs(det)>1e-3){ e0=clamp((A*bb-B*ab)/det,0.,255.); e1=clamp((B*aa-A*ab)/det,0.,255.); } }
+  uvec4 q0,q1; uint P0,P1; vec4 r0,r1; bool op=lo.a>254.5;
+  { vec4 a=clamp(floor(e0*.5+.5),0.,127.), z=clamp(floor((e0-1.)*.5+.5),0.,127.); vec4 da=a*2.-e0, dz=z*2.+1.-e0; bool one=op||dot(dz,dz)<dot(da,da); P0=one?1u:0u; q0=uvec4(one?z:a); r0=vec4(q0)*2.+float(P0); }
+  { vec4 a=clamp(floor(e1*.5+.5),0.,127.), z=clamp(floor((e1-1.)*.5+.5),0.,127.); vec4 da=a*2.-e1, dz=z*2.+1.-e1; bool one=op||dot(dz,dz)<dot(da,da); P1=one?1u:0u; q1=uvec4(one?z:a); r1=vec4(q1)*2.+float(P1); }
+  uint ix[16]; vec4 d=r1-r0; float dd=max(dot(d,d),1e-3); for(int i=0;i<16;i++) ix[i]=uint(clamp(dot(p[i]-r0,d)/dd,0.,1.)*15.+.5);
+  if(ix[0]>7u){ uvec4 s=q0; q0=q1; q1=s; uint u=P0; P0=P1; P1=u; for(int i=0;i<16;i++) ix[i]=15u-ix[i]; }
+  // mode 6: 1000000, R0 R1 G0 G1 B0 B1 A0 A1 (7 bits each), p0 p1, 3 + 15 x 4 bits
+  uvec4 w=uvec4(0u); w.x=64u|(q0.r<<7)|(q1.r<<14)|(q0.g<<21)|(q1.g<<28); w.y=(q1.g>>4)|(q0.b<<3)|(q1.b<<10)|(q0.a<<17)|(q1.a<<24)|(P0<<31); w.z=P1|(ix[0]<<1);
+  for(int i=1;i<8;i++) w.z|=ix[i]<<uint(i*4); for(int i=8;i<16;i++) w.w|=ix[i]<<uint((i-8)*4); o=w; }`;
+const COPY = HEAD + `out vec4 o; uniform vec2 to; void main(){ vec2 uv=gl_FragCoord.xy/to; vec4 t=textureLod(src,uv,float(lod)); if(srgb) t.rgb=enc(t.rgb); o=from<0?t:from==9?vec4(t.gb,0.,1.):vec4(t[from]); }`;
+
+/* ---- 6. The wood: raw WebGL 2, built like a frame of the game. About 2.7 million triangles and 420 draws (the game: 3.2 to 3.8 million, 390 to 550), cut-out leaves, two sun maps,
+   half-size shading in corners and haze, smoothing over time up to the full size, glow, film. Inner picture two thirds, as in the game. ---- */
+const V = '#version 300 es\nprecision highp float; precision highp int;\n', F = V + 'precision highp sampler2D; precision highp sampler2DShadow;\n', FULL = V + 'void main(){ gl_Position = vec4(vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.), 0., 1.); }';
+const TREE = `layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec2 uv; layout(location=3) in vec4 a; layout(location=4) in vec4 b; uniform mat4 VP; uniform float time;
+vec3 place(vec3 q, float sway){ float c = cos(a.z), s = sin(a.z); q *= a.w; q.xz = mat2(c, s, -s, c) * q.xz; q.x += sway * sin(time * 1.3 + b.w * 6. + q.y * .7 + uv.x * 9.) * .05 * q.y * .3; return q + vec3(a.x, 0., a.y); }\n`;
+const V_TREE = V + TREE + 'out vec3 vW, vN; out vec2 vU; out vec3 vC; uniform float sway; void main(){ vec3 w = place(p, sway); float c = cos(a.z), s = sin(a.z); vN = vec3(mat2(c, s, -s, c) * n.xz, n.y).xzy; vW = w; vU = uv; vC = b.rgb; gl_Position = VP * vec4(w, 1.); }';
+const V_SUN = V + TREE + 'out vec2 vU; uniform float sway; void main(){ vU = uv; gl_Position = VP * vec4(place(p, sway), 1.); }';
+const F_SUN = F + 'in vec2 vU; uniform sampler2D map; uniform float cut; void main(){ if (cut > 0. && texture(map, vU).a < cut) discard; }';
+const SUN = `uniform sampler2DShadow s0, s1; uniform mat4 S0, S1; uniform vec3 eye, sun; uniform float frame;
+float ign(vec2 p){ return fract(52.9829189 * fract(dot(p + frame * 5.588238, vec2(.06711056, .00583715)))); }
+float lit(vec3 w, vec3 n, vec2 px){ vec3 q = (S0 * vec4(w + n * .03, 1.)).xyz; bool near = all(lessThan(abs(q.xy - .5), vec2(.485))); if (!near) q = (S1 * vec4(w + n * .12, 1.)).xyz; float a = ign(px) * 6.2832, s = 0.;
+  for (int i = 0; i < 9; i++) { float r = sqrt((float(i) + .5) / 9.) * (near ? 2.6 : 1.6) / 2048., t = a + float(i) * 2.39996; vec3 u = vec3(q.xy + r * vec2(cos(t), sin(t)), q.z - .0009); s += near ? textureLod(s0, u, 0.) : textureLod(s1, u, 0.); } return s / 9.; }\n`;
+const F_WOOD = kind => F + `#define KIND ${kind}\nin vec3 vW, vN; in vec2 vU; in vec3 vC; uniform sampler2D map, bump; out vec4 o;\n` + SUN + `
+void main(){ vec3 n = normalize(vN), alb; float rough = .62, thin = 0.;
+#if KIND == 0
+  vec4 c = texture(map, vU); if (c.a < .42) discard; alb = c.rgb / max(c.a, .05) * vC; thin = .55; vec3 m = texture(bump, vU * 3.).xyz * 2. - 1.; n = normalize(n + vec3(m.xy, 0.) * .7);
+#elif KIND == 1
+  vec4 m = texture(bump, vU * vec2(2., 5.)), m2 = texture(bump, vU * vec2(7., 17.)); alb = mix(vec3(.05, .042, .035), vec3(.24, .21, .18), m.z * .6 + m2.z * .5); n = normalize(n + (m.xyx + m2.xyx - 1.) * .9); rough = .85;
+#else
+  vec4 m = texture(bump, vW.xz * .11), m2 = texture(bump, vW.xz * .73), l = texture(map, vW.xz * .43), l2 = texture(map, vW.zx * .31 + .37); alb = mix(vec3(.06, .05, .03), vec3(.17, .12, .06), m2.z); alb = mix(alb, l2.rgb / max(l2.a, .05) * vec3(.45, .2, .05), smoothstep(.4, .5, l2.a)); alb = mix(alb, l.rgb / max(l.a, .05) * vec3(.52, .17, .04), smoothstep(.4, .5, l.a) * step(.35, m.z)); n = normalize(n + (m.xzy * 2. - 1.).xzy * vec3(.2, 0., .2) + vec3(m2.x - .5, 0., m2.y - .5) * .9);
+#endif
+  vec3 E = normalize(eye - vW); if (dot(n, E) < 0.) n -= 2. * dot(n, E) * E * .9; n = normalize(n); vec3 H = normalize(E + sun); float nl = max(dot(n, sun), 0.), nv = max(dot(n, E), .05), nh = max(dot(n, H), 0.), vh = max(dot(E, H), 0.), a2 = rough * rough * rough * rough, d = nh * nh * (a2 - 1.) + 1., k = (rough + 1.) * (rough + 1.) / 8.;
+  float spec = a2 / (3.1416 * d * d) * (.04 + .96 * pow(1. - vh, 5.)) / (4. * (nl * (1. - k) + k) * (nv * (1. - k) + k)), s = lit(vW, n, gl_FragCoord.xy);
+  vec3 sky = mix(vec3(.16, .13, .1), vec3(.42, .56, .82), n.y * .5 + .5) * 1.15; o = vec4(alb * sky + vec3(11., 8., 5.) * s * (alb * (nl + thin * pow(max(dot(-E, sun), 0.) * .6 + .4, 2.)) / 3.1416 * 1.6 + spec * nl), 1.); }`;
+const Z = 'uniform sampler2D depth; uniform mat4 iVP; uniform vec2 zp; float far(float z){ return zp.x / (zp.y - z); }\nvec3 world(vec2 u, float z){ vec4 p = iVP * vec4(vec3(u, z) * 2. - 1., 1.); return p.xyz / p.w; }\n';
+const F_CORNER = F + Z + `uniform vec2 px; uniform float frame; uniform float focal; out vec4 o; float ign(vec2 p){ return fract(52.9829189 * fract(dot(p + frame * 5.588238, vec2(.06711056, .00583715)))); }
+vec3 at(vec2 u){ float d = far(textureLod(depth, u, 0.).x); return vec3((u * 2. - 1.) * d / focal * vec2(px.y / px.x, 1.), d); }
+void main(){ vec2 u = gl_FragCoord.xy * px; vec3 p = at(u), dx = at(u + vec2(px.x, 0.)) - p, dy = at(u + vec2(0., px.y)) - p; vec3 n = normalize(cross(dy, dx)); float a = ign(gl_FragCoord.xy) * 3.1416, occ = 0., r = clamp(.7 * focal / p.z * .5, .004, .12);
+  for (int i = 0; i < 4; i++) { float t = a + float(i) * .7854; vec2 dir = vec2(cos(t), sin(t)); for (int k = 0; k < 3; k++) for (int s = -1; s < 2; s += 2) { vec3 v = at(u + dir * float(s) * r * (float(k) + .6) / 3.) - p; float l = dot(v, v); occ += max(dot(v, n) / sqrt(l + .0001) - .1, 0.) / (1. + l * 3.); } }
+  o = vec4(clamp(1. - occ / 10., 0., 1.), p.z, 0., 1.); }`;
+const F_HAZE = F + Z + SUN + `uniform vec2 px; out vec4 o; void main(){ vec2 u = gl_FragCoord.xy * px; float z = textureLod(depth, u, 0.).x; vec3 w = world(u, z), d = w - eye; float L = min(length(d), 90.); d = normalize(d); float j = ign(gl_FragCoord.xy), s = 0.;
+  for (int i = 0; i < 8; i++) { vec3 q = (S1 * vec4(eye + d * L * (float(i) + j) / 8., 1.)).xyz; s += textureLod(s1, vec3(q.xy, q.z - .001), 0.); } float g = .7, c = dot(d, sun), ph = (1. - g * g) / (12.566 * pow(1. + g * g - 2. * g * c, 1.5)); o = vec4(vec3(1., .74, .46) * s / 8. * ph * (1. - exp(-L * .012)) * 7., z); }`;
+const F_AIR = F + Z + `uniform sampler2D src, corner, haze; uniform vec2 px; uniform vec3 eye, sun; out vec4 o; void main(){ vec2 u = gl_FragCoord.xy * px; float z = textureLod(depth, u, 0.).x, d = far(z), ao = 0., W = 0.; vec3 h = vec3(0.), c = textureLod(src, u, 0.).rgb;
+  for (int i = 0; i < 4; i++) { vec2 v = u + (vec2(i & 1, i >> 1) * 2. - 1.) * px; vec2 a = textureLod(corner, v, 0.).xy; float w = 1. / (.01 + abs(a.y - d) / d); ao += a.x * w; h += textureLod(haze, v, 0.).rgb * w; W += w; } ao /= W; h /= W; vec3 e = normalize(world(u, z) - eye); vec3 sky = mix(vec3(.95, .82, .66), vec3(.28, .46, .82), clamp(e.y * 2.2 + .12, 0., 1.)) * 1.6 + vec3(9., 6., 3.) * pow(max(dot(e, sun), 0.), 60.);
+  float f = 1. - exp(-pow(d * .0085, 1.4)); o = vec4(z > .99999 ? sky : mix(c * mix(ao, 1., .15), vec3(.72, .7, .68), f) + h, 1.); }`;
+const F_CALM = F + Z + `uniform sampler2D src, old; uniform mat4 was; uniform vec2 px, outer, jit; uniform float fresh; out vec4 o; vec3 y(vec3 c){ return vec3(dot(c, vec3(.25, .5, .25)), dot(c, vec3(.5, 0., -.5)), dot(c, vec3(-.25, .5, -.25))); } vec3 r(vec3 c){ float t = c.x - c.z; return vec3(t + c.y, c.x + c.z, t - c.y); } vec3 sq(vec3 c){ return c / (1. + max(c.r, max(c.g, c.b))); } vec3 un(vec3 c){ return c / max(1. - max(c.r, max(c.g, c.b)), .002); }
+void main(){ vec2 u = gl_FragCoord.xy * outer, s = u - jit * .5, b = floor(s / px) + .5; vec3 m = vec3(0.), m2 = m, best = m; float W = 0., zn = 1.; vec2 zu = u;
+  for (int i = 0; i < 9; i++) { vec2 v = (b + vec2(i % 3 - 1, i / 3 - 1)) * px; vec3 c = y(sq(textureLod(src, v, 0.).rgb)); vec2 e = (v - s) / px; float w = exp(-dot(e, e) * 1.9); best += c * w; W += w; m += c; m2 += c * c; float z = textureLod(depth, v, 0.).x; if (z < zn) { zn = z; zu = v; } }
+  best /= W; m /= 9.; vec3 sd = sqrt(max(m2 / 9. - m * m, 0.)); vec4 q = was * vec4(world(u, zn), 1.); vec2 h = q.xy / q.w * .5 + .5, S = 1. / outer, p = h * S, c0 = floor(p - .5) + .5, f = p - c0, w0 = f * (-.5 + f * (1. - .5 * f)), w1 = 1. + f * f * (-2.5 + 1.5 * f), w2 = f * (.5 + f * (2. - 1.5 * f)), w3 = f * f * (-.5 + .5 * f), w12 = w1 + w2, t0 = (c0 - 1.) * outer, t3 = (c0 + 2.) * outer, t12 = (c0 + w2 / w12) * outer;
+  vec4 a = vec4(textureLod(old, vec2(t12.x, t0.y), 0.).rgb, 1.) * w12.x * w0.y + vec4(textureLod(old, vec2(t0.x, t12.y), 0.).rgb, 1.) * w0.x * w12.y + vec4(textureLod(old, t12, 0.).rgb, 1.) * w12.x * w12.y + vec4(textureLod(old, vec2(t3.x, t12.y), 0.).rgb, 1.) * w3.x * w12.y + vec4(textureLod(old, vec2(t12.x, t3.y), 0.).rgb, 1.) * w12.x * w3.y;
+  vec3 H = clamp(y(sq(max(a.rgb / a.a, 0.))), m - sd * 1.25, m + sd * 1.25); float k = fresh > .5 || h != clamp(h, 0., 1.) ? 1. : clamp(.06 + W * .05, .05, .16); o = vec4(un(max(r(mix(H, best, k)), 0.)), 1.); }`;
+const F_DOWN = F + 'uniform sampler2D src; uniform vec2 px; uniform float cut; out vec4 o; vec3 t(vec2 u){ return textureLod(src, u, 0.).rgb; } void main(){ vec2 u = gl_FragCoord.xy * px * 2., p = px; vec3 c = t(u) * .125 + (t(u + p * vec2(-1., -1.)) + t(u + p * vec2(1., -1.)) + t(u + p * vec2(-1., 1.)) + t(u + p)) * .125 + (t(u + p * vec2(-2., 0.)) + t(u + p * vec2(2., 0.)) + t(u + p * vec2(0., -2.)) + t(u + p * vec2(0., 2.))) * .0625 + (t(u - p * 2.) + t(u + p * 2.) + t(u + p * vec2(2., -2.)) + t(u + p * vec2(-2., 2.))) * .03125; o = vec4(cut > 0. ? c * smoothstep(1., 4., max(c.r, max(c.g, c.b))) : c, 1.); }';
+const F_UP = F + 'uniform sampler2D src; uniform vec2 px; out vec4 o; void main(){ vec2 u = gl_FragCoord.xy * px * .5; vec3 c = vec3(0.); for (int i = 0; i < 9; i++) { vec2 e = vec2(i % 3 - 1, i / 3 - 1); c += textureLod(src, u + e * px, 0.).rgb * (2. - abs(e.x)) * (2. - abs(e.y)); } o = vec4(c / 16. * .8, 1.); }';
+const F_FILM = F + `uniform sampler2D src, glow; uniform vec2 px; uniform float frame; out vec4 o; vec3 t(vec2 u){ return textureLod(src, u, 0.).rgb; } vec3 aces(vec3 x){ return clamp(x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14), 0., 1.); }
+void main(){ vec2 u = gl_FragCoord.xy * px; vec3 c = t(u), n = t(u + vec2(px.x, 0.)) + t(u - vec2(px.x, 0.)) + t(u + vec2(0., px.y)) + t(u - vec2(0., px.y)); c = max(c + (c - n * .25) * .35, 0.); c += textureLod(glow, u, 0.).rgb * .22; c *= 1. - dot(u - .5, u - .5) * .75; c = aces(c * .62); c = pow(c, vec3(1. / 2.2)); float g = fract(sin(dot(gl_FragCoord.xy + frame, vec2(12.9898, 78.233))) * 43758.5453); o = vec4(c + (g - .5) * .022, 1.); }`;
+
+const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; };
+const look = (e, t) => { let zx = e[0] - t[0], zy = e[1] - t[1], zz = e[2] - t[2], l = Math.hypot(zx, zy, zz); zx /= l; zy /= l; zz /= l; let xx = zz, xz = -zx; l = Math.hypot(xx, xz); xx /= l; xz /= l; const yx = zy * xz, yy = zz * xx - zx * xz, yz = -zy * xx; return [xx, yx, zx, 0, 0, yy, zy, 0, xz, yz, zz, 0, -(xx * e[0] + xz * e[2]), -(yx * e[0] + yy * e[1] + yz * e[2]), -(zx * e[0] + zy * e[1] + zz * e[2]), 1]; };
+const turnBack = m => { const o = new Float32Array(16), a = Array.from({ length: 4 }, (_, r) => Array.from({ length: 8 }, (_, c) => c < 4 ? m[c * 4 + r] : +(c - 4 === r))); for (let i = 0; i < 4; i++) { let p = i; for (let r = i; r < 4; r++) if (Math.abs(a[r][i]) > Math.abs(a[p][i])) p = r; [a[i], a[p]] = [a[p], a[i]]; const d = a[i][i]; for (let c = 0; c < 8; c++) a[i][c] /= d; for (let r = 0; r < 4; r++) if (r !== i) { const f = a[r][i]; for (let c = 0; c < 8; c++) a[r][c] -= f * a[i][c]; } } for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) o[c * 4 + r] = a[r][c + 4]; return o; };
+
+function makeWood(gl) {
+  const T2 = gl.TEXTURE_2D, from = now(), jobs = [], progs = {}, sweep = [];
+  const make = (name, v, f) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const q = gl.createShader(t); gl.shaderSource(q, s); gl.compileShader(q); gl.attachShader(p, q); } gl.linkProgram(p); jobs.push([name, p]); sweep.push(() => gl.deleteProgram(p)); };
+  make('leaf', V_TREE, F_WOOD(0)); make('bark', V_TREE, F_WOOD(1)); make('ground', V_TREE, F_WOOD(2)); make('sun', V_SUN, F_SUN); make('corner', FULL, F_CORNER); make('haze', FULL, F_HAZE); make('air', FULL, F_AIR); make('calm', FULL, F_CALM); make('down', FULL, F_DOWN); make('up', FULL, F_UP); make('film', FULL, F_FILM); make('pack', VS, BC7);
+  const linked = () => { for (const [name, p] of jobs) { if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`shader ${name}: ${(gl.getProgramInfoLog(p) || gl.getAttachedShaders(p).map(s => gl.getShaderInfoLog(s)).join(' ') || 'no reason given').slice(0, 300)}`); const u = {}; for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i--;) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); } progs[name] = { p, u }; } return now() - from; };
+  const tex = (f, w, h, filter, n = 1) => { const t = gl.createTexture(); gl.bindTexture(T2, t); gl.texStorage2D(T2, n, f, w, h); gl.texParameteri(T2, gl.TEXTURE_MIN_FILTER, n > 1 ? gl.LINEAR_MIPMAP_LINEAR : filter); gl.texParameteri(T2, gl.TEXTURE_MAG_FILTER, filter); if (n === 1) for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(T2, k, gl.CLAMP_TO_EDGE); return t; };
+  const target = (c, d) => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); if (c) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, T2, c, 0); else { gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); } if (d) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, T2, d, 0); if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('a target is not complete'); return f; };
+  // pictures
+  const aniso = gl.getExtension('EXT_texture_filter_anisotropic'), dress = () => { gl.generateMipmap(T2); if (aniso) gl.texParameterf(T2, 0x84FE, 4); };
+  const map = tex(gl.RGBA8, 1024, 1024, gl.LINEAR, 11); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texSubImage2D(T2, 0, 0, 0, 1024, 1024, gl.RGBA, gl.UNSIGNED_BYTE, leafSheet(1024)); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); dress();
+  const bump = tex(gl.RGBA8, 512, 512, gl.LINEAR, 10); gl.texSubImage2D(T2, 0, 0, 0, 512, 512, gl.RGBA, gl.UNSIGNED_BYTE, bumps(512)); dress();
+  const maps = [0, 1].map(() => { const t = tex(gl.DEPTH_COMPONENT32F, 2048, 2048, gl.LINEAR); gl.texParameteri(T2, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); gl.texParameteri(T2, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL); return { t, f: target(null, t) }; });
+  // shapes: a crown of 3000 cards, a trunk, the ground
+  const r = dice(21), shape = (v, ix) => { const a = gl.createVertexArray(); gl.bindVertexArray(a); const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([l, n, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 32, o); }); const i = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, i); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ix), gl.STATIC_DRAW); gl.bindBuffer(gl.ARRAY_BUFFER, trees); for (const l of [3, 4]) { gl.enableVertexAttribArray(l); gl.vertexAttribDivisor(l, 1); } sweep.push(() => { gl.deleteBuffer(b); gl.deleteBuffer(i); gl.deleteVertexArray(a); }); return { a, n: ix.length }; };
+  const N = OPT.trees || 250, rows = [], HUE = [[1.0, .36, .05], [1.05, .62, .1], [.8, .1, .05], [.95, .48, .06], [.3, .42, .09], [.55, .25, .08]]; for (let i = 0; i < N; i++) { const z = 4 - (i / N) ** 1.25 * 118, side = r() < .5 ? -1 : 1, x = side * (3.4 + r() ** 1.4 * (16 + (4 - z) * .42)) + Math.sin(z * .05) * 3, h = HUE[r() * 6 | 0], k = .75 + r() * .5; rows.push(x, z, r() * 6.283, .8 + r() * .7, h[0] * k, h[1] * k, h[2] * k, r()); }
+  const trees = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, trees); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(rows), gl.STATIC_DRAW); sweep.push(() => gl.deleteBuffer(trees));
+  const crown = (() => { const v = [], ix = []; for (let i = 0; i < 3000; i++) { const a = r() * 6.283, c = r() * 2 - 1, q = Math.sqrt(1 - c * c), d = .35 + .65 * Math.sqrt(r()), x = Math.cos(a) * q, z = Math.sin(a) * q, px = x * 2.7 * d, py = 6.1 + c * 3.7 * d, pz = z * 2.7 * d, s = .2 + r() * .2, b = r() * 6.283, t = r() * 1.6 - .8, ux = Math.cos(b) * s, uz = Math.sin(b) * s, vx = -Math.sin(b) * Math.sin(t) * s, vy = Math.cos(t) * s, vz = Math.cos(b) * Math.sin(t) * s, cx = (r() * 2 | 0) / 2, cy = (r() * 2 | 0) / 2, k = i * 4, l = Math.hypot(x, c * .8 + .3, z); for (const [e, f] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) v.push(px + ux * e + vx * f, py + vy * f, pz + uz * e + vz * f, x / l, (c * .8 + .3) / l, z / l, cx + (e + 1) / 4, cy + (f + 1) / 4); ix.push(k, k + 1, k + 2, k, k + 2, k + 3); } return shape(v, ix); })();
+  const trunk = (() => { const v = [], ix = [], n = 12, m = 5; for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { const a = i / n * 6.283, y = j / m * 8, w = .19 * (1 - j / m * .75) + (j ? 0 : .08); v.push(Math.cos(a) * w, y - .1, Math.sin(a) * w, Math.cos(a), 0, Math.sin(a), i / n, y / 4); if (j < m && i < n) { const k = j * (n + 1) + i; ix.push(k, k + n + 1, k + 1, k + 1, k + n + 1, k + n + 2); } } return shape(v, ix); })();
+  const soil = (() => { const v = [], ix = [], n = 64; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const x = (i / n - .5) * 200, z = 12 - j / n * 180; v.push(x, Math.min(0, -.02 - .05 * Math.sin(x * .3) * Math.cos(z * .21)), z, 0, 1, 0, i / n, j / n); if (j < n && i < n) { const k = j * (n + 1) + i; ix.push(k, k + 1, k + n + 1, k + 1, k + n + 2, k + n + 1); } } return shape(v, ix); })();
+  const zero = gl.createVertexArray(); gl.bindVertexArray(null);
+  // sun: low, ahead and to the left
+  const sun = (() => { const l = Math.hypot(-.55, .5, -.67); return [-.55 / l, .5 / l, -.67 / l]; })(), box = (cx, cz, h, dep) => { const L = look([cx + sun[0] * dep, sun[1] * dep, cz + sun[2] * dep], [cx, 0, cz]); return mul([1 / h, 0, 0, 0, 0, 1 / h, 0, 0, 0, 0, -1 / dep, 0, 0, 0, -1, 1], L); }, unit = [.5, 0, 0, 0, 0, .5, 0, 0, 0, 0, .5, 0, .5, .5, .5, 1], VS0 = box(0, -10, 17, 60), VS1 = box(0, -48, 72, 130), S0 = mul(unit, VS0), S1 = mul(unit, VS1);
+  let W = 0, H = 0, w = 0, h = 0, set = null, frame = 0, was = null, fresh = 1, clean = [];
+  const wipe = () => { clean.forEach(f => f()); clean = []; set = null; };
+  function size(a, b) { wipe(); W = a; H = b; w = Math.round(a * .67); h = Math.round(b * .67); gl.canvas.width = W; gl.canvas.height = H; const t = (f, x, y, q = gl.LINEAR) => { const k = tex(f, Math.max(1, Math.ceil(x)), Math.max(1, Math.ceil(y)), q); clean.push(() => gl.deleteTexture(k)); return k; }, g = (c, d) => { const f = target(c, d); clean.push(() => gl.deleteFramebuffer(f)); return f; }, one = (f, x, y, q) => { const k = t(f, x, y, q); return { t: k, f: g(k), w: Math.ceil(x), h: Math.ceil(y) }; };
+    const col = t(gl.RGBA16F, w, h), dep = t(gl.DEPTH_COMPONENT32F, w, h, gl.NEAREST); set = { col, dep, main: g(col, dep), corner: one(gl.RG16F, w / 2, h / 2, gl.NEAREST), haze: one(gl.RGBA16F, w / 2, h / 2, gl.NEAREST), air: one(gl.RGBA16F, w, h), old: [one(gl.RGBA16F, W, H), one(gl.RGBA16F, W, H)], glow: [1, 2, 3, 4, 5].map(i => one(gl.RGBA16F, W / 2 ** i, H / 2 ** i)), px: one(gl.RGBA8, 1, 1) }; fresh = 1; was = null; }
+  let P = null; const use = n => { P = progs[n]; gl.useProgram(P.p); }, f1 = (n, v) => gl.uniform1f(P.u[n], v), f2 = (n, a, b) => gl.uniform2f(P.u[n], a, b), f3 = (n, v) => gl.uniform3f(P.u[n], v[0], v[1], v[2]), m4 = (n, v) => gl.uniformMatrix4fv(P.u[n], false, v), t2 = (n, i, t) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(T2, t); gl.uniform1i(P.u[n], i); };
+  const draw = (s, first, n, each, part = 1) => { gl.bindVertexArray(s.a); gl.bindBuffer(gl.ARRAY_BUFFER, trees); const m = Math.floor(s.n * part / 6) * 6; for (let i = first; i < first + n; i += each) { gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 32, i * 32); gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 32, i * 32 + 16); gl.drawElementsInstanced(gl.TRIANGLES, m, gl.UNSIGNED_SHORT, 0, Math.min(each, first + n - i)); } };
+  const pass = (f, a, b) => { gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.viewport(0, 0, a, b); }, flat = () => { gl.bindVertexArray(zero); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+  const hal = (i, b) => { let f = 1, o = 0; while (i) { f /= b; o += f * (i % b); i = i / b | 0; } return o; };
+  function render(time) {
+    const s = set, focal = 1.5, near = .1, end = 400, j = frame % 8 + 1, jx = (hal(j, 2) - .5) / w * 2, jy = (hal(j, 3) - .5) / h * 2, sw = still ? 0 : time, eye = [Math.sin(sw * .23) * .5, 1.7 + Math.sin(sw * .4) * .03, 6], C = look(eye, [Math.sin(sw * .15) * 1.2, 3.1, -14]), p = [focal * H / W, 0, 0, 0, 0, focal, 0, 0, 0, 0, -(end + near) / (end - near), -1, 0, 0, -2 * end * near / (end - near), 0], VP = mul(p, C); p[8] = -jx; p[9] = -jy; const VPj = mul(p, C), iVP = turnBack(VP), zp = [end * near / (end - near), end / (end - near)];
+    frame++; gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE);
+    maps.forEach((m, i) => { pass(m.f, 2048, 2048); gl.clear(gl.DEPTH_BUFFER_BIT); use('sun'); m4('VP', i ? VS1 : VS0); f1('time', sw); t2('map', 0, map); f1('cut', .42); f1('sway', 1); draw(crown, 0, Math.min(N, i ? N : 80), i ? 3 : 2, i ? .5 : 1); f1('cut', 0); f1('sway', 0); draw(trunk, 0, Math.min(N, i ? N : 80), 25); });
+    pass(s.main, w, h); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    for (const k of ['leaf', 'bark', 'ground']) { use(k); m4('VP', VPj); f1('time', sw); f1('sway', k === 'leaf' ? 1 : 0); m4('S0', S0); m4('S1', S1); f3('eye', eye); f3('sun', sun); f1('frame', frame % 32); t2('map', 0, map); t2('bump', 1, bump); t2('s0', 2, maps[0].t); t2('s1', 3, maps[1].t); if (k === 'leaf') draw(crown, 0, N, 1); else if (k === 'bark') draw(trunk, 0, N, 10); else { gl.bindVertexArray(soil.a); gl.bindBuffer(gl.ARRAY_BUFFER, trees); gl.disableVertexAttribArray(3); gl.disableVertexAttribArray(4); gl.vertexAttrib4f(3, 0, 0, 0, 1); gl.vertexAttrib4f(4, 1, 1, 1, 0); gl.drawElements(gl.TRIANGLES, soil.n, gl.UNSIGNED_SHORT, 0); } }
+    gl.disable(gl.DEPTH_TEST); const c = s.corner, a = s.haze, air = s.air;
+    pass(c.f, c.w, c.h); use('corner'); t2('depth', 0, s.dep); m4('iVP', iVP); f2('zp', ...zp); f2('px', 1 / c.w, 1 / c.h); f1('frame', frame % 32); f1('focal', focal); flat();
+    pass(a.f, a.w, a.h); use('haze'); t2('depth', 0, s.dep); t2('s0', 2, maps[0].t); t2('s1', 3, maps[1].t); m4('iVP', iVP); m4('S1', S1); f3('eye', eye); f3('sun', sun); f1('frame', frame % 32); f2('px', 1 / a.w, 1 / a.h); flat();
+    pass(air.f, w, h); use('air'); t2('src', 0, s.col); t2('depth', 1, s.dep); t2('corner', 2, c.t); t2('haze', 3, a.t); m4('iVP', iVP); f2('zp', ...zp); f2('px', 1 / w, 1 / h); f3('eye', eye); f3('sun', sun); flat();
+    const old = s.old[frame & 1], cur = s.old[frame & 1 ^ 1]; pass(cur.f, W, H); use('calm'); t2('src', 0, air.t); t2('old', 1, old.t); t2('depth', 2, s.dep); m4('iVP', iVP); m4('was', was || VP); f2('px', 1 / w, 1 / h); f2('outer', 1 / W, 1 / H); f2('jit', -jx, -jy); f1('fresh', fresh); flat(); fresh = 0; was = VP;
+    use('down'); let src = cur; for (const g of s.glow) { pass(g.f, g.w, g.h); t2('src', 0, src.t); f2('px', .5 / g.w, .5 / g.h); f1('cut', src === cur ? 1 : 0); flat(); src = g; } use('up'); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); for (let i = 3; i >= 0; i--) { const g = s.glow[i]; pass(g.f, g.w, g.h); t2('src', 0, s.glow[i + 1].t); f2('px', 2 / g.w, 2 / g.h); flat(); } gl.disable(gl.BLEND);
+    pass(null, W, H); use('film'); t2('src', 0, cur.t); t2('glow', 1, s.glow[0].t); f2('px', 1 / W, 1 / H); f1('frame', frame % 64); flat();
+  }
+  const px4 = new Uint8Array(4), finish = () => { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px4); };     // waits for the chip; works everywhere, unlike a timer
+  const ready = () => { const x = gl.getExtension('KHR_parallel_shader_compile'); return !x || jobs.every(([, p]) => gl.getProgramParameter(p, 0x91B1)); };
+  return { linked, ready, size, render, finish, from, over() { wipe(); for (const m of maps) { gl.deleteTexture(m.t); gl.deleteFramebuffer(m.f); } gl.deleteTexture(map); gl.deleteTexture(bump); sweep.forEach(f => f()); } };
+}
+
+/* ---- 7. The tests. Each gets on(): false as soon as it should give up. ---- */
+let gl = null, wood = null, lost = false, turn = 0;
+const GZIP = 'H4sIAAAAAAAC/8vJLEtVSCtKTVXIGWWNskZZo6xR1ihrlDVEWQAyoB3Z0AcAAA==', LOOP = 'AGFzbQEAAAABBgFgAX8BfwMCAQAHBQEBZgAACi0BKwEBfwNAIAFBjczlAGxB3+a74wNqIgFBDXYgAXMhASAAQQFrIgANAAsgAQs=', SIMD = [0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11];
+const AVIF = 'AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAADrbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAAB5pbG9jAAAAAEQAAAEAAQAAAAEAAAETAAAAKwAAAChpaW5mAAAAAAABAAAAGmluZmUCAAAAAAEAAGF2MDFDb2xvcgAAAABqaXBycAAAAEtpcGNvAAAAFGlzcGUAAAAAAAAAEAAAABAAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAABdpcG1hAAAAAAAAAAEAAQQBAoMEAAAAM21kYXQSAAoJGAz/2iAhoNCAMhxF4eHhiGEkkkmUAAACjhHM7TGW54YXl3B21leA', WEBP = 'UklGRj4AAABXRUJQVlA4IDIAAADQAQCdASoQABAAAUAmJaACdLoB+AADsAD+8a//+0Nb/5sD9g4Of963/7aEofrQ+AYAAA==';
+async function picture(s, type) { const im = await within(createImageBitmap(new Blob([bytes(s)], { type }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), 1500), c = Object.assign(document.createElement('canvas'), { width: 16, height: 16 }), g = c.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, 16, 16).data, a = (8 * 16 + 3) * 4, b = (8 * 16 + 12) * 4; return d[a] > d[a + 2] + 60 && d[b + 2] > d[b] + 60; }
+const worker = code => { const u = URL.createObjectURL(new Blob([code], { type: 'text/javascript' })), w = new Worker(u); w.gone = () => { w.terminate(); URL.revokeObjectURL(u); }; w.ask = (m, ms) => within(new Promise((ok, no) => { w.onmessage = e => ok(e.data); w.onerror = e => { e.preventDefault?.(); no(new Error(e.message || 'worker failed')); }; w.postMessage(m); }), ms); return w; };
+const tell = (what, more = '') => { $('what').textContent = what; $('more').textContent = more; };
+
+async function facts() {
+  const ua = navigator.userAgent, inside = ua.match(/\(([^)]*)\)/)?.[1] || '', app = !!window.chrome?.webview, edge = ua.match(/Edg(?:e|A)?\/([\d.]+)/), other = ua.match(/(?:Chrome|Version|Firefox)\/([\d.]+)/);
+  R.v = 1; R.box = /Series X/i.test(ua) ? BOX[3] : /Series S/i.test(ua) ? BOX[2] : /Xbox One/i.test(ua) ? BOX[1] : /xbox/i.test(ua) ? BOX[4] : ''; R.kind = app ? 'app' : edge ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : 'other browser'; const ver = (edge || other || [])[1] || ''; R.major = parseInt(ver) || 0; R.framed = window !== window.top;
+  T.browser = `${{ app: 'WebView2 in an app', 'other browser': 'Browser' }[R.kind] || R.kind} ${ver}; ${inside}${R.framed ? '; in a frame' : ''}`; T.cores = navigator.hardwareConcurrency; T.heap = performance.memory?.jsHeapSizeLimit; T.emulation = 'gamepadInputEmulation' in navigator ? String(navigator.gamepadInputEmulation) : '';
+  R.ls = !!small.get() && small.put(JSON.stringify({ ...S, R, T })); R.idb = !!base; R.vw = innerWidth; R.vh = innerHeight; const d = devicePixelRatio || 1; R.dpr = DPR.slice(1).reduce((a, b) => Math.abs(b - d) < Math.abs(a - d) ? b : a); T.screen = `${screen.width} x ${screen.height}, page ${innerWidth} x ${innerHeight}, scale ${+d.toFixed(2)}`;
+  try { R.sound = !!(globalThis.AudioContext || globalThis.webkitAudioContext); } catch { R.sound = false; }
+  await Promise.all([picture(AVIF, 'image/avif').then(v => R.avif = v, () => R.avif = false), picture(WEBP, 'image/webp').then(v => R.webp = v, () => R.webp = false),
+    (async () => { try { const t = await within(new Response(new Blob([bytes(GZIP)]).stream().pipeThrough(new DecompressionStream('gzip'))).text(), 1500); R.gzip = t === 'live free '.repeat(200); } catch { R.gzip = false; } })(),
+    (async () => { let w; try { w = worker('onmessage = e => postMessage(e.data * 2)'); R.worker = await w.ask(21, 2500) === 42; } catch { R.worker = false; } w?.gone(); })()]);
+}
+async function speed() {
+  const a = new Float32Array(65536), b = Float32Array.from(a, (_, i) => (i * 7919 % 997) / 997); let t = [], end = now() + 700;
+  do { const s = now(); let x = 1; for (let k = 0; k < 120; k++) for (let i = 0; i < 65536; i++) { x = Math.imul(x, 16807) + i | 0; a[i] = a[i] * .5 + b[x >>> 16] * .5; } t.push(now() - s); await sleep(0); } while (now() < end || t.length < 3); R.js = Math.max(.5, Math.min(...t));
+  try { const m = await WebAssembly.instantiate(bytes(LOOP)), f = m.instance.exports.f; R.wasm = WebAssembly.validate(new Uint8Array(SIMD)) ? 2 : 1; t = []; end = now() + 500; do { const s = now(); f(8e6); t.push(now() - s); await sleep(0); } while (now() < end || t.length < 3); R.wa = Math.max(.5, Math.min(...t)); } catch (e) { R.wasm = 0; T.wasm = String(e.message || e).slice(0, 80); }
+}
+async function rate() { const g = []; let l = await raf(); for (let i = 0; i < 62; i++) { const n = await raf(); g.push(n - l); l = n; if (g.length > 20 && g.reduce((a, b) => a + b) > 2500) break; } const hz = 1000 / middle(g, .4); R.hz = HZ.slice(1).reduce((a, b) => Math.abs(b - hz) < Math.abs(a - hz) ? b : a); T.gap = 1000 / R.hz; }
+
+function freshView() { const v = $('view').cloneNode(false); $('view').replaceWith(v); lost = false; v.addEventListener('webglcontextlost', e => { e.preventDefault(); lost = true; }); return v; }
+async function chip() {
+  const ask = { alpha: true, depth: false, stencil: false, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: false, powerPreference: 'high-performance' };           // what three.js asks for in the game
+  let strict = null; try { strict = document.createElement('canvas').getContext('webgl2', { ...ask, failIfMajorPerformanceCaveat: true }); } catch { /* no */ } const good = !!strict; strict?.getExtension('WEBGL_lose_context')?.loseContext(); strict = null;
+  try { gl = freshView().getContext('webgl2', { ...ask, failIfMajorPerformanceCaveat: false }); } catch { gl = null; } R.gl = gl ? good ? 2 : 1 : 0; if (!gl) return;
+  // Only these extensions are asked for, by name. The timer (disjoint_timer_query) must never be: asking for it kills the graphics process on Xbox Series consoles.
+  const X = {}; R.ext = 0; NEED.forEach((n, i) => { X[n] = gl.getExtension(n); if (X[n]) R.ext |= 1 << i; });
+  const di = X.WEBGL_debug_renderer_info, name = OPT.chip || String((di && gl.getParameter(di.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER) || ''); T.chip = name.replace(/^ANGLE \((.*)\)$/, '$1').slice(0, 110) || 'hidden';
+  R.maker = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name) ? 'none' : /AMD|Radeon|\bATI\b/i.test(name) ? 'AMD' : /nvidia|geforce/i.test(name) ? 'NVIDIA' : /intel/i.test(name) ? 'Intel' : /apple/i.test(name) ? 'Apple' : /microsoft|xbox/i.test(name) ? 'Microsoft' : name ? 'other' : 'hidden'; R.way = /D3D11|Direct3D11/i.test(name) ? 'D3D11' : /vulkan/i.test(name) ? 'Vulkan' : /GL|Metal/i.test(name) ? 'GL or Metal' : 'other';
+  R.tex = gl.getParameter(gl.MAX_TEXTURE_SIZE); R.units = gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS); T.limits = [gl.MAX_ARRAY_TEXTURE_LAYERS, gl.MAX_VERTEX_UNIFORM_VECTORS, gl.MAX_FRAGMENT_UNIFORM_VECTORS, gl.MAX_VARYING_VECTORS, gl.MAX_SAMPLES].map(k => gl.getParameter(k)).join(' ');
+  const T2 = gl.TEXTURE_2D, FB = gl.FRAMEBUFFER, fb = gl.createFramebuffer(); R.floats = 0;
+  [[gl.RGBA16F, 1], [gl.RGBA32F, 2], [gl.R11F_G11F_B10F, 4], [gl.DEPTH_COMPONENT32F, 8]].forEach(([f, bit]) => { const t = gl.createTexture(); gl.bindTexture(T2, t); gl.texStorage2D(T2, 1, f, 16, 16); gl.bindFramebuffer(FB, fb); const deep = bit === 8; gl.framebufferTexture2D(FB, deep ? gl.DEPTH_ATTACHMENT : gl.COLOR_ATTACHMENT0, T2, t, 0); if (deep) { gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); } let ok = gl.checkFramebufferStatus(FB) === gl.FRAMEBUFFER_COMPLETE; if (ok && !deep) { gl.clearBufferfv(gl.COLOR, 0, [5.5, 2, 1, 1]); const p = new Float32Array(4); gl.readPixels(3, 3, 1, 1, gl.RGBA, gl.FLOAT, p); ok = Math.abs(p[0] - 5.5) < .1; } if (ok) R.floats |= bit; gl.framebufferTexture2D(FB, deep ? gl.DEPTH_ATTACHMENT : gl.COLOR_ATTACHMENT0, T2, null, 0); gl.deleteTexture(t); });
+  gl.bindFramebuffer(FB, null); gl.deleteFramebuffer(fb); while (gl.getError() && !gl.isContextLost());
+  const B7 = gl.getExtension('EXT_texture_compression_bptc'), B5 = gl.getExtension('EXT_texture_compression_rgtc'); R.comp = (B7 ? 1 : 0) | (B5 ? 2 : 0) | (gl.getExtension('WEBGL_compressed_texture_s3tc') ? 4 : 0) | (gl.getExtension('WEBGL_compressed_texture_astc') || gl.getExtension('WEBGL_compressed_texture_etc') ? 8 : 0);
+  if (B7) try { R.pack = packTest(B7) ? 1 : 2; } catch (e) { R.pack = 3; T.pack = String(e.message).slice(0, 120); }
+}
+function program(v, f) { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const q = gl.createShader(t); gl.shaderSource(q, s); gl.compileShader(q); gl.attachShader(p, q); gl.deleteShader(q); } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'shader'); gl.useProgram(p); return n => gl.getUniformLocation(p, n); }
+function packTest(B7) {                                                    // draws blocks as numbers, copies them through a buffer into a packed texture, draws that, compares
+  const n = 16, T2 = gl.TEXTURE_2D, FB = gl.FRAMEBUFFER, d = new Uint8Array(n * n * 4), out = new Uint8Array(n * n * 4), sweep = []; for (let i = 0; i < n * n; i++) { const x = i % n, y = i / n | 0; d.set([40 + (x + y) * 5, 30 + (x + y) * 6, 200 - (x + y) * 5, 255], i * 4); }
+  const tex = (f, w) => { const t = gl.createTexture(); sweep.push(t); gl.bindTexture(T2, t); gl.texStorage2D(T2, 1, f, w, w); gl.texParameteri(T2, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(T2, gl.TEXTURE_MAG_FILTER, gl.NEAREST); return t; }, fb = gl.createFramebuffer(), va = gl.createVertexArray(), pbo = gl.createBuffer(), onto = t => { gl.bindFramebuffer(FB, fb); gl.framebufferTexture2D(FB, gl.COLOR_ATTACHMENT0, T2, t, 0); };
+  gl.bindVertexArray(va); const src = tex(gl.RGBA8, n); gl.texSubImage2D(T2, 0, 0, 0, n, n, gl.RGBA, gl.UNSIGNED_BYTE, d); const blocks = tex(gl.RGBA32UI, 4), dst = tex(B7.COMPRESSED_RGBA_BPTC_UNORM_EXT, n), back = tex(gl.RGBA8, n);
+  let u = program(VS, BC7); gl.uniform1i(u('src'), 0); gl.uniform1i(u('opaque'), 1); onto(blocks); gl.viewport(0, 0, 4, 4); gl.bindTexture(T2, src); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, pbo); gl.bufferData(gl.PIXEL_PACK_BUFFER, 256, gl.STREAM_COPY); gl.readPixels(0, 0, 4, 4, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, pbo); gl.bindTexture(T2, dst); gl.compressedTexSubImage2D(T2, 0, 0, 0, n, n, B7.COMPRESSED_RGBA_BPTC_UNORM_EXT, 256, 0); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
+  u = program(VS, COPY); gl.uniform1i(u('src'), 0); gl.uniform1i(u('from'), -1); gl.uniform2f(u('to'), n, n); onto(back); gl.viewport(0, 0, n, n); gl.bindTexture(T2, dst); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, n, n, gl.RGBA, gl.UNSIGNED_BYTE, out);
+  let bad = 0; for (let i = 0; i < d.length; i++) if (Math.abs(out[i] - d[i]) > 14) bad++; sweep.forEach(t => gl.deleteTexture(t)); gl.deleteFramebuffer(fb); gl.deleteBuffer(pbo); gl.bindVertexArray(null); gl.deleteVertexArray(va); const e = gl.getError(); if (e) throw new Error('GL error ' + e); return bad <= 8;
+}
+
+/* Two numbers for each size: what the chip needs for a picture (we wait for it each time), and what really arrives on the screen. */
+async function pace(W, H, on) {
+  wood.size(W, H); const t = []; let t0 = now(), k = 0; await raf(); if (lost) throw new Error('the graphics were reset');
+  while (on() && !lost && (t.length < 3 || now() - t0 < 1500 && t.length < 90)) { const a = now(); wood.render((a - t0) / 1000); wood.finish(); OPT.shot?.(gl.canvas, k); if (k++ > 1) t.push(now() - a); if (k % 3 === 0 || now() - a > 60) await raf(); if (t.length && now() - t0 > 6000) break; }
+  if (lost) throw new Error('the graphics were reset'); if (!t.length) return null; const ms = middle(t, .4); if (ms > 400 * SLOW) return { ms, fps: 0, late: 0 };
+  let n = 0, late = 0, first = await raf(), last = first; const gap = T.gap || 16.7; while (on() && !lost && (last - first < 2600)) { wood.render((last - t0) / 1000); const b = await raf(); n++; if (b - last > gap * 1.5) late++; last = b; }
+  if (lost) throw new Error('the graphics were reset'); return { ms, fps: n ? Math.max(1, Math.round(n * 1000 / (last - first))) : 0, late: n ? late / n : 0 };
+}
+async function draw1(on) {
+  if (!gl) return; $('view').style.visibility = 'visible';
+  try {
+    tell('Building the wood', 'First the shaders are made. This can take some seconds.'); await raf(); await raf(); wood = makeWood(gl); while (on() && !wood.ready() && now() - wood.from < 25000) await raf(); wood.linked(); wood.size(640, 360); wood.render(0); wood.finish(); R.build = now() - wood.from;
+    await raf(); const a = now(); wood.render(.1); wood.finish(); const small = now() - a; if (small > 450 * SLOW) { R.ms1 = small; R.slow = true; return; }                                  // a tiny picture takes this long: larger ones could hang the chip
+    tell('Drawing at 1080p', 'A wood in October, built like a frame of the game.'); const r = await pace(...(OPT.size || [1920, 1080]), on); if (r) { R.ms1 = r.ms; R.fps1 = r.fps; R.late1 = r.late; }
+  } catch (e) { if (!on()) return; R.lost = true; T.draw = String(e.message || e).slice(0, 200); throw e; }
+}
+async function draw2(on) {
+  if (!gl || lost || !R.ms1 || R.slow || R.ms1 > 150 * SLOW) return; $('view').style.visibility = 'visible';
+  try { if (!wood) { wood = makeWood(gl); while (on() && !wood.ready() && now() - wood.from < 25000) await raf(); wood.linked(); } const r = await pace(...(OPT.size || [2560, 1440]), on); if (r) { R.ms2 = r.ms; R.fps2 = r.fps; } } catch (e) { if (!on()) return; R.lost = true; throw e; }
+}
+
+/* Memory: 128 MB more at a time, filled with noise (so that nothing can be packed away), looked at again, noted on the disk before the next step.
+   It stops when a step is refused, takes far too long, or the top is reached. Then everything is let go. */
+const NOISE = 'uvec4 noise(uvec2 p, uint s){ uint h = p.x * 1664525u + p.y * 2654435761u + s * 40503u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16; return uvec4(h, h >> 8, h >> 16, h >> 24) & 255u; }\n';
+function chipStore() {                                                     // textures of 16 MB, written by the chip, all read again after every step
+  const T2 = gl.TEXTURE_2D, FB = gl.FRAMEBUFFER, L = [], fb = gl.createFramebuffer(), va = gl.createVertexArray(), eye = gl.createTexture(), px = new Uint8Array(4 * 256); gl.bindTexture(T2, eye); gl.texStorage2D(T2, 1, gl.RGBA8, 256, 1);
+  const fill = [program(VS, F + NOISE + 'uniform uint s; out vec4 o; void main(){ o = vec4(noise(uvec2(gl_FragCoord.xy), s)) / 255.; }'), gl.getParameter(gl.CURRENT_PROGRAM)], look = [program(VS, F + NOISE + 'uniform uint s; uniform sampler2D src; out vec4 o; void main(){ uvec2 p = uvec2(s * 37u % 2048u, s * 91u % 2048u); o = uvec4(texelFetch(src, ivec2(p), 0) * 255. + .5) == noise(p, s) ? vec4(1.) : vec4(0., 0., 0., 1.); }'), gl.getParameter(gl.CURRENT_PROGRAM)];
+  const onto = t => { gl.bindFramebuffer(FB, fb); gl.framebufferTexture2D(FB, gl.COLOR_ATTACHMENT0, T2, t, 0); };
+  return {
+    async more() {
+      gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.activeTexture(gl.TEXTURE0); gl.bindVertexArray(va);
+      for (let i = 0; i < MB / 16; i++) { const t = gl.createTexture(); gl.bindTexture(T2, t); gl.texStorage2D(T2, 1, gl.RGBA8, 2048, 2048); gl.texParameteri(T2, gl.TEXTURE_MIN_FILTER, gl.NEAREST); if (gl.getError()) { gl.deleteTexture(t); throw new Error('refused'); } L.push(t); gl.useProgram(fill[1]); gl.uniform1ui(fill[0]('s'), L.length - 1); onto(t); gl.viewport(0, 0, 2048, 2048); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+      gl.useProgram(look[1]); gl.uniform1i(look[0]('src'), 0); onto(eye); for (let i = 0; i < L.length; i++) { gl.viewport(i, 0, 1, 1); gl.bindTexture(T2, L[i]); gl.uniform1ui(look[0]('s'), i); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+      gl.readPixels(0, 0, 256, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); if (lost || gl.isContextLost()) throw new Error('the graphics were reset'); if (gl.getError()) throw new Error('refused'); for (let i = 0; i < L.length; i++) if (px[i * 4] < 200) throw new Error('a texture lost its picture');
+    },
+    free() { if (gl.isContextLost()) return; L.forEach(t => gl.deleteTexture(t)); gl.deleteTexture(eye); gl.deleteFramebuffer(fb); gl.deleteVertexArray(va); gl.deleteProgram(fill[1]); gl.deleteProgram(look[1]); try { gl.bindFramebuffer(FB, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } catch { /* gone */ } },
+  };
+}
+function keeper() { const N = 4194304, L = []; let B = null; return n => { if (!B) { B = new Uint32Array(N); let s = 1; for (let i = 0; i < N; i++) { s = Math.imul(s, 1664525) + 1013904223 | 0; B[i] = s ^ s >>> 13; } } for (let i = 0; i < n; i++) { const a = new Uint32Array(N); a.set(B); a[0] = L.length; a[N - 1] = L.length + 7; L.push(a); } for (let i = 0; i < L.length; i++) if (L[i][0] !== i || L[i][N - 1] !== i + 7) return 'lost its contents'; return ''; }; }
+function plainStore() {                                                    // in a worker of its own: ending it gives everything back at once
+  let w = null, f = null; try { if (R.worker) w = worker(`const more = (${keeper})(); onmessage = e => { let r; try { r = more(e.data); } catch (x) { r = String(x.message || x); } postMessage(r); };`); } catch { w = null; } if (!w) f = keeper();
+  return { async more() { const e = w ? await w.ask(MB / 16, 8000) : f(MB / 16); if (e) throw new Error(e); }, free() { w?.gone(); w = f = null; } };
+}
+async function climb(key, stores, on) {
+  const step = MB * stores.length, top = Math.min(OPT.top || 2560, key === 'mb' ? Math.max(256, Math.min(...Object.values(S.caps || {}), 1e9)) : 1e9), t = [], end = key + 'End', t0 = now(); R[key] = 0;
+  try {
+    for (let m = step; m <= top && on(); m += step) {
+      S.trying = m; await remember(); $('more').textContent = `${gb(m)} of at most ${gb(top)}`; $('bar').firstChild.style.width = from[key][0] + (from[key][1] - from[key][0]) * m / top + '%';
+      const a = now(); for (const s of stores) await s.more(); const ms = now() - a; R[key] = m; T[key] = (T[key] || '') + Math.round(ms) + ' ';
+      if (ms > 5000 * SLOW || t.length > 2 && ms > 500 * SLOW && ms > middle(t) * 8) { R[end] = 2; T[key + 'Why'] = 'became very slow'; break; } t.push(ms); if (now() - t0 > 14000 * SLOW) { R[end] = 2; T[key + 'Why'] = 'time was up'; break; } await sleep(OPT.slow ? 60 : 25);
+    }
+    if (!R[end] && R[key] > top - step) R[end] = 1; else if (!R[end] && R[key]) R[end] = 2;
+  } catch (e) { R[end] = 2; T[key + 'Why'] = String(e.message || e).slice(0, 80); } finally { stores.forEach(s => { try { s.free(); } catch { /* gone with the chip */ } }); S.trying = 0; await sleep(250); }
+}
+const mem1 = async on => { if (gl && !gl.isContextLost()) await climb('mg', [chipStore()], on); }, mem2 = on => climb('mc', [plainStore()], on), mem3 = async on => { if (gl && !gl.isContextLost()) await climb('mb', [chipStore(), plainStore()], on); };
+
+/* ---- 8. The run ---- */
+const RUN = [['facts', 'Looking at the browser', facts, 9000, 0, 4], ['speed', 'Timing programs', speed, 15000, 4, 9], ['screen', 'Timing the screen', rate, 6000, 9, 13], ['gl', 'Asking the graphics chip', chip, 15000, 13, 18], ['p1', 'Building the wood', draw1, 45000, 18, 45], ['p2', 'Drawing at 1440p', draw2, 20000, 45, 62], ['mg', 'Filling graphics memory', mem1, 20000, 62, 76], ['mc', 'Filling ordinary memory', mem2, 20000, 76, 88], ['mb', 'Filling both together', mem3, 20000, 88, 100]];
+const from = Object.fromEntries(RUN.map(r => [r[0], [r[4], r[5]]])), show = id => { document.querySelectorAll('main').forEach(m => m.classList.toggle('on', m.id === id)); $('back').style.display = id === 'start' ? 'block' : 'none'; point(null); };
+async function run(more, safe) {
+  if (running) return; running = true; halt = false; P.ask = false; const began = now(); if (!more) { R = {}; T = {}; S = { n: S.n, caps: {}, done: [] }; P.seen.clear(); P.axes = [0, 0]; } S.over = S.left = false; S.safe = safe; guard(); tell('Getting ready'); show('run');
+  for (const [name, say, f, limit, a, b] of RUN) {
+    if (halt || S.done.includes(name) || safe && name[0] === 'm') continue; if (more && !gl && !S.noChip && RUN.findIndex(r => r[0] === name) > 3) { try { const had = { ...R }; await chip(); Object.assign(R, had); } catch { gl = null; } }
+    S.phase = name; await remember(); tell(say); $('bar').firstChild.style.width = a + '%'; const me = ++turn, on = () => me === turn && !halt;
+    if (OPT.dieAt === name) throw new Error('our own test: the page dies here');
+    try { await within(f(on), limit); } catch (e) { (T.err ||= {})[name] = String(e.message || e).slice(0, 160); if (name === 'p1' && !R.ms1 && !halt) R.lost = true; } turn++; $('bar').firstChild.style.width = b + '%'; S.done.push(name);
+    if (name === 'p2' || name === 'p1' && R.slow) { try { wood?.over(); } catch { /* gone */ } wood = null; }
+    if (lost && name === 'p2' || name === 'p1' && lost) gl = null;
+  }
+  try { gl?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* gone */ } gl = wood = null; $('view').style.visibility = 'hidden'; $('view').width = $('view').height = 1;
+  S.phase = ''; S.over = true; T.took = Math.round((now() - began) / 1000); running = false; finish(); await remember();
+}
+function finish() { [R.verdict, R.why] = judge(R); P.ask = !R.bkey; show('done'); paint(); }
+
+/* ---- 9. The last screen ---- */
+function advice() {
+  const M = memory(R), a = []; if (R.verdict === 0 && !R.died) a.push('Choose "Go on with the rest" to finish it.'); if (R.died) a.push(`The page died while ${SAY[PHASES.indexOf(R.died)]}${R.died[0] === 'm' ? R[R.died] ? `, after ${gb(R[R.died])} had worked` : ', in the first step' : ''}.`); else if (R.verdict === 2) a.push(WHY[R.why][0].toUpperCase() + WHY[R.why].slice(1) + '.');
+  if (M >= 0 && M < FULL_MB) a.push(R.kind === 'app' ? 'In Dev Home, set the type of this app to Game and test again.' : R.box ? 'Quit all games and apps on the console and test again.' : `Free memory: ${gb(M)}; the game wants 2 GB.`); else if (M < 0 && R.gl) a.push('Memory was not tested.');
+  if (R.why === 3) a.push('Switch hardware acceleration on in the settings of the browser.'); if (T.err) a.push('Error: ' + Object.entries(T.err).map(x => x.join(' ')).join('; ').slice(0, 130) + '.'); if (R.verdict === 1) a.push(`Room for ${Math.round(1000 / R.ms1)} pictures a second at 1080p${M > 0 ? `, ${gb(M)} of memory` : ''}. Only the game itself can prove it.`); return a.join(' ');
+}
+let painted = '';
+function paint() {
+  if (!$('done').classList.contains('on')) return; [R.verdict, R.why] = judge(R); $('verdict').className = 'v' + R.verdict; $('verdict').querySelector('h1').textContent = headline(R); $('verdict').querySelector('p').textContent = advice();
+  const L = lines(R, T), half = Math.ceil(L.length / 2), F = $('facts'); F.replaceChildren(...[L.slice(0, half), L.slice(half)].map(p => { const d = document.createElement('dl'); for (const [a, b, c] of p) { const r = document.createElement('div'), x = document.createElement('dt'), y = document.createElement('dd'); x.textContent = a; y.textContent = b; r.className = ['', 'w', 'x'][c]; r.append(x, y); d.append(r); } return d; }));
+  const code = 'LF1-' + toCode(R); $('code').textContent = code; if (code !== painted) { painted = code; qr($('qr'), code); }
+  $('next').textContent = !(R.pad === 1 || R.pad === 2) ? 'The page cannot see the controller yet. In Edge: pointer up to the bar of the browser, hold the Menu button (three lines), choose "Use game controls", then press a few buttons. Or take the photo now.' : !R.bkey ? 'Now press B once: does it leave the page? Then take a photo of this whole screen.' : 'Take a photo of this whole screen. Or scan the square with a phone and send the text.';
+  $('rest').hidden = !(S.done && RUN.some(r => !S.done.includes(r[0]))); let k = 1; const root = document.documentElement.style; root.setProperty('--k', 1); if (innerWidth > innerHeight) while (k > .6 && (F.scrollHeight > F.clientHeight + 1 || $('foot').getBoundingClientRect().bottom > innerHeight + 1)) root.setProperty('--k', k -= .03);
+}
+let due = 0; function changed() { if (due) return; due = setTimeout(() => { due = 0; paint(); if (!running && S.over) remember(); }, 200); }
+addEventListener('resize', () => { if (!running) paint(); });
+
+/* A QR picture of the code (version 3, 29 x 29, level M: a photo from the sofa is enough). */
+function qr(cv, text) {
+  const N = 29, A = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:', bits = [], put = (v, n) => { while (n--) bits.push(v >> n & 1); }; put(2, 4); put(text.length, 9); for (let i = 0; i < text.length; i += 2) i + 1 < text.length ? put(A.indexOf(text[i]) * 45 + A.indexOf(text[i + 1]), 11) : put(A.indexOf(text[i]), 6);
+  put(0, Math.min(4, 352 - bits.length)); while (bits.length % 8) bits.push(0); const D = []; for (let i = 0; i < bits.length; i += 8) D.push(parseInt(bits.slice(i, i + 8).join(''), 2)); for (let k = 0; D.length < 44; k ^= 1) D.push(k ? 17 : 236);
+  const E = [], G = []; for (let i = 0, x = 1; i < 255; i++) { E[i] = x; G[x] = i; x = x << 1 ^ (x > 127 ? 285 : 0); } const m = (a, b) => a && b ? E[(G[a] + G[b]) % 255] : 0; let g = [1]; for (let i = 0; i < 26; i++) { const n = [...g, 0]; g.forEach((c, j) => n[j + 1] ^= m(c, E[i])); g = n; } const rest = [...D, ...Array(26).fill(0)]; for (let i = 0; i < 44; i++) { const c = rest[i]; if (c) g.forEach((q, j) => rest[i + j] ^= m(q, c)); } const all = [...D, ...rest.slice(44)];
+  const Q = Array.from({ length: N }, () => Array(N).fill(-1)), sq = (r, c, n, f) => { for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (Q[r + i]?.[c + j] !== undefined) Q[r + i][c + j] = f(i, j); }, eye = (r, c) => sq(r - 1, c - 1, 9, (i, j) => { const d = Math.max(Math.abs(i - 4), Math.abs(j - 4)); return +(d !== 2 && d !== 4); }); eye(0, 0); eye(0, 22); eye(22, 0); sq(20, 20, 5, (i, j) => +(Math.max(Math.abs(i - 2), Math.abs(j - 2)) !== 1)); for (let i = 8; i < 21; i++) Q[6][i] = Q[i][6] = +!(i & 1);
+  const form = (M, mask) => { let d = mask << 10; for (let i = 4; i >= 0; i--) if (d >> i + 10 & 1) d ^= 1335 << i; d = (mask << 10 | d) ^ 21522; for (let i = 0; i < 15; i++) { const b = d >> i & 1; if (i < 6) M[i][8] = b; else if (i < 8) M[i + 1][8] = b; else M[N - 15 + i][8] = b; if (i < 8) M[8][N - 1 - i] = b; else if (i < 9) M[8][7] = b; else M[8][14 - i] = b; } M[N - 8][8] = 1; }; form(Q, 0);
+  const free = Q.map(r => r.map(v => v < 0)), RULE = [(r, c) => (r + c) % 2, r => r % 2, (r, c) => c % 3, (r, c) => (r + c) % 3, (r, c) => ((r >> 1) + (c / 3 | 0)) % 2, (r, c) => r * c % 2 + r * c % 3, (r, c) => (r * c % 2 + r * c % 3) % 2, (r, c) => ((r + c) % 2 + r * c % 3) % 2]; let best = null, low = 1e9;
+  for (let mask = 0; mask < 8; mask++) { const M = Q.map(r => [...r]); let k = 0, up = true; for (let c = N - 1; c > 0; c -= 2) { if (c === 6) c--; for (let i = 0; i < N; i++) { const r = up ? N - 1 - i : i; for (const x of [c, c - 1]) if (free[r][x]) { const b = k < 560 ? all[k >> 3] >> 7 - (k & 7) & 1 : 0; k++; M[r][x] = b ^ +!RULE[mask](r, x); } } up = !up; } form(M, mask); let bad = 0, dark = 0; for (let a = 0; a < N; a++) for (const f of [b => M[a][b], b => M[b][a]]) { let run = 1; for (let b = 1; b < N; b++) { if (f(b) === f(b - 1)) { if (++run === 5) bad += 3; else if (run > 5) bad++; } else run = 1; } } for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { dark += M[r][c]; if (r && c && M[r][c] + M[r - 1][c] + M[r][c - 1] + M[r - 1][c - 1] === (M[r][c] ? 4 : 0)) bad += 3; } bad += Math.abs(dark / 841 - .5) * 200; if (bad < low) { low = bad; best = M; } }
+  const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 370, 370); x.fillStyle = '#000'; best.forEach((r, i) => r.forEach((b, j) => { if (b) x.fillRect(40 + j * 10, 40 + i * 10, 10, 10); }));
+}
+
+/* ---- 10. Opening the page ---- */
+async function boot() {
+  const L = await recall(), note = $('note'); note.textContent = ''; $('goLast').hidden = true;
+  if (L?.R && (L.phase || L.over)) {
+    R = L.R; T = L.T || {}; P.seen = new Set(T.seen || []); P.axes = T.axes || [0, 0]; S = { ...L, R: undefined, T: undefined, done: L.done || [], n: L.n }; const cut = L.phase && !L.over;
+    if (cut && !L.left) {                                                   // it ended in the middle, and nobody closed it: this is a result, too
+      R.died = L.phase; S.done.push(L.phase); if (L.phase === 'gl') S.noChip = true; if (L.phase[0] === 'm') { R[L.phase + 'End'] = 3; R[L.phase] ||= 0; (S.caps ||= {})[L.phase] = Math.max(MB * 2, R[L.phase]); } S.phase = ''; S.over = true; finish(); return void remember();
+    }
+    if (R.bkey === 3 && !S.told) { S.told = true; S.phase = ''; S.over = true; finish(); return void remember(); }
+    if (cut) note.textContent = 'The test was left before its end. What it had found is kept.'; $('goLast').hidden = false;
+  } else if (!small.put('{}') && !base) note.textContent = 'This browser keeps nothing between visits. The test works, but after a crash it cannot tell how far it got.';
+  show('start'); if (R.pad) point($('go'));
+}
+press('go', () => run()); press('goSafe', () => run(false, true)); press('goLast', () => { S.phase = ''; S.over = true; finish(); }); press('again', () => run(false, S.safe)); press('rest', () => run(true)); press('stop', () => { halt = true; turn++; });
+addEventListener('error', e => { T.oops = String(e.message).slice(0, 160); }); addEventListener('unhandledrejection', e => { T.oops = String(e.reason?.message || e.reason).slice(0, 160); });
+setInterval(watchPad, 33); paintBack(); show('start'); boot();
+}
+</script>
+</body>
+</html>

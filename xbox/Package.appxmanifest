@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- expandedResources: a package gets a game's share of the console (nearly all of the graphics unit, about 5 GB) without a visit to the switch in Dev Home.
+     Measured by another developer with a native program (xbox-console-profiler, docs/results.md); whether a web page inside an app gets it too is not proven.
+     It works for packages you install yourself in Developer Mode; the Store does not take it. The workflow builds a second package with hevcPlayback
+     (more memory, an app's share of the graphics unit) under another name, in case the first one does not run on some console. -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
+         xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+         xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+         IgnorableNamespaces="uap mp rescap">
+  <Identity Name="LiveFree.Test" Publisher="CN=Live Free Test" Version="1.0.0.0" />
+  <mp:PhoneIdentity PhoneProductId="6d1f0c52-3b7e-4c0a-9a55-4e1c8f2b7a01" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
+  <Properties>
+    <DisplayName>Live Free</DisplayName>
+    <PublisherDisplayName>Live Free Test</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-US" />
+  </Resources>
+  <Applications>
+    <Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="LiveFree.App">
+      <uap:VisualElements DisplayName="Live Free" Description="Live Free, a test build" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" BackgroundColor="#0D0D0A">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+        <uap:SplashScreen Image="Assets\SplashScreen.png" BackgroundColor="#0D0D0A" />
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="expandedResources" />
+  </Capabilities>
+</Package>

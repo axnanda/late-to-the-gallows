@@ -1,5 +1,6 @@
 // createMaker(ctx): you ask for something, it becomes true. The flow of one wish:
-//   what you already know (instant) -> Claude, with the language and the present moment -> the checker, at most two mending rounds -> the test yard -> a card you accept or drop.
+//   what you already know, what is ready for it, what the evening itself can answer (at once, by meaning: sense.js, data/wishes.js) -> Claude, with the language and the present moment
+//   -> the checker, at most two mending rounds -> the test yard -> a card you accept or drop. What is ready goes through the checker and the yard as well.
 // The screens (phone, notebook) only show `mk.thread` and press the functions below. No Claude, no storage, no engine: each of them may be missing and the rest still works.
 import { envelope, peek, line, size, pack, unpack } from './text.js';
 import { createLink, createEar, explain } from './link.js';
@@ -7,15 +8,21 @@ import { compose, repair, retry, garbled } from './prompt.js';
 import { createStore } from './store.js';
 import { createBridge } from './matter.js';
 import { createSituation, clockText, SUN, sunAt, heading } from './situation.js';
-import { find, combine, waiting, article } from './search.js';
-import { card, measured, actions, secs } from './describe.js';
+import { find, combine, waiting, undoing, article } from './search.js';
+import { card, measured, missed, honest, actions, secs } from './describe.js';
 import { createPanels } from './panels.js';
+import { distress, KIND_WORD } from './distress.js';
+import { match } from './sense.js';
+import { createTell } from './tell.js';
+import { WISHES } from '../data/wishes.js';
+import { R as READY } from '../data/ready.js';
+import { E as BOOK } from '../data/examples.js';
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k), uid = () => Math.random().toString(36).slice(2, 8), wait = ms => new Promise(r => setTimeout(r, ms));
 const MENDS = 2;                                                       // answers sent back to Claude for one wish, at most
 
 export function createMaker(ctx, opt = {}) {
   const store = createStore({ storage: opt.storage }), link = createLink({ claude: opt.claude ?? globalThis.claude }), ear = createEar({ claude: opt.claude ?? globalThis.claude }), B = createBridge(ctx), ears = new Set();
-  const mk = { store, link, ear, matter: B, thread: [], busy: false, errors: [], device: null, clockText, heading, SUN, sun: sunAt, now: null, version: 0 }; const S = mk.situation = createSituation(ctx, mk), done = [];
+  const mk = { store, link, ear, matter: B, thread: [], busy: false, errors: [], device: null, clockText, heading, SUN, sun: sunAt, now: null, version: 0 }; const S = mk.situation = createSituation(ctx, mk), tell = createTell(ctx, mk), done = [];
   const change = why => { mk.version++; for (const f of ears) try { f(why); } catch (e) { console.warn('maker screen:', e); } }; mk.on = f => { ears.add(f); return () => ears.delete(f); }; mk.changed = change;
   Object.defineProperty(mk, 'sandbox', { get: () => !!(store.data.set.sandbox || ctx.settings?.sandbox), set: v => { store.data.set.sandbox = !!v; store.save(); change('set'); } });
   Object.defineProperty(mk, 'active', { get: () => !!mk.device?.up });
@@ -36,24 +43,44 @@ export function createMaker(ctx, opt = {}) {
   const forget = () => { while (mk.thread.length > 40) mk.thread.shift(); };
   function entry(you, o = {}) { const e = { id: uid(), you, state: 'looking', say: '', kind: '', at: S.hour(), step: '', options: [], use: [], list: [], ideas: [], ...o }; mk.thread.push(e); forget(); return mk.now = e; }
   const put = (e, o) => { Object.assign(e, o); change('entry'); return e; };
-  const keepTalk = e => { if (!e.you || !e.say || e.state === 'failed') return; store.data.chat.push({ you: line(e.you, 400), say: line(e.say, 400), kind: e.kind, made: e.mod?.id }); store.data.chat.splice(0, Math.max(0, store.data.chat.length - 24)); store.save(); };
+  const keepTalk = e => { if (!e.you || !e.say || e.state === 'failed') return; store.data.chat.push({ you: line(e.you, 400), say: line(e.say, 400), kind: e.kind === 'known' ? 'answer' : e.kind, made: e.mod?.id, use: e.kind === 'known' ? e.list.map(x => x.bp?.id || x.id).filter(Boolean).slice(0, 3) : undefined }); store.data.chat.splice(0, Math.max(0, store.data.chat.length - 24)); store.save(); };
 
   // ask(text, {photo: Blob, claude: true = do not look for it among what is known}) -> the finished entry, or null when busy or empty
   mk.ask = async (text, o = {}) => {
     text = line(text, 900); if (!text || mk.busy) return null; mk.busy = true; const e = entry(text, { photo: o.photo || null }); change('ask');
     try {
+      if (distress(text)) return end(e, { state: 'done', kind: 'refuse', say: KIND_WORD });      // before anything else, line or no line
       if (!o.photo && !o.claude) {
-        if (/^\s*(undo|take (it|that) back|put it back)\s*\.?$/i.test(text)) { const u = mk.undo(); return end(e, { state: 'done', kind: 'answer', say: u ? `${u} is gone again.` : 'There is nothing to take back.' }); }
+        const u = undoing(text); if (u && !u.what && (done.length || !link.can)) { const d = done.at(-1), n = mk.undo(); return end(e, { state: 'done', kind: 'answer', say: !n ? 'There is nothing to take back.' : d.kind === 'remove' ? `${n} is there again.` : `${n} is gone, and things are as they were.` }); }
+        if (u?.what) { const f = find(u.what, store.data.items.map(i => ({ id: i.id, type: 'mod', title: i.name || i.mod.name }))); if (f.sure && f.best.share > .99) return finish(e, { kind: 'answer', say: 'Taken down and put away. It can be had back.', remove: [f.best.id] }); }
         const w = waiting(text), plan = w && mk.plan(w); if (plan) return end(e, { state: 'done', kind: 'wait', wait: plan, say: plan.say });
-        const f = mk.search(text); if (f.sure) return end(e, { state: 'done', kind: 'known', list: f.list.filter(x => x.score > f.best.score * .8 && x.cover > .9).slice(0, 3), say: known(f.best) }); e.list = f.list.filter(x => x.score > .55).slice(0, 4);
+        // First what he has made himself, by its name; then what is meant; then what else is known by name.
+        const f = mk.search(text), sure = () => end(e, { state: 'done', kind: 'known', list: f.list.filter(x => x.score > f.best.score * .8 && x.cover > .9).slice(0, 3), say: known(f.best) }); if (f.sure && (f.best.type === 'mod' || f.best.mine)) return sure();
+        const m = match(text, WISHES); e.guess = m.best?.wish || null; if (m.sure && !(e.guess.id !== 'person' && f.sure && f.best.share > .99 && !e.guess.use?.includes(f.best.bp?.id))) { const g = await grant(e, e.guess); if (g) return g; } if (f.sure) return sure(); e.list = f.list.filter(x => x.score > .55).slice(0, 4);
       }
-      if (o.quiet && link.can) return offline(e, 'radio');                          // the handset with its radio off asks nobody
-      return link.can && (B.language || opt.answerOnly !== false) ? await think(e, o) : offline(e, link.why || 'missing');
-    } catch (err) { console.error('maker:', err); mk.errors.push(line(err?.message || err, 120)); return end(e, { state: 'failed', say: 'Something in the works broke. Ask again.', how: 'again' }); } finally { mk.busy = false; change('done'); }
+      if (o.quiet && link.can) return await offline(e, 'radio');                          // the handset with its radio off asks nobody
+      return link.can && (B.language || opt.answerOnly !== false) ? await think(e, o) : await offline(e, link.why || 'missing');
+    } catch (err) { console.error('maker:', err); B.faults.push(line(err?.message || err, 160)); return end(e, { state: 'failed', say: 'Something in the works broke. Ask again.', how: 'again' }); } finally { mk.busy = false; change('done'); }
   };
   const end = (e, o) => { put(e, { step: '', ...o }); keepTalk(e); return e; };
-  const known = b => b.type === 'recipe' ? (n => `You know this one already. ${n?.ready === true ? 'You have what it takes.' : n?.ready === false && n.short ? n.short : b.recipe.note || 'Pick a spot.'}`)(B.needs(b.recipe)) : b.type === 'mod' ? `You have that already${b.item.on ? '.' : ', put away.'}` : b.type === 'verb' ? `You can do that with your hands: ${b.title.toLowerCase()}. Stand at it and hold E.` : b.answer || b.say || 'That is there already.';
-  function offline(e, code) {
+  const known = b => b.type === 'recipe' ? (n => `You know this one already. ${n?.ready === true ? 'You have what it takes.' : n?.ready === false && n.short ? n.short : b.recipe.note || 'Pick a spot.'}`)(B.needs(b.recipe)) : b.type === 'mod' ? `You have that already${b.item.on ? '.' : ', put away.'}` : b.type === 'verb' ? `You can do that with your hands: ${b.title.toLowerCase()}. Stand at it and hold ${ctx.input?.label?.('use') || 'E'}.` : b.answer || b.say || 'That is there already.';
+  // A wish the game can grant by itself: things you know how to make, a ready creation, a fact of the evening, or a plain answer. The creation is checked and tried like any other. -> the entry, or null: not here, not now
+  const byId = id => entries().find(x => x.id === id || x.recipe?.gives === id || x.bp?.id === id); mk.ready = k => READY[k] || BOOK[k];
+  async function grant(e, w, before = '') {
+    const say = t => `${before} ${t}`.trim(), use = (w.use || []).map(byId).filter(Boolean).slice(0, 4), o = { state: 'done', local: true, options: w.options || [] };
+    if (w.tell) { const r = tell[w.tell]?.(); return r ? end(e, { ...o, kind: 'answer', say: say(r.say), options: r.options || [] }) : null; }
+    const src = w.mod && mk.ready(w.mod), has = src && store.find(src.id); if (has?.on) { const r = (has.mod.recipes || [])[0], b = r && byId(r.gives); return end(e, { ...o, kind: 'known', list: b ? [b, ...use] : [{ type: 'mod', id: has.id, item: has, title: has.name }, ...use], say: say(`You have that already: ${article(has.name)}.`) }); }
+    if (src && B.language) { const m = JSON.parse(JSON.stringify(src)); fresh(m); const c = B.check(m); if (c.ok) { put(e, { state: 'trying', step: 'putting it up in the yard', mod: m, report: c.report }); const t = await B.trial(m); if (!t || t.broke || t.ok !== false) { finish(e, { kind: 'mod', say: say(w.say), mod: m }, { trial: t, report: c.report, from: 'book' }); return put(e, { local: true, list: use.slice(0, 2) }); } put(e, { mod: null, report: null }); } }
+    for (const id of w.see || []) { const x = byId(id); if (x && !use.includes(x)) use.push(x); } if (w.use && !use.some(x => w.use.some(id => x === byId(id)))) return null; if (w.mod && !use.length) return null; const n = w.use && use[0]?.recipe && B.needs(use[0].recipe); return end(e, { ...o, kind: use.length ? 'known' : w.kind || 'answer', list: use, say: say(`${w.say}${n?.ready === false && n.short ? ' ' + n.short : ''}`) });
+  }
+  // With no line to Claude: the wish that comes nearest, even when not every word is accounted for; then the pages of the notebook by their titles; then whatever sounds like it.
+  let book = null; async function offline(e, code) {
+    const line_ = explain(code).say || ''; if (e.you && !e.photo) { const m = match(e.you, WISHES), g = m.best && m.best.cover >= .45 ? await grant(e, m.best.wish, line_) : null; if (g) return g; }
+    const best = B.language && !e.photo && e.you ? find(e.you, book ||= Object.values({ ...BOOK, ...READY }).filter(m => m.id !== 'held_breath' && m.id !== 'reasons').map(m => ({ id: m.id, type: 'book', mod: m, title: m.name, say: `${m.summary} ${(m.items || []).map(i => i.name).join(' ')}` })), 1).best : null, near = mk.search(e.you).list[0];
+    if (best && (best.strong && best.cover >= .5 || best.cover >= .99) && best.score > (near?.score || 0) + .02 && !store.find(best.id)) { const m = JSON.parse(JSON.stringify(best.mod)); fresh(m); const c = B.check(m); if (c.ok) { put(e, { state: 'trying', step: 'putting it up in the yard', mod: m, report: c.report }); const t = await B.trial(m), list = e.list; if (!t || t.broke || t.ok !== false) { finish(e, { kind: 'mod', say: `${line_} This one is on the last pages of the notebook. ${m.summary}`.trim(), mod: m }, { trial: t, report: c.report, from: 'book' }); return put(e, { local: true, list }); } put(e, { mod: null, report: null }); } }
+    return nearest(e, code);
+  }
+  function nearest(e, code) {
     const x = explain(code), ideas = mk.ideas(e.you), list = e.list.length ? e.list : mk.search(e.you).list.filter(q => q.score > .4).slice(0, 4), more = list.length ? 'This is the nearest I have.' : ideas.length ? 'These two would go together.' : 'I know nothing like it. Try plainer words, or look through Make.';
     return end(e, { state: list.length || ideas.length ? 'done' : 'failed', kind: 'offline', say: `${x.say || ''} ${more}`.trim(), list, ideas, how: x.how });
   }
@@ -74,36 +101,50 @@ export function createMaker(ctx, opt = {}) {
         let ask = ''; try { env = envelope(r.text); } catch (err) { env = null; ask = garbled(r.truncated || err.cut ? 'it stops in the middle' : err.message); }
         if (env?.mod) {
           put(e, { state: 'checking', step: 'going over the drawing', say: env.say, progress: { ...peek(r.text), say: env.say } }); await wait(opt.quick ? 0 : 250); fresh(env.mod); const c = B.check(env.mod); report = c.report;
-          if (!c.ok) { ask = repair(c.errors, mends + 1); e.problems = c.errors.slice(0, 8); mk.errors.push(`${env.mod.name || 'a creation'}: ${c.errors[0]?.path || ''} ${c.errors[0]?.problem || ''}`); }
-          else { e.problems = []; put(e, { state: 'trying', step: 'putting it up in the yard', mod: env.mod, report }); trial = await B.trial(env.mod); if (t.ctl.signal.aborted) throw { code: 'cancelled', ...explain('cancelled') }; const good = !trial || trial.ok !== false; if (good || !best) best = { env, trial, report, good }; if (!good && !tested && mends < MENDS && t.left > 0) { tested = true; ask = retry([...(trial.errors || []).map(x => `${x.path ? x.path + ': ' : ''}${x.problem}`), ...measured(trial)]); } }
+          if (!c.ok) { ask = repair(c.errors, mends + 1, c.lost); e.problems = c.errors.slice(0, 8); mk.errors.push(`${env.mod.name || 'a creation'}: ${c.errors[0]?.path || ''} ${c.errors[0]?.problem || ''}`); }
+          else {
+            // Read, and built once in the yard. What did not happen there goes back in plain sentences, at most as often as anything else; what the engine itself stumbled over does not.
+            e.problems = []; put(e, { state: 'trying', step: 'putting it up in the yard', mod: env.mod, report }); trial = await B.trial(env.mod); if (t.ctl.signal.aborted) throw { code: 'cancelled', ...explain('cancelled') };
+            const good = !trial || !!trial.broke || trial.ok !== false, facts = missed(trial), rank = good ? 1e6 : honest(trial).works.length * 10 - facts.length; if (!best || rank >= best.rank) best = { env, trial, report, good, rank };
+            if (!good && facts.length && mends < MENDS && t.left > 0) { tested = true; ask = retry(facts, honest(trial).works, c.lost, mends + 1); }
+          }
         }
         if (!ask) break; if (mends >= MENDS || t.left <= 0) { env = null; break; } mends++; turns.push({ role: 'assistant', content: r.text || '(nothing)' }, { role: 'user', content: ask });
       }
       if (best && (!env || env.mod && !best.good)) env = best.env; if (best && env === best.env) ({ trial, report } = best);
-      if (!env) { mk.errors.splice(0, Math.max(0, mk.errors.length - 6)); const again = offline(e, 'none'); return end(again, { state: 'failed', kind: 'failed', mod: null, say: `I drew it ${mends + 1} times and it will not hold together. Ask for something smaller, or say it another way.`, how: 'again' }); }
+      if (!env) { mk.errors.splice(0, Math.max(0, mk.errors.length - 6)); const again = nearest(e, 'none'); return end(again, { state: 'failed', kind: 'failed', mod: null, say: `I drew it ${mends + 1} times and it will not hold together. Ask for something smaller, or say it another way.`, how: 'again' }); }
+      // Repaired as often as may be and still half a thing: the player hears which half. Nothing of it works: he gets nothing, and is told so.
+      if (env.mod && best && !best.good) { const h = honest(trial, mends + 1); if (!h.some) { const again = nearest(e, 'none'); return end(again, { state: 'failed', kind: 'failed', mod: null, trial, say: h.say, how: 'again' }); } return finish(e, { ...env, say: h.say, options: [] }, { trial, report, part: true }); }
       return finish(e, env, { trial, report });
     } catch (x) {
-      if (x?.code === 'cancelled') return end(e, { state: 'stopped', say: '', mod: null, progress: null, how: 'again' }); if (!x?.code) throw x; if (x.code === 'refused') e.progress = null; if (x.how === 'off' || x.code === 'rate_limited') return offline(e, x.code); mk.errors.push(line(`${x.code} ${x.message || ''}`, 100)); return end(e, { state: 'failed', kind: 'failed', mod: null, progress: null, say: x.say, how: x.how, code: x.code });
+      if (x?.code === 'cancelled') return end(e, { state: 'stopped', say: '', mod: null, progress: null, how: 'again' }); if (!x?.code) throw x; if (x.code === 'refused') e.progress = null; if (x.how === 'off' || x.code === 'rate_limited') return await offline(e, x.code); B.faults.push(line(`${x.code} ${x.message || ''}`, 100)); return end(e, { state: 'failed', kind: 'failed', mod: null, progress: null, say: x.say, how: x.how, code: x.code });
     } finally { t.done(); e.ticket = null; }
   }
   // An id must not belong to somebody else's mod already; the same id again means a new version of it.
-  function fresh(mod) { if (typeof mod.id === 'string') mod.id = mod.id.toLowerCase().replace(/[^a-z0-9_]+/g, '_').slice(0, 40) || 'made_' + uid(); if (typeof mod.name === 'string') mod.name = line(mod.name, 60); B.apart(mod); }
-  function finish(e, env, { trial = null, report = {}, from = 'claude' } = {}) {
-    const use = [...(env.use || [])].map(id => entries().find(x => x.id === id || x.recipe?.gives === id || x.bp?.id === id)).filter(Boolean).slice(0, 3); const o = { state: 'done', kind: env.kind, say: env.say, options: env.options || [], remove: (env.remove || []).filter(id => store.find(id)), list: use, mod: env.mod || null, trial, report };
-    if (env.mod) { o.card = card(env.mod, { report, trial, shop: B, from }); const old = store.find(env.mod.id); o.replaces = old ? old.name : o.remove.length ? store.find(o.remove[0])?.name : ''; } return end(e, o);
+  function fresh(mod) { B.whole(mod); if (typeof mod.id === 'string') mod.id = mod.id.toLowerCase().replace(/[^a-z0-9_]+/g, '_').slice(0, 40) || 'made_' + uid(); if (typeof mod.name === 'string') mod.name = line(mod.name, 60); B.apart(mod); }
+  function finish(e, env, { trial = null, report = {}, from = 'claude', part = false } = {}) {
+    const use = [...(env.use || [])].map(id => entries().find(x => x.id === id || x.recipe?.gives === id || x.bp?.id === id)).filter(Boolean).slice(0, 3); const o = { state: 'done', kind: env.kind, say: env.say, options: env.options || [], remove: [...new Set([...(env.remove || []), env.mod?.replace])].filter(id => id && store.find(id)), list: use, part, mod: env.mod || null, trial, report };
+    if (env.mod) { o.card = card(env.mod, { report, trial, shop: B, from, part }); const old = store.find(env.mod.id); o.replaces = old ? old.name : o.remove.length ? store.find(o.remove[0])?.name : ''; }
+    // Asked to take something away and nothing new in its place: it is done here and now, and it can be had back. Said without anything to take: then it was not done, and the game does not claim it.
+    else if (env.remove?.length) { const names = o.remove.length ? putAway(o.remove, e) : []; o.remove = []; if (names.length) Object.assign(o, { removed: names.join(' and '), note: `Gone: ${names.join(', ')}.` }); else o.say = 'There is nothing of that here that I could take away.'; }
+    return end(e, o);
   }
   mk.stop = () => { const e = mk.now; if (e?.ticket) { e.ticket.stop(); put(e, { step: 'stopping' }); } };
 
   // ------------------------------------------------------------ taking it, and taking it back
+  const tossed = new Set();
   mk.accept = e => {
-    if (!e?.mod || e.accepted) return { ok: false }; const m = e.mod, old = store.find(m.id), gone = (e.remove || []).map(id => store.find(id)).filter(x => x && x.id !== m.id); if (old) B.remove(old.id); const r = B.install(m); if (!r.ok) { if (old) B.install(quiet(old.mod)); put(e, { note: `It does not go in: ${r.why}` }); return r; }
-    for (const g of gone) { B.remove(g.id); store.forget(g.id); } const it = store.keep({ id: m.id, name: line(m.name, 60), mod: m, on: true, from: e.card?.from || 'claude', asked: line(e.you, 160) }); done.push({ id: m.id, old, gone, name: it.name, e }); while (done.length > 12) done.shift(); put(e, { accepted: true, note: '' }); index = null; ctx.events?.emit('maker:learn', { id: m.id, name: it.name, mod: m }); const first = (m.recipes || [])[0]; return { ok: true, item: it, recipe: first || null };
+    if (e && !e.mod && e.remove?.length) { const n = putAway(e.remove, e); e.remove = []; return n.length ? { ok: true, removed: n } : { ok: false, why: 'it is gone already' }; } if (!e?.mod || e.accepted) return { ok: false }; const m = e.mod, old = store.find(m.id), gone = (e.remove || []).map(id => store.find(id)).filter(x => x && x.id !== m.id); if (old) B.remove(old.id); const r = B.install(m, { trial: e.trial }); if (!r.ok) { if (old) B.install(quiet(old.mod)); put(e, { note: `It does not go in: ${r.why}` }); return r; }
+    for (const g of gone) { B.remove(g.id); store.forget(g.id); } const it = store.keep({ id: m.id, name: line(m.name, 60), mod: m, on: true, from: e.card?.from || 'claude', asked: line(e.you, 160) }); done.push({ id: m.id, old, gone, name: it.name, e }); B.last = !old && !gone.length ? m.id : null; while (done.length > 12) done.shift(); put(e, { accepted: true, note: '' }); index = null; ctx.events?.emit('maker:learn', { id: m.id, name: it.name, mod: m }); const first = (m.recipes || [])[0]; return { ok: true, item: it, recipe: first || null };
   };
   // What is installed again when the game starts: everything but the things it does right away.
   const quiet = m => { const { do: _, ...rest } = m; return rest; };
-  mk.undo = () => { const d = done.pop(); if (!d) return ''; B.remove(d.id, { things: true }); store.forget(d.id); for (const o of [d.old, ...d.gone]) if (o) { B.install(quiet(o.mod)); store.keep(o); } if (d.e) d.e.accepted = false; index = null; change('undo'); return d.name; }; mk.canUndo = () => done.at(-1)?.name || '';
+  // Away with creations that stand in for nothing new. -> their names; one step for undo.
+  function putAway(ids, e = null) { const gone = ids.map(id => store.find(id)).filter(Boolean); if (!gone.length) return []; const last = done.at(-1); if (gone.length === 1 && last && last.kind !== 'remove' && last.id === gone[0].id && B.last === last.id) { const n = mk.undo(); done.push({ kind: 'remove', id: gone[0].id, name: n, gone, back: [], e: null }); return [n]; }
+    const back = gone.map(g => { const b = B.takeOut(g.id); if (!b) B.remove(g.id, { things: true }); store.forget(g.id); tossed.add(g.id); return b; }); done.push({ kind: 'remove', id: gone[0].id, name: gone.map(g => g.name).join(' and '), gone, back, e }); while (done.length > 12) done.shift(); B.last = null; for (const q of mk.thread) if (q.accepted && ids.includes(q.mod?.id)) q.accepted = false; index = null; change('forget'); return gone.map(g => g.name); }
+  mk.undo = () => { const d = done.pop(); if (!d) return ''; if (d.kind === 'remove') { d.gone.forEach((g, i) => { if (!(d.back[i]?.() ?? false) && g.on !== false) B.install(quiet(g.mod)); store.keep(g); tossed.delete(g.id); }); if (d.e) put(d.e, { removed: '', note: `${d.name}: there again.` }); index = null; change('undo'); return d.name; } /* JOINS: with what it did to the world, as long as nothing came after it */ if (B.last !== d.id || !B.undo?.(d.id)) B.remove(d.id, { things: true }); B.last = null; store.forget(d.id); tossed.add(d.id); for (const o of [d.old, ...d.gone]) if (o) { B.install(quiet(o.mod)); store.keep(o); } if (d.e) d.e.accepted = false; index = null; change('undo'); return d.name; }; mk.canUndo = () => done.at(-1)?.name || '';
   mk.rename = (id, name) => { const i = store.find(id); name = line(name, 60); if (!i || !name) return false; i.name = i.mod.name = name; const its = i.mod.items || [], rec = i.mod.recipes || []; if (rec.length === 1) { rec[0].name = name; const r = B.recipes().find(r => (r.id || r.gives) === (rec[0].id || rec[0].gives)); if (r) r.name = name; } if (its.length === 1) { its[0].name = name; const b = B.blueprint(its[0].id); if (b) b.name = name; } store.save(); index = null; change('rename'); return true; };
-  mk.forget = id => { const i = store.forget(id); if (!i) return false; B.remove(id); index = null; change('forget'); return true; };
+  mk.forget = id => { const i = store.forget(id); if (!i) return false; tossed.add(id); B.remove(id); index = null; change('forget'); return true; };
   mk.toggle = (id, on) => { const i = store.find(id); if (!i) return false; on ??= !i.on; if (on) { const r = B.install(quiet(i.mod)); if (!r.ok) { i.why = r.why; change('toggle'); return false; } i.why = ''; } else B.remove(id); i.on = on; store.save(); index = null; change('toggle'); return true; };
   mk.share = async id => { const i = store.find(id) || (mk.now?.mod?.id === id ? { mod: mk.now.mod } : null); return i ? pack({ v: 1, mod: i.mod }) : ''; };
   // A code from somebody else is looked at exactly like an answer from Claude: checked, tried, shown, and only then taken.
@@ -124,7 +165,7 @@ export function createMaker(ctx, opt = {}) {
   mk.plan = w => {
     const now = S.hour(); let to = null, title = '', until = null, max = null, say = ''; if (w.kind === 'dusk') w = { kind: 'hour', hour: SUN.dusk + .15, word: 'dark' }; if (w.kind === 'light') w = { kind: 'hour', hour: SUN.first, word: 'first light' };
     if (w.kind === 'hour') { let h = w.hour; if (!w.ap && !w.word && h < 12 && ahead(h) > ahead(h + 12)) h += 12; to = h % 24; title = w.word ? `Until ${w.word}` : `Until ${clockText(to)}`; } else if (w.kind === 'for') { if (!(w.hours > 0) || w.hours > 24) return null; to = (now + w.hours) % 24; title = `For ${secs(w.hours * 3600)}`; } else if (w.kind === 'shift') { const h = mk.nextShift(); if (h === null) return null; to = (h + .25) % 24; title = 'Until the shift has changed'; }
-    else if (w.kind === 'guards') { if (!B.language && !ctx.clock?.skip) return null; until = '!any("kind:guard", "place:farm", 90)'; max = 12; title = 'Until the guards have left'; say = 'If they stay, you wake after twelve hours.'; } else if (w.kind === 'rain' || w.kind === 'dry') { until = w.kind === 'rain' ? 'world.rain > .25' : 'world.rain < .05'; max = 10; title = w.kind === 'rain' ? 'Until it rains' : 'Until the rain is over'; say = 'Ten hours at most.'; } else return null;
+    else if (w.kind === 'guards') { /* JOINS: they never all go. At midnight three guards go in for good and all but one of the people who steer the machines go home (mission/crew.js, teleop.js): that is what you wait for */ if (!B.language && !ctx.clock?.skip) return null; if (now >= .3 && now < 5.5) { to = (now + 1) % 24; title = 'For an hour'; say = `The night shift is on already: fewer than now they will not be, and at six the others come back. An hour makes it ${clockText(to)}.`; } else { to = .3; title = 'Until the guards have left'; say = `At midnight three of them go in for good and most of the people who steer the machines drive home. You wake at ${clockText(to)}, when they are gone.`; } } else if (w.kind === 'rain' || w.kind === 'dry') { until = w.kind === 'rain' ? 'world.rain > .25' : 'world.rain < .05'; max = 10; title = w.kind === 'rain' ? 'Until it rains' : 'Until the rain is over'; say = 'Ten hours at most.'; } else return null;
     const all = to !== null ? ahead(to) : max, most = Math.min(24, (ctx.matter?.limits?.time || 12 * 3600) / 3600), hours = Math.min(all, most), L = mk.meanwhile(hours); if (all > most + .01) { say = `It is ${clockText(now)} now. ${secs(most * 3600)} is the most you can wait in one go, that is until ${clockText(now + most)}.`; to = null; max = most; } return { kind: w.kind, title, to, until, max, hours, line: L, wake: WAKE, say: `${say || (w.kind === 'for' ? `It is ${clockText(now)} now, so until ${clockText(to)}.` : '') || `It is ${clockText(now)} now. ${title.replace(/^U/, 'u').replace(/^F/, 'f').replace(/^./, c => c.toUpperCase())} makes ${secs(hours * 3600)}.`} You wake if somebody finds you.` };
   };
   // What is known to happen in the hours ahead: sun, shifts, weather, your own fires.
@@ -139,6 +180,8 @@ export function createMaker(ctx, opt = {}) {
   function join() {
     const M = ctx.matter; if (!M || M._maker) return; M._maker = true; ctx.events?.on('matter:note', d => mk.note(d?.text, { by: 'it' })); ctx.events?.on('matter:tell', d => { mk.told = line(d?.text, 160); change('tell'); });
     const boot = () => { if (!B.language) return; for (const i of store.data.items) { if (!i.on) continue; let live = (i.mod.rules || []).length > 0; actions(i.mod, (a, w) => { if (w === 'world') live = true; }); if (live) { i.on = false; continue; } const r = B.install(quiet(i.mod)); if (!r.ok) { i.on = false; i.why = r.why; } } index = null; change('boot'); }; Promise.resolve(M.ready).then(boot, () => {});
+    // JOINS: "Go back" brings the world's list of creations as it was then; the notebook is right about which ones you have switched on or thrown away since
+    ctx.events?.on('restored', () => { const have = new Set(B.installed()); for (const i of store.data.items) { if (i.on && !have.has(i.id)) { const r = B.install(quiet(i.mod)); if (!r.ok) { i.on = false; i.why = r.why; } } else if (!i.on && have.has(i.id)) B.remove(i.id); } for (const id of tossed) if (have.has(id) && !store.find(id)) B.remove(id); index = null; B.last = null; change('boot'); });
   }
   mk.update = dt => { if (ctx.matter && !ctx.matter._maker) join(); mk.panels.update(dt); };
   mk.explain = explain; mk.own = own; mk.article = article; mk.dispose = () => { mk.stop(); store.flush(); };

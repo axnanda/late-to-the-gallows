@@ -7,7 +7,7 @@ export const L = { GROUND: 1, STATIC: 2, THING: 4, DEBRIS: 8, PLAYER: 16, VEHICL
 const groups = (me, others) => (me << 16 | others) >>> 0;
 export const GROUPS = {
   ground: groups(L.GROUND, 0xffff), static: groups(L.STATIC, 0xffff), thing: groups(L.THING, 0xffff & ~L.SENSOR), debris: groups(L.DEBRIS, L.GROUND | L.STATIC | L.THING | L.VEHICLE), player: groups(L.PLAYER, 0xffff & ~(L.DEBRIS | L.SENSOR)),
-  vehicle: groups(L.VEHICLE, 0xffff & ~L.SENSOR), person: groups(L.PERSON, 0xffff & ~(L.SENSOR | L.GROUND | L.STATIC)), held: groups(L.THING, 0), solids: groups(0xffff, L.GROUND | L.STATIC | L.THING), all: groups(0xffff, 0xffff & ~(L.PLAYER | L.SENSOR)), walk: groups(L.PLAYER, L.STATIC | L.THING | L.VEHICLE),
+  vehicle: groups(L.VEHICLE, 0xffff & ~L.SENSOR), person: groups(L.PERSON, 0xffff & ~(L.SENSOR | L.GROUND | L.STATIC)), held: groups(L.THING, 0), slip: groups(L.DEBRIS, L.GROUND | L.STATIC), solids: groups(0xffff, L.GROUND | L.STATIC | L.THING), all: groups(0xffff, 0xffff & ~(L.PLAYER | L.SENSOR)), walk: groups(L.PLAYER, L.STATIC | L.THING | L.VEHICLE),
 };
 let RP = null;
 export async function loadRapier(bytes) {                                  // bytes: only for node tests
@@ -52,8 +52,8 @@ export function createPhysics(R, ctx) {
   const clampV = x => x > 40 ? 40 : x < -40 ? -40 : x;
   phys.walker = (o = {}) => {
     const r = o.r ?? .28, kcc = world.createCharacterController(.02); kcc.setApplyImpulsesToDynamicBodies(true); kcc.setCharacterMass(o.mass ?? 85); kcc.setMaxSlopeClimbAngle(50 * Math.PI / 180); kcc.setMinSlopeSlideAngle(58 * Math.PI / 180); kcc.enableAutostep(.4, .12, false); kcc.enableSnapToGround(.3);
-    const body = phys.body(R.RigidBodyDesc.kinematicPositionBased()), col = phys.make(R.ColliderDesc.capsule(.6, r).setCollisionGroups(GROUPS.player), body, { kind: 'actor', actor: o.actor || null }), pos = V(), d = V(), m = V(), hit = { translationDeltaApplied: V(), translationDeltaRemaining: V(), witness1: V(), witness2: V(), normal1: V(), normal2: V(), toi: 0 };
-    const W = { body, col, kcc, pos, height: 1.78, vy: 0, grounded: true, on: 'ground', thing: null, bumped: null, out: { pos, grounded: true, on: 'ground', thing: null, wall: null } }; let half = .6;
+    const body = phys.body(R.RigidBodyDesc.kinematicPositionBased()), col = phys.make(R.ColliderDesc.capsule(.6, r).setCollisionGroups(GROUPS.player), body, { kind: 'actor', get actor() { return o.actor && !o.actor.gone ? o.actor : phys.you?.() || null; } }), pos = V(), d = V(), m = V(), hit = { translationDeltaApplied: V(), translationDeltaRemaining: V(), witness1: V(), witness2: V(), normal1: V(), normal2: V(), toi: 0 };
+    phys.youBody = body; const W = { body, col, kcc, pos, height: 1.78, vy: 0, grounded: true, on: 'ground', thing: null, bumped: null, out: { pos, grounded: true, on: 'ground', thing: null, wall: null } }; let half = .6;
     const UP = { x: 0, y: 0, z: 0 }, still = Q(), vel = V(), REACH = .42; let perch = null, lost = 0, far = .14, floor = null; const ride = V(), spot = V(), foot0 = V(), own1 = V(); let was0 = -1;                      // floor: the moving thing under the feet (a raft, a truck bed, a sled); ride: how fast it goes there
     // How high is the floor just ahead, seen from above? 0 = no step there.
     const stepAt = (ux, uz) => { for (far = .14; far < .3; far += .1) { const h = stepTry(ux, uz, .22) || stepTry(ux, uz, REACH); if (h) return h; } return 0; }, stepTry = (ux, uz, most) => { const shape = new R.Capsule(half, r * .96), p = UP, cast = (vx, vy, vz, max) => { vel.x = vx; vel.y = vy; vel.z = vz; return world.castShape(p, still, vel, shape, 0, max, true, undefined, GROUPS.walk, col, body); };
@@ -89,7 +89,7 @@ export function createPhysics(R, ctx) {
     const ray = new R.Ray(V(), V(0, -1, 0)); W.ledge = (dx, dz, reach = .75, max = 2.2) => {
       for (const f of [reach, reach * .6]) { ray.origin.x = pos.x + dx * f; ray.origin.y = pos.y + max + .1; ray.origin.z = pos.z + dz * f; const h = world.castRayAndGetNormal(ray, max - .3, false, undefined, GROUPS.walk, col); if (!h || h.normal.y < .7) continue; const y = ray.origin.y - (h.timeOfImpact ?? h.toi), up = y - pos.y; if (up < .42 || up > max) continue;
         let ok = true; world.intersectionsWithShape({ x: ray.origin.x, y: y + .62, z: ray.origin.z }, Q(), new R.Capsule(.28, r * .8), c => { if (own.get(c.handle)?.kind !== 'actor') ok = false; return ok; }, undefined, GROUPS.walk, col); if (ok) return { x: ray.origin.x, y, z: ray.origin.z, up }; } return null; };
-    W.free = () => { world.removeCharacterController(kcc); phys.dropBody(body); }; W.enable = on => body.setEnabled(on); return W;
+    W.free = () => { if (phys.youBody === body) phys.youBody = null; world.removeCharacterController(kcc); phys.dropBody(body); }; W.enable = on => body.setEnabled(on); return W;
   };
 
   // Nearest solid along a ray. mask: a GROUPS value. Fills and returns `hitOut` or null.

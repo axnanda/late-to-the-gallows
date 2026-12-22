@@ -3,16 +3,17 @@
 import * as THREE from 'three';
 import { createEvents } from './events.js'; import { createInput } from './input.js'; import { createGfx } from './gfx.js'; import { createTerrain } from './terrain.js'; import { createForest } from './forest.js'; import { createSite } from './site.js'; import { createDrones } from './drones.js';
 import { createPeople } from './people.js'; import { createGuns } from './guns.js'; import { createVehicles } from './vehicles.js'; import { createPlayer } from './player.js'; import { createMission, pickupSpot } from './mission.js';
-import { createAudio } from './audio.js'; import { createHud } from './hud.js'; import { createLoadout, loadTopo, paperMap } from './loadout.js'; import { createKit } from './kit.js'; import { createTitle, loadSettings } from './title.js';
+import { createAudio } from './audio.js'; import { createHud } from './hud.js'; import { createLoadout, loadTopo, paperMap } from './loadout.js'; import { createKit } from './kit.js'; import { createTitle, loadSettings } from './title.js'; /* SPEED: */ import * as machine from './gfx/measure.js';
+/* XBOX: */ import { wire } from './xbox.js';
 
 const q = new URLSearchParams(location.search), canvas = document.getElementById('view'), fadeEl = document.getElementById('fade'), settings = loadSettings();
 /* ENGINE: the address decides */ const forced = q.has('level') ? settings.quality = +q.get('level') : null;
-const quality = { level: forced ?? settings.quality };
+/* SPEED: -1 = the game finds out itself */ const own = v => v >= 0 ? v : machine.level() ?? 1, quality = { level: forced ?? own(settings.quality) };
 const sorry = t => { const p = document.getElementById('sorry'); p.textContent = t; p.style.display = 'grid'; fadeEl.style.opacity = 1; };
 const probe = document.createElement('canvas').getContext('webgl2'); if (!probe) { sorry('This game needs WebGL 2, and this browser has it switched off. Try the latest Chrome or Safari, with hardware acceleration on.'); throw new Error('no WebGL 2'); } probe.getExtension('WEBGL_lose_context')?.loseContext();
 const gfx = createGfx(canvas, quality, { fast: q.has('fast'), fixed: q.has('fixed') }), events = createEvents(), input = createInput(canvas);
 const ctx = { THREE, gfx, renderer: gfx.renderer, scene: gfx.scene, camera: gfx.camera, sun: gfx.sun, quality, events, input, settings, keepClear: [], targets: [], state: { time: 0, wind: { x: .8, z: .55, strength: .8 } }, dt: 0, manual: q.has('manual') };
-const { camera } = gfx;
+const { camera } = gfx; /* SHIP: pictures marked `late` wait until the title is ready */ if (gfx.textures) gfx.textures.after = gfx.later;
 
 // A part that may be missing or fail: the reason goes to the console, the game goes on.
 const part = (file, make) => import('./' + file).then(make).catch(e => { console.warn('part missing:', file, e?.message || e); return null; });
@@ -21,8 +22,8 @@ ctx.fade = (s, f) => { fadeEl.style.transitionDuration = s / 2 + 's'; fadeEl.sty
 /* ARMORY: what you carry, wear and feel */ ctx.kit = createKit(ctx);
 const audio = ctx.audio = createAudio(ctx), title = createTitle(ctx);
 let M = null, paused = false, ready = false, last = performance.now();
-const apply = (k, v) => {
-  if (k === 'quality') { quality.level = v; gfx.setQuality(v); ctx.forest?.setQuality?.(v); }
+const applied = {}; const apply = (k, v) => {
+  if (k === 'quality') { v = own(v); if (v === gfx.quality && k in applied) return; quality.level = v; gfx.setQuality(v); ctx.forest?.setQuality?.(v); if (ctx.forest) applied.quality = v; }
   if (k === 'sensitivity') input.sensitivity = v;
   if (k === 'invert') input.invert = v;
   if (k === 'subtitles' && ctx.hud) ctx.hud.subtitles = v;
@@ -33,6 +34,7 @@ const applyAll = S => { for (const k in S) if (k !== 'quality' || forced === nul
 
 // Honest loading: count the bytes that have really arrived. The first time an estimate, later what this browser really loaded.
 let TOTAL = 97e6, got = 0, what = 'the hill'; try { TOTAL = +localStorage.getItem('livefree-bytes') || TOTAL; } catch { /* private window */ }
+/* SHIP: the package knows its total and counts every byte as it arrives (tools/ship/open.js) */ if (window.arrived) { const A = window.arrived; TOTAL = A.total; A.on = () => { got = A.got; if (!ready) title.progress(Math.min(got, TOTAL), TOTAL, what); }; A.on(); } else
 try { new PerformanceObserver(l => { for (const e of l.getEntries()) got += e.encodedBodySize || e.decodedBodySize || 0; if (!ready) title.progress(Math.min(got, TOTAL), Math.max(TOTAL, got), what); }).observe({ type: 'resource', buffered: true }); } catch { /* the bar just stays still */ }
 
 /* MISSION: the title, also when coming back to it from the pause card */
@@ -43,7 +45,7 @@ ctx.toTitle = () => title.show({
 });
 
 async function load() {
-  ctx.toTitle(); fadeEl.style.opacity = .0; input.enable(false);
+  /* SHIP: "One moment" stood there until now */ fadeEl.replaceChildren?.(); ctx.toTitle(); fadeEl.style.opacity = .0; input.enable(false);
   const T = ctx.terrain = createTerrain(ctx); await Promise.all([gfx.ready, T.ready]);
   /* LIGHT: the light looks up the crowns, the ground and the weather here */ gfx.world?.(ctx);
   /* MISSION: one clock and one weather for all, before anybody needs them */
@@ -70,12 +72,15 @@ async function load() {
   audio.bind(events); ctx.hud.bind(events); ctx.hud.show(false); applyAll(settings); M.setup(); M.shade(); await M.lighten(); await paperMap(ctx);
   /* ENGINE: shaders and pictures of everything that is not in the scene yet */
   if (gfx.warmUp && (!q.has('manual') || q.has('warm'))) { what = 'the light'; for (const id of Object.values(ctx.kit?.load?.guns || {})) try { gfx.warm?.(ctx.guns.model(id)); } catch { /* it compiles when it is first shown */ } await gfx.warmUp(k => title.progress(k * 100, 100, what)).catch(e => console.warn('warm-up', e)); }
+  /* SPEED: the first time here: how fast is this machine? The answer is kept */ if (forced === null && settings.quality < 0 && machine.level() === null && !q.has('manual')) { what = 'the picture'; try { await machine.tryOut(gfx); applyAll({ quality: -1 }); gfx.warmth.done && gfx.render(0); } catch (e) { console.warn('not measured', e); } }
   /* MATTER: every building has worked out what holds what, before you can break it */ await ctx.matter?.stress?.drain?.();
-  await new Promise(r => setTimeout(r, 60)); ready = true; title.ready();
+  await new Promise(r => setTimeout(r, 60)); ready = true; performance.mark?.('ready'); title.ready();
+  /* SHIP */ window.arrived?.drop?.();
   /* ENGINE: what may come later comes now */ gfx.goOn?.(); try { localStorage.setItem('livefree-bytes', String(Math.round(got))); } catch { /* private window */ }
+  /* SPEED: "Measure this machine" in the options */ ctx.measure = () => part('bench.js', m => m.runBench(LF, 'menu')); ctx.machine = machine;
   /* ENGINE: ?bench */ if (q.has('bench')) { window.LF = LF; part('bench.js', m => m.runBench(LF, q.get('bench'))); }
 }
-let live = false, view = 0;
+let live = false, view = 0, beat = 0;
 // The opening view: from behind the van, out over the valley.
 function lookout(dt) { view += dt; const T = ctx.terrain, S = T.start, x = S.x ?? S[0], z = S.z ?? S[1], k = Math.sin(view * .05) * .5, cx = x + 9.5 + k * 1.2, cz = z - 5.5, y = T.height(cx, cz) + 1.75; camera.position.set(cx, y, cz); camera.lookAt(x - 14 + k * 3, y - 1.1, z + 34); camera.fov = 46; camera.updateProjectionMatrix(); }
 
@@ -91,9 +96,10 @@ function pause() {
 }
 function resume(quiet) { paused = false; audio.suspend?.(false); input.enable(true); input.flush(); if (quiet !== true) input.lock(); last = performance.now(); }
 document.addEventListener('visibilitychange', () => { if (document.hidden && M?.phase === 'play' && !paused) pause(); });
+/* XBOX: a console that goes to sleep, and a browser that wants one press before there is sound */ wire(ctx, { pause: () => { if (M?.phase === 'play' && !paused) pause(); }, playing: () => M?.phase === 'play' && !paused });
 
 function step(dt) {
-  /* MISSION: the slow second when somebody is sure of you (an option) */ dt *= M?.pace ?? 1;
+  /* MISSION: the slow second when somebody is sure of you (an option) */ dt *= M?.pace ?? 1; /* WORLD: a wish may slow the world */ if (M?.phase === 'play' && !paused && ctx.matter?.flow) dt *= ctx.matter.flow();
   ctx.state.time += dt; ctx.time = ctx.state.time; ctx.dt = dt; input.poll(dt); const wind = ctx.state.wind, phase = M?.phase;
   /* MISSION: the weather writes the wind */ if (ctx.weather) { if (phase !== 'play') ctx.weather.update(dt); } else wind.strength = .45 + (.5 + .5 * Math.sin(ctx.time * .23) * Math.sin(ctx.time * .071 + 1)) * .6;
   if (!live) return;
@@ -118,7 +124,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   /* ENGINE: an even 60 on a 120 Hz screen */ if (gfx.pace?.skip?.(now)) return;
   const raw = (now - last) / 1000; last = now; const dt = Math.min(.05, Math.max(.001, raw)); if (ctx.manual) return;
-  step(dt); if (live) gfx.render(paused ? 0 : dt); input.flush();
+  step(dt); if (live) gfx.render(paused ? 0 : dt); input.flush(); /* SPEED: */ if (M?.phase === 'play' && !paused && ++beat % 120 === 0) if (machine.settle(gfx, forced === null && settings.quality < 0)) apply('quality', -1);
 }
 addEventListener('resize', () => gfx.resize());
 const LF = { ctx, gfx, step, THREE, get M() { return M; }, get ready() { return ready; }, input, audio, settings }; if (q.has('dev')) window.LF = LF;

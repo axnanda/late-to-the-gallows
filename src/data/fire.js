@@ -13,7 +13,7 @@ export default {
     { id: 'raw_meat', name: 'Raw meat', tags: ['food', 'raw'], carry: 'hand', parts: [{ id: 'cut', shape: 'chunk', size: [.17, .05, .12], at: [0, .025, 0], mat: 'raw_meat' }] },
     { id: 'cooked_meat', name: 'Cooked meat', tags: ['food', 'cooked'], carry: 'hand', parts: [{ id: 'cut', shape: 'chunk', size: [.15, .045, .1], at: [0, .023, 0], mat: 'cooked_meat' }] },
     { id: 'beans', name: 'Can of beans', tags: ['food', 'cooked'], carry: 'hand', parts: [{ id: 'can', shape: 'can', size: [.075, .11, .075], at: [0, .055, 0], kg: .45, mat: 'sheetmetal', color: '#7a2f22' }] },
-    { id: 'spit', name: 'Roasting spit', tags: ['campfire_gear'], carry: 'no', place: { on: 'ground' }, sockets: { hook: { at: [0, .56, 0] } }, parts: [{ id: 'fork', shape: 'stick', from: [-.55, -.12, 0], to: [-.55, .62, 0], d: .035, mat: 'greenwood', row: { n: 2, step: [1.1, 0, 0] } }, { id: 'bar', shape: 'stick', from: [-.68, .64, 0], to: [.68, .64, 0], d: .026, mat: 'greenwood' }] },
+    { id: 'spit', name: 'Roasting spit', tags: ['campfire_gear'], carry: 'no', place: { on: 'ground' }, sockets: { hook: { at: [0, .56, 0], holds: '#food' } }, parts: [{ id: 'fork', shape: 'stick', from: [-.55, -.12, 0], to: [-.55, .62, 0], d: .035, mat: 'greenwood', row: { n: 2, step: [1.1, 0, 0] } }, { id: 'bar', shape: 'stick', from: [-.68, .64, 0], to: [.68, .64, 0], d: .026, mat: 'greenwood' }] },
   ],
   materials: [{ id: 'raw_meat', like: 'flesh', tags: ['food', 'raw'], name: 'raw meat' }, { id: 'cooked_meat', like: 'flesh', tags: ['food', 'cooked'], name: 'cooked meat', color: '#5e3820' }],
   recipes: [

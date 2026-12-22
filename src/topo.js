@@ -7,8 +7,8 @@ const lerp = (a, b, t) => a + (b - a) * t;
 // Heights on a 4 m grid (lightly smoothed so contours run clean), open ground, roads and brooks.
 export const loadTopo = (ctx = {}) => dataP ||= readTopo(ctx);
 async function readTopo(ctx) {
-  const base = new URL('../assets/terrain/', import.meta.url), T = ctx.terrain;
-  const info = await (await fetch(new URL('terrain.json', base))).json(), [hb, mb] = await Promise.all(['height.bin', 'mask.bin'].map(async f => (await fetch(new URL(f, base))).arrayBuffer()));
+  const at = f => new URL('../assets/terrain/' + f, import.meta.url), T = ctx.terrain, kept = T?.files; if (T) T.files = null;      // SHIP: the ground has read the same three files a moment ago
+  const [info, hb, mb] = kept || [await (await fetch(at('terrain.json'))).json(), ...await Promise.all(['height.bin', 'mask.bin'].map(async f => (await fetch(at(f))).arrayBuffer()))];
   const n = info.n, k = (n - 1) / (N - 1), raw = new Uint16Array(hb), mask = new Uint8Array(mb), s = (info.max - info.min) / 65535, h = new Float32Array(N * N), open = new Float32Array(N * N);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { let a = 0, w = 0; for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) { const jj = Math.max(0, Math.min(n - 1, j * k + y)), ii = Math.max(0, Math.min(n - 1, i * k + x)), g = (3 - Math.abs(x)) * (3 - Math.abs(y)); a += raw[jj * n + ii] * g; w += g; } h[j * N + i] = info.min + a / w * s; open[j * N + i] = mask[(j * k * n + i * k) * 2 + 1] / 255; }
   const P = p => ({ x: p.x ?? p[0], z: p.z ?? p[1] }); data = { h, open, min: info.min, max: info.max, roads: (T?.roads || info.roads).map(r => r.map(P)).map((r, i, all) => i ? [all[0][all[0].length - 1], ...r] : r), start: P(info.start), site: P(info.site) }; data.brooks = brooks(h); data.farm = farm(ctx, data); return data;

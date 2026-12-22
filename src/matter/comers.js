@@ -3,6 +3,7 @@
 //   M.comers.call(id, {x, z}, yaw)      -> the actor, or null with a word to the player
 //   .clear() .pack() .load(list)        with the world
 import { V, clamp } from './math.js';
+import { LISTS } from './words.js';
 const PEOPLE = { guard: 'guard', dummy_guard: 'guard', officer: 'officer' }, BOTS = { robot: 'biped', dummy_robot: 'biped', hound: 'hound', dog: 'hound', drone: 'hunter' }, MOST = { people: 8, bots: 6, cars: 4 };
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), n2 = x => Math.round(x * 100) / 100;
 
@@ -35,7 +36,7 @@ export function createComers(M) {
   function bot(id, p, yaw, o = {}) {
     const type = BOTS[id], RB = ctx.robots, q = o.exact ? p : spot(p, .4); if (!RB?.make || !q) return null; const R = RB.make(type, { x: q.x, z: q.z, y: M.height(q.x, q.z), yaw, id, name: id === 'dog' || id === 'hound' ? 'the dog' : id === 'drone' ? 'the flyer' : 'the robot' }), a = R.join?.(M); if (!a) { R.dispose?.(); return null; } if (id === 'dog') a.tags.add('dog');
     const fly = type === 'hunter', W = { x: q.x, z: q.z, path: null, pathAt: 0, pathOk: false, walker: 0 }, J = a.job = { k: o.job || (fly ? 'stay' : 'stay'), at: o.at || { x: q.x, z: q.z }, who: null }; let t = Math.random() * .3, goal = null, asked = null, bite = 0;
-    R.onSay = (k, d = {}) => { J.k = k; J.who = d.who || null; if (d.at) J.at = { x: d.at.x, z: d.at.z }; J.run = !!d.run; if (k === 'sit') R.drive.stance = 'sit'; else if (R.drive.stance === 'sit') R.drive.stance = 'stand'; R.link = k === 'sleep' ? 'lost' : 'idle'; };
+    R.onSay = (k, d = {}) => { if (!LISTS.order.includes(k)) return;   /* 'believe', 'pinned', 'loose' are no jobs */ J.k = k; J.who = d.who || null; if (d.at) J.at = { x: d.at.x, z: d.at.z }; J.run = !!d.run; if (k === 'sit') R.drive.stance = 'sit'; else if (R.drive.stance === 'sit') R.drive.stance = 'stand'; R.link = k === 'sleep' ? 'lost' : 'idle'; };
     const whom = () => { const w = J.who || M.actors.player; return w?.pos ? (typeof w.pos === 'function' ? w.pos(T) : w.pos) : w; };
     a.think = dt => {
       const D = R.drive, L = R.pos; W.x = L.x; W.z = L.z; if (R.dead || R.link === 'lost') { D.speed = D.turn = 0; return; }
@@ -69,8 +70,8 @@ export function createComers(M) {
   C.known = id => !!(PEOPLE[id] || BOTS[id] || ctx.vehicles?.TYPES?.[id]);
   C.clear = () => { for (const l of [men, bots, cars]) for (const a of [...l]) if (!driven(a)) a.vanish(); };
   // The mission keeps the men and the cars of its own list; what was called keeps its name, so that nobody comes twice.
-  const row = a => { const p = a.pos(V()); return { id: a.came, x: n2(p.x), z: n2(p.z), yaw: n2(a.yaw()), mod: a.mod || undefined, side: a.memo?.side, uid: a.ref?.id && PEOPLE[a.came] ? a.ref.id : undefined, hp: PEOPLE[a.came] ? a.ref.hp : undefined, health: cars.includes(a) ? a.ref.health : undefined, car: cars.includes(a) && a.ref.save && a.ref.restore ? a.ref.save() : undefined, job: a.job?.k, at: a.job?.at, trust: a.memo?.trust }; };
+  const row = a => { const p = a.pos(V()); return { id: a.came, x: n2(p.x), z: n2(p.z), yaw: n2(a.yaw()), mod: a.mod || undefined, side: a.memo?.side, uid: a.ref?.id && PEOPLE[a.came] ? a.ref.id : undefined, hp: PEOPLE[a.came] ? a.ref.hp : undefined, health: cars.includes(a) ? a.ref.health : undefined, car: cars.includes(a) && a.ref.save && a.ref.restore ? a.ref.save() : undefined, job: a.job?.k, at: a.job?.at, trust: +M.lang.get(a, 'trust') || undefined }; };
   C.pack = () => [...men, ...bots, ...cars].filter(a => !a.gone && (a.state?.alive !== false || cars.includes(a))).map(row);          // a wreck that was called comes back as a wreck
-  C.load = l => { for (const e of l || []) { if (cars.some(a => a.came === e.id && driven(a))) continue; const a = C.call(e.id, e, e.yaw, { ...e, exact: true }); if (!a) continue; a.mod = e.mod || null; if (e.side) a.memo.side = e.side; if (e.trust) a.memo.trust = e.trust; } };
+  C.load = l => { for (const e of l || []) { if (cars.some(a => a.came === e.id && driven(a))) continue; const a = C.call(e.id, e, e.yaw, { ...e, exact: true }); if (!a) continue; a.mod = e.mod || null; if (e.side) a.memo.side = e.side; if (e.trust) M.rules.write(a, 'trust', e.trust); } };
   return C;
 }

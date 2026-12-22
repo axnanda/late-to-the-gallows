@@ -28,7 +28,7 @@ export function createLight(o) {
   const S = Object.assign({}, U, { sunDir: { value: sunDir }, sunCol: { value: sunCol }, horizonTex: { value: horizon }, noiseTex: { value: noise }, time: { value: 0 }, skyTex: { value: skyTex }, cloudTex: { value: black }, lSunUp: v3(0, 1, 0), lMoon: v3(0, -1, 0), lCloudSun: v3(), lCloudSky: v3(1, 1, 1), lCloud: v4(0, 0, 0, 0), lSky: v4(0, 0, 1, 0),
     lFogC: v3(1, 1, 1), lAmbG: v3(.2, .15, .1), lEye: v4(.5, .7, 3, 0), lPrint: v4(1.12, 1.04, 1.1, .3), lLift: v3(1, 1, 1), lGain: v3(1, 1, 1), lGal: v3(0, 1, 0),
     lLampP: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, lLampC: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, lLampD: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, lLampN: { value: 0 } });
-  const L = { shared: S, uniforms: U, hour: 16.33, day: 0, key: 1, shadows: 2, sun: {}, moon: {}, weather: { cloud: .22, rain: 0, fog: 0, wind: .4, wet: .1, frost: 0 }, onSun: null, onEnv: null, night: 0 };
+  const L = { shared: S, uniforms: U, hour: 16.33, day: 0, key: 1, shadows: 2, sun: {}, moon: {}, weather: { cloud: .22, rain: 0, fog: 0, wind: .4, wet: .1, frost: 0, snow: 0, snowcover: 0 }, onSun: null, onEnv: null, night: 0 };
   const W = L.weather, to = { ...W }, from = { ...W }; let blend = 1, over = 0, dirty = 3, ctx = null, envAge = 1e9, envWant = true, sunWas = new V3(), keyWas = '', turn = .31, soak = W.wet, told = false;                      // told: whoever makes the weather also says how wet things are
 
   // ---- the sky you see ----
@@ -54,7 +54,7 @@ export function createLight(o) {
       for (let k = 0; k < 3; k++) g2[q + k] = mix(c3[k] * K * tint[k], l0, pale) * n + nite * (.0125 * g * [.50, .74, 1.30][k] + mo * .015 * g * [.62, .82, 1.15][k]) + .0004; } yield; }
     grid2 = grid; grid = g2; refAz = s.az * RAD; for (let i = 0; i < GW * GH; i++) { for (let k = 0; k < 3; k++) skyData[i * 4 + k] = half(grid[i * 3 + k]); skyData[i * 4 + 3] = 0x3c00; } skyTex.needsUpdate = true; S.lSky.value.x = refAz;
   }
-  const finish = n => { while (job && n-- > 0) if (job.next().done) { job = null; ambient(); envWant = true; dirty |= 2; } };
+  const finish = n => { while (job && n-- > 0) if (job.next().done) { job = null; ambient(); dirty |= 2; } };
   // horizon colours for haze: averaged over 60 degrees, low in the sky; under a closed sky all the same
   function horizonRow(grey, oc) {
     const low = mix(1, .26, sm(5, -2, L.sun.el));                                    // once the sun is down the air near the ground lies in the shadow of the earth: hills stand dark against the glow
@@ -98,14 +98,17 @@ export function createLight(o) {
     const f = W.fog; U.lFog.value.set(2.4e-3 * f * f + 1.1e-3 * W.rain, mix(260, 900, sm(.4, 1, f)), 0, 0);
     { const T = L.temp ?? 9 - 8 * sm(8, -12, s.el) - 3 * W.frost + 3 * W.cloud * sm(0, -12, s.el); L.cold = sm(9.5, 2.5, T); }                                                       // breath shows from about 8 degrees down
     // wet, frost
-    U.lWet.value.set(clamp(soak), W.rain, clamp(W.frost) * (1 - sm(.1, .4, soak)), clamp(sm(.35, 1, soak)));
+    const lies = clamp(W.snowcover || 0); U.lWet.value.set(clamp(soak) * (1 - lies * .7), W.rain, lies > .02 ? 1 + lies : clamp(W.frost) * (1 - sm(.1, .4, soak)), clamp(sm(.35, 1, soak)) * (1 - lies));          /* WORLD: z: 0..1 frost, 1..2 snow that lies */
     // the eye: a lower key as the light goes, so that dusk looks like dusk; the print: softer under cloud, little colour at night
     const du = sm(3, -5, s.el), key = mix(mix(mix(.56, .51, C.z), .36, du), .12 + .02 * L.moonK, n), cap = mix(mix(mix(3.6, 3.0, C.z), 3.4, du), 4.6, n); S.lEye.value.set(key, .7, cap, n);
     S.lPrint.value.set(mix(mix(1.07, 1.05, C.z), 1.03, n), 1.04, mix(mix(1.13, 1.03, C.z), .56, n), .30); S.lLift.value.set(mix(.995, .97, Math.max(n, du * .5)), 1, mix(1.01, 1.05, Math.max(n, du * .5))); S.lGain.value.set(mix(1.02, 1, C.z), 1, mix(.98, 1, C.z));
     ambient();
     const moved = sunWas.dot(sunDir) < Math.cos(.2 * RAD) || keyWas !== isSun + ':' + L.shadows; if (moved) { const big = keyWas !== isSun + ':' + L.shadows; sunWas.copy(sunDir); keyWas = isSun + ':' + L.shadows; farSunDirty = true; L.onSun?.(big); }
-    dirty |= 2; envWant = true;
+    dirty |= 2;
+    // JOINS: the clock moves the sun every 3.6 s; what shiny things mirror is made anew only when that would be seen: a degree of sun, or other weather, and not twice in 15 s (unless somebody is in a hurry)
+    const sig = [sunDir.x * 57.3, sunDir.y * 57.3, sunDir.z * 57.3, C.x * 25, C.y * 25, C.z * 25, W.fog * 20, W.rain * 20, (L.moonK || 0) * 10, Math.log2(Math.max(k, 1e-6)) * 4]; if (!envSig || L.hurry || sig.some((v, i) => Math.abs(v - envSig[i]) > 1)) { const far = !envSig || sig.some((v, i) => Math.abs(v - envSig[i]) > 6); envSig = sig; envWant = true; if (far) envSoon = true; }
   }
+  let envSig = null, envSoon = true;
 
   // ---- lField: crowns, ground, clouds, far sun, in one texture ----
   const fs = new THREE.Scene(), fsCam = new THREE.OrthographicCamera(), quad = new THREE.Mesh(tri, null); quad.frustumCulled = false; fs.add(quad); fs.matrixWorldAutoUpdate = false;
@@ -133,7 +136,7 @@ export function createLight(o) {
   // ---- surroundings for shiny things ----
   let pm = null, envScene = null, envRT = null;
   L.makeEnv = () => {
-    envWant = false; envAge = 0; if (!pm) { pm = new THREE.PMREMGenerator(renderer); envScene = new THREE.Scene(); envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 20), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.BackSide, vertexShader: 'out vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: G.HEAD + '#define ENV\nuniform vec3 lAmbG;\n' + G.SKY_F, uniforms: { ...S, disc: { value: 0 } }, depthWrite: false, depthTest: false, fog: false, toneMapped: false }))); }
+    envWant = envSoon = false; envAge = 0; if (!pm) { pm = new THREE.PMREMGenerator(renderer); envScene = new THREE.Scene(); envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 20), new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, side: THREE.BackSide, vertexShader: 'out vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: G.HEAD + '#define ENV\nuniform vec3 lAmbG;\n' + G.SKY_F, uniforms: { ...S, disc: { value: 0 } }, depthWrite: false, depthTest: false, fog: false, toneMapped: false }))); }
     const ac = renderer.autoClear, sh = renderer.shadowMap.enabled, was = renderer.getRenderTarget(); renderer.shadowMap.enabled = false; const rt = pm.fromScene(envScene, 0, .1, 100); renderer.shadowMap.enabled = sh; renderer.autoClear = ac; renderer.setRenderTarget(was); scene.environment = rt.texture; envRT?.dispose(); envRT = rt; L.onEnv?.(rt.texture);
   };
 
@@ -145,7 +148,7 @@ export function createLight(o) {
     if (want) { want = false; compute(); } if (job) finish(L.hurry ? 1e9 : 2);
     const c = S.lCloud.value, moving = c.x + c.y > .02 && dt > 0; if (moving) { turn = (turn + dt * (.00006 + .00022 * W.wind)) % 1; c.w = turn; } if (moving && (cloudT2 += dt) > .1) { cloudT2 = 0; dirty |= 2; }
     if (dirty) { if (farSunDirty && fu.farN.value > 2) { farSunDirty = false; draw(mFar, farRT); } dirty = 0; draw(mField, fieldRT); U.lField.value = fieldRT.texture; const p = cloudAt(sunDir.x, sunDir.y, sunDir.z); L.pass = 1 - .5 * (c.x * .45 + c.y * .3); L.sunCloud = 1 - .94 * p; }
-    envAge += dt; if (envWant && envAge > (L.hurry ? .15 : 1.2) && S.cloudTex.value !== black) L.makeEnv();
+    envAge += dt; if (envWant && envAge > (L.hurry ? .15 : envSoon ? 1.2 : 15) && S.cloudTex.value !== black) L.makeEnv();
     stars.update(starTurn(L.hour, L.day), L, camera, o.height?.() || 1080); breath.update(dt, L, ctx, L.cold); rain.update(dt, L, ctx, o.height?.() || 1080, 1); lampsIn(); lampsOut(); if (o.fast) L.eye = eyeGuess();
   };
   // The quick mode has no measuring eye: guess what it would set from the light where the camera stands.
@@ -162,10 +165,11 @@ export function createLight(o) {
   // sun .95, open shade .8, shade in the wood .6, sunset .55, end of dusk .25, moon .2, black wood .06; lamps count. lux = level x 4000 (a game number, not physics).
   const out = { open: 1, conifer: 0, sun: 1, level: 1, lux: 4000 }, LEV = [[.004, .03], [.01, .06], [.03, .12], [.09, .20], [.15, .28], [.35, .58], [.92, .80], [2.8, .95], [6, 1]];
   const eyeLevel = r => { if (r <= LEV[0][0]) return LEV[0][1]; for (let i = 1; i < LEV.length; i++) if (r <= LEV[i][0]) { const [a, x] = LEV[i - 1], [b, y] = LEV[i]; return mix(x, y, Math.log(r / a) / Math.log(b / a)); } return 1; };
+  /* JOINS: roofs. How much of the sky comes in here: the farm's rooms (site.openAt, by its light volume) and the cabins of the woods (places.sky). Under a roof there is that little of the sky and of the sun */ const roofAt = (x, y, z) => { const a = ctx?.site?.openAt?.(x, y, z) ?? 1, b = ctx?.places?.sky?.(x, y, z) ?? 1; return clamp(Math.min(a, b)); };
   L.skyLight = (x, y, z, q = out) => {
     const T = ctx?.terrain, g = T?.height ? T.height(x, z) : y, h = Math.max(0, y - g), m = mean(x, z) || [0, 0], u = sm(4, 20, h); q.conifer = m[1]; q.open = mix(1, mix(mix(.62, .36, m[1]), .95, u), m[0]);
     let sun = L.key > .003 ? 1 : 0; if (sun) { const l = Math.hypot(sunDir.x, sunDir.z) || 1, k = sunDir.y / l; let t = 1; for (let d = 5; d < 110 && t > .02; d += 9) { const X = x + sunDir.x / l * d, Z = z + sunDir.z / l * d, gy = T?.height ? T.height(X, Z) : g, r = y + k * d - gy; if (r < 0) t = 0; else if (r < 19) { const n = mean(X, Z); if (n) t *= 1 - n[0] * (r > 5 ? .42 : .14); } else break; } sun = t * (L.sunCloud ?? 1); }
-    q.sun = sun; const lamps = L.lampsAt?.(x, y, z) || 0; q.level = eyeLevel(lum(up) * q.open + sun * L.key / Math.PI * .55 + lamps / Math.PI); q.lux = q.level * 4000; return q; };
+    const roof = roofAt(x, y, z); q.roof = 1 - roof; if (roof < 1) { q.open *= roof; sun *= roof; } q.sun = sun; const lamps = L.lampsAt?.(x, y, z) || 0; q.level = eyeLevel(lum(up) * q.open + sun * L.key / Math.PI * .55 + lamps / Math.PI); q.lux = q.level * 4000; return q; };
   const seen = { cover: 0, open: 1, sun: 1 }; L.look = (x, y, z) => { const q = L.skyLight(x, y, z), m = mean(x, z); seen.cover = m ? m[0] : 0; seen.open = q.open; seen.sun = q.sun; return seen; };
   L.breath = (x, y, z, dx = 0, dy = 0, dz = 1, k = 1) => breath.puff(x, y, z, dx, dy, dz, k, L);
   L.debug = { fieldRT, farRT, grid: () => grid, hz, fu }; L.up = up; L.refresh = () => { want = true; dirty = 3; };

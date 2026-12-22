@@ -1,0 +1,4 @@
+// PLAYTEST: a map in letters of how much of a person's warmth gets up through the crowns, 20 m a letter. 0 = nothing (hemlock) .. 9 = all of it. R road, M mast, V van.
+import { play } from './world.mjs'; const W = await play({ v: 1 }), { ctx } = W, T = ctx.terrain, F = ctx.forest, m = ctx.site.objectives.relay; W.begin({ seed: 4 });
+for (let z = -340; z <= 520; z += 20) { let s = String(z).padStart(5) + ' '; for (let x = -460; x <= 260; x += 20) s += Math.hypot(x - m.x, z - m.z) < 11 ? 'M' : Math.hypot(x - ctx.player.pos.x, z - ctx.player.pos.z) < 11 ? 'V' : T.roadDist(x, z) < 8 ? 'R' : Math.min(9, Math.floor(F.heat(x, z) * 10)); console.log(s); }
+console.log('trail cams', ctx.brain.units.filter(u => u.kind === 'trailcam' || u.trail_).map(u => u.x.toFixed(0) + ',' + u.z.toFixed(0)).join('  ')); process.exit();

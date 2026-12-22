@@ -47,7 +47,7 @@ export function createLamps(scene, camera, { points = 4, spots = 2, shadows = 0 
     points: P, spots: S, all, adopt, get lit() { return lit; },
     light(o) { const h = new Lamp(o); all.add(h); return h; },
     update(dt, t) {
-      if (!all.size) return; camera.updateMatrixWorld(); pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fr.setFromProjectionMatrix(pm, camera.coordinateSystem, camera.reversedDepth); best.point.length = best.spot.length = 0; lit = 0;
+      if (!all.size && !lit) return; /* one more round after the last lamp has gone: it empties the slots */ camera.updateMatrixWorld(); pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fr.setFromProjectionMatrix(pm, camera.coordinateSystem, camera.reversedDepth); best.point.length = best.spot.length = 0; lit = 0;
       for (const h of all) { if (h.src) mirror(h); if (api.off) continue; if (h.time > 0 && (h.left -= dt) <= 0) { h.free(); continue; } if (bright(h, t) > 0) (h.kind === 'spot' ? best.spot : best.point).push(h); }
       give(P, best.point); give(S, best.spot);
     },

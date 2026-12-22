@@ -1,7 +1,7 @@
 # Downloads every source recording: raw/<key>.<ext>, with author, licence and source kept in raw/meta.json (credits are written from it).
 import os,subprocess,urllib.parse,json,re,sys,csv
 from concurrent.futures import ThreadPoolExecutor
-B='work/audio/'; os.chdir(B)
+B=os.environ.get('NH', '.') + '/audio/'; os.chdir(B)
 R='https://raw.githubusercontent.com/'; L={}; M={}
 def add(key,repo,path,author,lic,src,branch='HEAD'):
     ext=os.path.splitext(path)[1]; L[key]=(R+repo+'/'+branch+'/'+urllib.parse.quote(path),ext); M[key]=dict(author=author,lic=lic,src=src,repo=repo,path=path)

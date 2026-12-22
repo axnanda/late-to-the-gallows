@@ -15,6 +15,7 @@ export function createSquad(B) {
     if (u.hacked) return hostile(u, dt);
     if (u.out_ || u.tied || u.held) return lying(u, dt);
     if (u.K.machine && (!u.on || u.lost)) { o.act = 'off'; o.aim = 0; return; }
+    if (u.foe) return against(u, dt, u.foe);          // WORLD: he takes one of his own for an enemy (doubt.js)
     if (u.vault) return vaulting(u, dt); if (u.op && B.tele.sitter(u, dt)) return;
     const J = u.job; let wantYaw = null, hurry = false;
     if (J) switch (J.type) {
@@ -124,7 +125,9 @@ export function createSquad(B) {
     if (u.arrived) { const p = legOf(u); u.wait += dt; u.sweep += dt; u.yaw = turn(u.yaw, (p.yaw ?? u.yaw) + (p.yaw === undefined ? Math.sin(u.sweep * .7) * .02 : Math.sin(u.sweep * .7) * .5), dt * 1.5); pass(u, dt); if (u.wait >= (p.wait || 0) * (u.pair ? 1.2 : 1)) { u.routeAt = (u.routeAt + 1) % r.length; setLeg(u); } }
   }
   // What he does when nothing happens. Small things: they are how you tell him from the next one, and when his ears are busy.
-  function pass(u, dt) { if (W.alert || !u.K.person || u.lookT > 0) { u.idle = null; return; } u.idleT = (u.idleT ?? 3 + rand() * 14) - dt; if (u.idle) { u.out.act = u.idle; if (u.idleT <= 0) { u.idle = null; u.idleT = 14 + rand() * 30; } } else if (u.idleT <= 0) { u.idle = { smokes: 'smoke', 'checks his phone': 'phone', stretches: 'stretch', 'stamps his feet': 'stamp', talks: 'talk', hums: 'hum', whistles: 'whistle', reads: 'read' }[u.tell] || 'shift'; u.idleT = 5 + rand() * 7; if (u.idle === 'hum' || u.idle === 'whistle' || u.idle === 'talk') B.emit('idleSound', { unit: u, kind: u.idle, secs: u.idleT }); } }
+  function pass(u, dt) { if (W.alert || !u.K.person || u.lookT > 0) { u.idle = null; return; }
+    if (u.tired > .7) { if (u.idle !== 'doze' && (u.idleT = (u.idleT ?? 4) - dt) <= 0) { u.idle = 'doze'; u.idleT = 40 + 60 * u.tired; } if (u.idle === 'doze') { u.out.act = 'sit'; u.scan = 0; u.wait = Math.max(0, u.wait - dt); u.idleT -= dt; if (u.idleT <= 0) { u.idle = null; u.idleT = 25 / u.tired; u.tired = Math.max(0, u.tired - .15); } return; } }          // WORLD: dead tired: he sits down where he stops, and his head sinks
+    u.idleT = (u.idleT ?? 3 + rand() * 14) - dt; if (u.idle) { u.out.act = u.idle; if (u.idleT <= 0) { u.idle = null; u.idleT = 14 + rand() * 30; } } else if (u.idleT <= 0) { u.idle = { smokes: 'smoke', 'checks his phone': 'phone', stretches: 'stretch', 'stamps his feet': 'stamp', talks: 'talk', hums: 'hum', whistles: 'whistle', reads: 'read' }[u.tell] || 'shift'; u.idleT = 5 + rand() * 7; if (u.idle === 'hum' || u.idle === 'whistle' || u.idle === 'talk') B.emit('idleSound', { unit: u, kind: u.idle, secs: u.idleT }); } }
 
   // ---------------------------------------------------------------- hands
   // At the place he was sent to: he walks round it, bends down, looks behind things.
@@ -146,7 +149,7 @@ export function createSquad(B) {
   // Jobs with the hands: doors, fires, stopped machines, sleepers, the wounded, errands.
   function work(u, dt, J) {
     const o = u.out; if (J.until && now() > J.until) { u.job = null; u.order = null; return null; }
-    if (J.type === 'order') { if (J.follow) { const L = typeof J.follow === 'object' ? J.follow : B.leader?.(); if (L && Math.hypot(L.x - u.x, L.z - u.z) > 3 && (!u.goal || Math.hypot(u.goal.x - L.x, u.goal.z - L.z) > 2)) { u.goal = { x: L.x, z: L.z }; u.arrived = false; u.wantPath = true; } } if (J.pose && u.arrived) o.act = J.pose; return null; }
+    if (J.type === 'order') { if (J.follow) { const L = typeof J.follow === 'object' ? J.follow : B.leader?.(); if (L && Math.hypot(L.x - u.x, L.z - u.z) > 3 && (!u.goal || Math.hypot(u.goal.x - L.x, u.goal.z - L.z) > 2)) { u.goal = { x: L.x, z: L.z }; u.arrived = false; u.wantPath = true; } } if (J.pose && u.arrived) o.act = J.pose; if (J.use && u.arrived) { o.act = 'reach'; if ((J.w = (J.w || 0) + dt) > 1.2) { const q = J.use; u.job = null; u.order = null; world.use?.(q, u); } } return null; }
     if (J.type === 'rescue') return rescue(u, dt, J);
     if (!u.arrived) return null; J.w = (J.w || 0) + dt; const s = J.sign;
     if (J.type === 'fix') { o.act = 'reach'; if (J.w > 1.1) { if (s.door !== undefined) world.door?.(s.door, 0, u); s.put?.(); B.senses.clearSign(s); B.emit('fixed', { unit: u, sign: s }); u.job = null; } return yawTo(u, s); }
@@ -168,7 +171,7 @@ export function createSquad(B) {
 
   // ---------------------------------------------------------------- fair shooting: see, react, the first rounds go close by, then it tightens the longer you stand there
   function shoot(u, dt, ducked, mv, seen) {
-    if (B.player?.truce || (u.tele ? !B.tele.canFire(u) : !u.K.gun || !u.style.gun)) { u.out.fire = false; return; } const o = u.out, J = u.job, D = B.skill ?? B.difficulty; u.shotT -= dt; u.react = Math.max(0, u.react - dt);
+    if (B.player?.truce || u.trust >= .6 || (u.tele ? !B.tele.canFire(u) : !u.K.gun || !u.style.gun)) { u.out.fire = false; return; } const o = u.out, J = u.job, D = B.skill ?? B.difficulty; u.shotT -= dt; u.react = Math.max(0, u.react - dt);
     if (u.reloadT > 0) { u.reloadT -= dt; if (u.reloadT <= 0) u.mag = u.magSize; return; } if (u.mag <= 0) { u.reloadT = u.kind === 'sentry' ? 5 : 2.6 * (1 + u.fear * .5); if (u.K.person) talk.say(u.name, 'Reloading!', 'reload', 16); return; }
     const T = u.coverT ? u.coverAt : W.relay && B.net(u) ? W.target : u.know, blindFire = !u.sees && (u.coverT > 0 && u.arrived !== false || J?.type === 'suppress' && u.arrived && now() - Math.max(W.contactAt, u.know.t) < 6 && (W.relay ? W.target.r < 14 : now() - u.seen.t < 5));
     if (!u.sees && !blindFire) { u.onTarget = Math.max(0, u.onTarget - dt * .5); return; } if (u.react > 0 || ducked) return; if (u.call !== undefined && u.suppressed < .2 && dist(u, u.seen) > 8) return; if (u.ignore > now() || u.spotter && u.sees && dist(u, u.seen) > 60) return;
@@ -195,7 +198,12 @@ export function createSquad(B) {
     return false;
   }
   // A turned sentry shoots WARDEN's own people.
-  function hostile(u, dt) { const o = u.out; if (!u.K.gun) return; let best = null, bd = 70; for (const v of units) if (v !== u && v.alive && v.K.person && !v.out_) { const d = dist(u, v); if (d < bd && world.sight(u.x, u.y + 1.7, u.z, v.x, v.y + 1.1, v.z) < .5) { bd = d; best = v; } } if (!best) { o.aim = 0; return; } u.yaw = turn(u.yaw, yawTo(u, best), dt * 2.2); o.yaw = u.yaw; o.aim = 1; u.shotT -= dt; if (u.shotT <= 0 && Math.abs(wrap(yawTo(u, best) - u.yaw)) < .1) { u.shotT = .12; o.fire = true; o.aimPoint.x = best.x + gauss() * .5; o.aimPoint.y = best.y + 1.1 + gauss() * .4; o.aimPoint.z = best.z + gauss() * .5; } }
+  // WORLD: any body against one of its own: turns to him, and shoots when it points at him. A man fires in short bursts and has to load.
+  function fireAt(u, v, dt) { const o = u.out; u.yaw = turn(u.yaw, yawTo(u, v), dt * (u.K.person ? 4 : 2.2)); o.yaw = u.yaw; o.aim = 1; u.shotT -= dt; if (u.reloadT > 0) { if ((u.reloadT -= dt) <= 0) u.mag = u.magSize; return; } if (u.K.person && u.mag <= 0) { u.reloadT = 2.6; return; } if (u.shotT > 0 || Math.abs(wrap(yawTo(u, v) - u.yaw)) > .1) return; const d = dist(u, v), h = v.y + Math.min(1.1, (v.K.eye || .5) * .75), j = u.K.person ? .12 + d * .012 : .5; if (friendInLine(u, (v.x - u.x) / d, (v.z - u.z) / d, d - .8, h)) return; o.fire = true; o.aimPoint.x = v.x + gauss() * j; o.aimPoint.y = h + gauss() * j * .7; o.aimPoint.z = v.z + gauss() * j; o.pitch = Math.atan2(h - (u.y + 1.45), d); if (u.K.person) { u.mag--; if (--u.burst <= 0) { u.burst = 2 + Math.floor(rand() * 3); u.shotT = .7 + rand() * .7; } else u.shotT = .115; } else u.shotT = .12; }
+  function against(u, dt, v) { const o = u.out, d = dist(u, v), clear = d < 45 && world.sight(u.x, u.y + 1.5, u.z, v.x, v.y + Math.min(1.1, v.K.eye || .5), v.z) < .5; if (clear) { u.goal = null; u.path = null; fireAt(u, v, dt); if (d < 5) { o.moveX = (u.x - v.x) / (d || 1) * 1.6; o.moveZ = (u.z - v.z) / (d || 1) * 1.6; } } else { if (!u.goal || Math.hypot(u.goal.x - v.x, u.goal.z - v.z) > 3) { u.goal = { x: v.x, z: v.z }; u.arrived = false; u.wantPath = true; } walk(u, dt, u.job, true, true); if (Math.hypot(o.moveX, o.moveZ) > .2) u.yaw = turn(u.yaw, Math.atan2(-o.moveX, -o.moveZ), dt * 5); o.yaw = u.yaw; o.aim = .5; } lampOf(u, dt); }
+  // Thrown, pushed, knocked aside: he staggers with it for a moment.
+  function reel(u, dt) { const f = u.flung, o = u.out, k = Math.exp(-5 * dt); if (u.K.fly || u.K.fixed || u.vault) { u.flung = undefined; return; } o.moveX += f.x; o.moveZ += f.z; u.moved = true; f.x *= k; f.z *= k; if (Math.abs(f.x) + Math.abs(f.z) < .15) u.flung = undefined; else if (u.K.person) o.fire = false; }
+  function hostile(u, dt) { const o = u.out; if (!u.K.gun) return; let best = null, bd = 70; for (const v of units) if (v !== u && v.alive && v.K.person && !v.out_) { const d = dist(u, v); if (d < bd && world.sight(u.x, u.y + 1.7, u.z, v.x, v.y + 1.1, v.z) < .5) { bd = d; best = v; } } if (!best) { o.aim = 0; return; } fireAt(u, best, dt); }
 
   // Flying things: only a wish is given here (velocity and height); drones.js makes them fly like aircraft, round the trees.
   function fly(u, dt) {
@@ -233,5 +241,5 @@ export function createSquad(B) {
       // He lifts his foot: a floor just ahead that is no more than a high step up is walked onto, its edge is not a wall.
       if (floor && u.speedNow) { const k = .5 / u.speedNow, up = floor(u.x + o.moveX * k, u.z + o.moveZ * k, u.y); if (up > u.y + .05) { sp.x = u.x; sp.z = u.z; world.push(sp, r + .02, up, 1.6); } } u.x = sp.x; u.z = sp.z; } const f = floor ? floor(u.x, u.z, u.y0 === undefined ? (world.ground?.(u.x, u.z) ?? world.height(u.x, u.z)) + 1.3 : u.y) : -Infinity, g = world.height(u.x, u.z); let h = f > -1e8 && (u.lift || u.deck && !u.deck.up) ? f : Math.max(g, f); /* under the ground: only on the cellar stairs and down there */ if (floor && u.speedNow && u.y0 !== undefined && h < u.y - .2) h = Math.max(h, bridge(floor, u, o.moveX / u.speedNow, o.moveZ / u.speedNow)); u.y = u.y0 === undefined || Math.abs(h - u.y) > 1.2 ? h : u.y + (h - u.y) * Math.min(1, dt * 14); u.y0 = u.y; if (u.K.person || u.deck || u.lift) u.deck = f > -1e8 || u.y > g + 1.5 || u.y < g - 1 ? storeys.at(u.x, u.z, u.y) : null;
   }
-  return { act, step, arrive, walk, shoot, frame() { shooters = 0; for (const u of units) if (u.alive && u.out.fire) shooters++; } };
+  return { act, step, arrive, walk, shoot, reel, frame() { shooters = 0; for (const u of units) if (u.alive && u.out.fire) shooters++; } };
 }

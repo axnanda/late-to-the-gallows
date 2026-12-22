@@ -2,12 +2,12 @@
 // Files come one after another, the ones needed first first; single sounds are decoded when somebody wants them and forgotten again when memory runs short.
 // Nothing here ever throws or waits: a sound that is not there yet is simply not played.
 export function createBank(M) {
-  const base = new URL('../../assets/audio/', import.meta.url), S = new Map(), fam = new Map(), last = new Map(), packs = [], warned = new Set(), LIMIT = 100e6;
+  const at = f => new URL('../../assets/audio/' + f, import.meta.url).href, S = new Map(), fam = new Map(), last = new Map(), packs = [], warned = new Set(), LIMIT = 100e6;
   let used = 0, tick = 0, queue = [], busy = false, all = 0, got = 0, onGot = () => {};
   const warn = m => { if (!warned.has(m) && warned.size < 40) { warned.add(m); console.warn('audio: ' + m); } };
 
   async function open(progress) {                                       // reads the index, then starts on the files; resolves when the first two are there
-    onGot = progress || onGot; let j; try { const r = await fetch(new URL('bank.json', base), { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status); j = await r.json(); } catch (e) { warn('no sound index, staying silent (' + e.message + ')'); return false; }
+    onGot = progress || onGot; let j; try { const r = await fetch(at('bank.json')); if (!r.ok) throw new Error(r.status); j = await r.json(); } catch (e) { warn('no sound index, staying silent (' + e.message + ')'); return false; }
     j.packs.forEach(([file, bytes], i) => packs.push({ i, file, bytes, data: null, state: 0, tries: 0, wait: [] })); all = packs.slice(0, 2).reduce((a, p) => a + p.bytes, 0);
     for (const name in j.sounds) { const [pack, off, len, loop, lev] = j.sounds[name]; S.set(name, { name, pack: packs[pack], off, len, loop, lev, buf: null, busy: null, t: 0, skip: 0 }); const f = name.replace(/_\d+$/, ''); if (!fam.has(f)) fam.set(f, []); fam.get(f).push(name); if (f !== name && !fam.has(name)) fam.set(name, [name]); }
     queue = packs.slice(0, 2); next(); await Promise.all(packs.slice(0, 2).map(ready)); return true;
@@ -16,7 +16,7 @@ export function createBank(M) {
   async function next() {
     if (busy || !queue.length) return; busy = true; const p = queue.shift(); p.state = 1;
     try {
-      const r = await fetch(new URL(p.file + '?' + p.bytes, base)); if (!r.ok) throw new Error(r.status); const d = new Uint8Array(p.bytes); let n = 0;
+      const r = await fetch(at(p.file)); if (!r.ok) throw new Error(r.status); const d = new Uint8Array(p.bytes); let n = 0;
       if (r.body?.getReader) { const rd = r.body.getReader(); for (;;) { const { done, value } = await rd.read(); if (done) break; d.set(value.subarray(0, p.bytes - n), n); n += value.length; if (p.i < 2) { got += value.length; onGot(Math.min(got, all), all); } } } else d.set(new Uint8Array(await r.arrayBuffer()).subarray(0, p.bytes));
       p.data = d; p.state = 2;
     } catch (e) { if (++p.tries < 2) { p.state = 0; queue.push(p); } else { p.state = 3; warn(p.file + ' did not come: ' + e.message); } }

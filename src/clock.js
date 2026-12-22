@@ -36,7 +36,7 @@ export function createClock(ctx = {}, o = {}) {
   const bell = (h, f, once) => { const b = { h: (hourOf(h) % 24 + 24) % 24, f, once }; bells.add(b); return () => bells.delete(b); };
   C.on = (h, f) => bell(h, f, false); C.once = (h, f) => bell(h, f, true); C.until = h => ((hourOf(h) - C.hour) % 24 + 24) % 24 || 24; C.text = (h = C.hour) => clockText(h); C.spoken = (h = C.hour) => spoken(h);
   C.light = () => daylight(C.hour, ctx.weather?.now?.cloud || 0); C.dark = () => sunAt(C.hour) < -5; C.sun = () => sunAt(C.hour);
-  C.update = dt => { if (C.skipping) return run(dt); if (!ctx.matter?.skipping) C.advance(dt * C.rate * (ctx.matter?.value?.(ctx.matter.lang?.WORLD, 'speed', 1) ?? 1)); };
+  C.update = dt => { if (C.skipping) return run(dt); if (!ctx.matter?.skipping) C.advance(dt * C.rate * (ctx.matter?.haste?.() ?? 1)); };          /* WORLD: dt itself already runs with the world's speed (main.js, matter/facts.js) */
 
   // ---- letting it run. MATTER has the full version (fires, drying, rules); without it this plain one does.
   const PIECE = 30; C.checks = [];                                      // checks: () => {why, text} | null, asked before and during a skip

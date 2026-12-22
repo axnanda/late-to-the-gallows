@@ -4,7 +4,7 @@ import subprocess, os, json, wave, functools, sys, re
 import numpy as np
 from scipy import signal as S
 SR = 44100
-B = os.environ.get('AUDIO_WORK', 'work/audio/')
+B = os.environ.get('AUDIO_WORK', os.environ.get('NH', '.') + '/audio/')
 RAW, OUT = B + 'raw/', B + 'out/'
 os.makedirs(OUT, exist_ok=True)
 FILES = {}

@@ -1,7 +1,7 @@
 // Camera, sky, sun, shadows, air and film: everything between the scene and the screen.
 // Order of a frame: shadow cascades -> scene -> (after the opaque things, before the glass and smoke) depth copy,
 // ambient occlusion, sunlit haze, all laid over the picture in one blend -> temporal antialiasing and upscaling -> lens and film.
-import * as THREE from 'three';
+import * as THREE from 'three'; import './gfx/matrices.js';
 import * as G from './gfx.glsl.js';
 import { createSun } from './gfx/shadows.js';
 import { createLamps } from './gfx/lamps.js';
@@ -22,17 +22,25 @@ function patchChunks() {
   C.shadowmap_pars_fragment += G.SUN_SHADOW;
   const a = C.lights_fragment_begin, i = a.indexOf('#if ( NUM_DIR_LIGHTS > 0 )'), j = a.indexOf('#if ( NUM_RECT_AREA_LIGHTS > 0 )');
   const lamps = a.slice(0, i).replace(/RE_Direct\(/g, 'if ( directLight.visible ) RE_Direct(');                      // lamps that are off, or out of reach, cost one comparison
-  C.lights_fragment_begin = lamps + '#if NUM_DIR_LIGHT_SHADOWS == 4 && defined( RE_Direct )\n' + G.SUN_LIGHT + '\n#else\n' + a.slice(i, j) + '\n#endif\n' + a.slice(j);
+  const k = lamps.indexOf('#if ( NUM_POINT_LIGHTS > 0 )');                                                          // SPEED: no lamp burns: one question for all six, not six times distance, falloff and cone
+  C.lights_fragment_begin = lamps.slice(0, k) + 'if ( lampsOff < .5 ) {\n' + lamps.slice(k) + '\n}\n#if NUM_DIR_LIGHT_SHADOWS == 4 && defined( RE_Direct )\n' + G.SUN_LIGHT + '\n#else\n' + a.slice(i, j) + '\n#endif\n' + a.slice(j);
   G.patchChunks?.(C);                                                                                              // LIGHT may change any piece in gfx.glsl.js
 
 }
 
 // Uniforms in here reach every built-in material in the game, whoever made it: put {value} objects in, declare them in a chunk.
-export const globals = { mipBias: { value: 0 } };                                                                     // mipBias: for colour and normal maps drawn below full size, not for cut-outs
+export const globals = { mipBias: { value: 0 }, lampsOff: { value: 0 } };                                                                     // mipBias: for colour and normal maps drawn below full size, not for cut-outs
 function openMaterials() {
   const P = THREE.Material.prototype, KEY = Symbol('patch'), made = new Map(); if (P.__open) return; P.__open = true;
   const wrap = f => { let w = made.get(f); if (!w) { w = function (shader, renderer) { if (!this.isShaderMaterial) Object.assign(shader.uniforms, globals); f?.call(this, shader, renderer); }; w.inner = f; w.toString = () => String(f || ''); made.set(f, w); } return w; };
   Object.defineProperty(P, 'onBeforeCompile', { configurable: true, get() { return wrap(this[KEY]); }, set(f) { this[KEY] = f && 'inner' in f ? f.inner : f; } });
+}
+
+// SPEED: things smaller than half a pixel are left out of the picture (the bolts of a drone a kilometre away cost a draw each). What glows or is see-through is always drawn.
+const speck = { k: 0, x: 0, y: 0, z: 0, n: 0 }, ball = new THREE.Sphere(); {
+  const base = THREE.Frustum.prototype.intersectsObject; THREE.Frustum.prototype.intersectsObject = function (o) {
+    if (!speck.k || o.isInstancedMesh || o.isSkinnedMesh) return base.call(this, o); const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); ball.copy(o.boundingSphere || g.boundingSphere).applyMatrix4(o.matrixWorld); if (!this.intersectsSphere(ball)) return false;
+    const c = ball.center, r = ball.radius * speck.k, x = c.x - speck.x, y = c.y - speck.y, z = c.z - speck.z; if (r * r >= x * x + y * y + z * z) return true; const m = o.material; if (m.isMeshBasicMaterial || m.transparent || m.isShaderMaterial || Array.isArray(m)) return true; speck.n++; return false; };
 }
 
 export function createGfx(canvas, quality = {}, opts = {}) {
@@ -56,6 +64,7 @@ export function createGfx(canvas, quality = {}, opts = {}) {
   const L = createLight({ renderer, scene, camera, tri, sunDir, sunCol, noise, uniforms: globals, fast, height: () => H }), S = L.shared, ready = L.ready;      // LIGHT: S = every light and weather uniform, for full-screen passes and own shaders
   const view4 = { value: new THREE.Vector4() }, viewM = { value: new THREE.Matrix3() }, camPos = { value: new V3() }, zp = { value: new THREE.Vector2() };   // projection terms, camera axes, eye, depth terms
   const mat = (fragmentShader, uniforms, extra = {}) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: G.FULL, fragmentShader: G.HEAD + (REV ? '#define REV\n' : '') + fragmentShader, uniforms: { view4, viewM, camPos, zp, ...S, ...uniforms }, depthTest: false, depthWrite: false, toneMapped: false, fog: false, ...extra });
+  globals.sunRect = { value: shade.rects };
   L.onSun = () => { sun.color.copy(sunCol); shade.turned(); };
 
   // ---- render targets ----
@@ -86,7 +95,7 @@ export function createGfx(canvas, quality = {}, opts = {}) {
   const fs = new THREE.Scene(), fsCam = new THREE.OrthographicCamera(), quad = new THREE.Mesh(tri, null); quad.frustumCulled = false; fs.add(quad); fs.matrixWorldAutoUpdate = false;
   const draw = (m, rt) => { quad.material = m; renderer.setRenderTarget(rt); renderer.render(fs, fsCam); };
   const T = () => ({ value: null }), N1 = v => ({ value: v }), V2 = () => ({ value: new THREE.Vector2() });
-  const shM = { value: suns.map(l => l.shadow.matrix) }, sh = [0, 1, 2, 3].map(T), shU = { shM, sh0: sh[0], sh1: sh[1], sh2: sh[2], sh3: sh[3] }, frameU = N1(0), depth = T();
+  const shM = { value: suns.map(l => l.shadow.matrix) }, sh = [0, 1, 2, 3].map(T), shU = { sunRect: { value: shade.rects }, shM, sh0: sh[0], sh1: sh[1], sh2: sh[2], sh3: sh[3] }, frameU = N1(0), depth = T();
   const defs = () => ({ AO_STEPS: Math.max(Q.ao, 1), VOL_STEPS: Math.max(Q.vol, 1) });
   const mAO = mat(G.AO, { depth, frame: frameU }, { defines: defs() });
   const mVol = mat(G.VOL, { depth, frame: frameU, ...shU }, { defines: defs() });
@@ -95,7 +104,7 @@ export function createGfx(canvas, quality = {}, opts = {}) {
   const taaU = { cur: T(), hist: T(), depth, size: V2(), out_: V2(), jitter: V2(), prevVP: { value: new THREE.Matrix4() }, camMove: { value: new V3() }, reset: N1(1) }, mTAA = mat(G.TAA, taaU);
   const downU = { src: T(), px: V2(), first: N1(0) }, mDown = mat(G.DOWN, downU), upU = { src: T(), px: V2(), amount: N1(1) }, mUp = mat(G.UP, upU, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
   const expU = { src: T(), prev: T(), k: N1(1) }, mExp = mat(G.EXPOSE, expU), focU = { depth, prev: T(), k: N1(1), focus: N1(0) }, mFoc = mat(G.FOCUS, focU);
-  const outU = { src: T(), bloomTex: T(), expTex: T(), focTex: T(), heatTex: T(), depth, size: V2(), ads: N1(0), thermal: N1(0), night: N1(0), body: { value: new THREE.Vector4() }, body2: { value: new THREE.Vector2() }, hurt: N1(0), wet: N1(0), zoomMask: N1(0), time: N1(0), exposure: N1(1), sharp: N1(.5), aspect: N1(1) }, mOut = mat(G.FILM, outU, { defines: fast ? { FAST: 1 } : {} });
+  const outU = { src: T(), bloomTex: T(), expTex: T(), focTex: T(), heatTex: T(), depth, size: V2(), ads: N1(0), thermal: N1(0), night: N1(0), body: { value: new THREE.Vector4() }, body2: { value: new THREE.Vector2() }, hurt: N1(0), wet: N1(0), zoomMask: N1(0), time: N1(0), exposure: N1(1), sharp: N1(.5), aspect: N1(1) }, mOut = mat(G.FILM, outU, { defines: fast ? { FAST: 1 } : {} }), mPlain = mat(G.FILM, outU, { defines: fast ? { FAST: 1, PLAIN: 1 } : { PLAIN: 1 } });
 
   const skip = { ao: false, vol: false }, timer = createPace(gl, { off: fast });                                      // skip: for the speed test only
   // The air layer is an ordinary see-through mesh that sorts first, so it lands after everything solid and before glass, smoke and flashes.
@@ -152,8 +161,8 @@ export function createGfx(canvas, quality = {}, opts = {}) {
   const jit = Array.from({ length: 48 }, (_, i) => [halton(i + 1, 2) - .5, halton(i + 1, 3) - .5]), VP = new THREE.Matrix4(), rotV = new THREE.Matrix4(); let since = 0; const prevPos = new V3(), st = { fps: 60, ms: 16.7, scale, calls: 0, triangles: 0, width: 0, height: 0 }; let first = true;
   let envTried = false;
   function render(dt = 1 / 60) {
-    if (!W) resize(); frame++; frameU.value = frame % 64; renderer.info.reset(); timer.begin(); if (frame === 2) scan(); else look(150);
-    globals.mipBias.value = fast ? 0 : Math.log2(scale) - .3; camera.updateMatrixWorld(); L.update(dt); /* never a draw without surroundings: every shader would be built twice */ if (!scene.environment && !envTried) { envTried = true; try { L.makeEnv(); } catch (e) { console.warn('no surroundings yet:', e.message); } } sun.color.copy(sunCol); lamps.update(dt, S.time.value); batches.update(camera); shade.update(frame);
+    if (!W) resize(); const began = performance.now(); frame++; frameU.value = frame % 64; renderer.info.reset(); timer.begin(); if (frame === 2) scan(); else look(150);
+    globals.mipBias.value = fast ? 0 : Math.log2(scale) - .3; camera.updateMatrixWorld(); L.update(dt); /* never a draw without surroundings: every shader would be built twice */ if (!scene.environment && !envTried) { envTried = true; try { L.makeEnv(); } catch (e) { console.warn('no surroundings yet:', e.message); } } sun.color.copy(sunCol); lamps.update(dt, S.time.value); globals.lampsOff.value = lamps.lit ? 0 : 1; batches.update(camera); shade.update(frame);
     const P = camera.projectionMatrix, e = P.elements, j = fast ? [0, 0] : jit[frame % Math.min(48, Math.ceil(8 / (scale * scale)))], p8 = e[8], p9 = e[9];
     VP.multiplyMatrices(P, rotV.copy(camera.matrixWorldInverse).setPosition(0, 0, 0));                              // no jitter, camera at the origin
     e[8] += j[0] * 2 / w; e[9] += j[1] * 2 / h; camera.projectionMatrixInverse.copy(P).invert();
@@ -161,7 +170,7 @@ export function createGfx(canvas, quality = {}, opts = {}) {
     if (REV && !camera.reversedDepth) { camera._reversedDepth = true; camera.updateProjectionMatrix(); return render(0); }
     view4.value.set(1 / e[0], 1 / e[5], e[8], e[9]); zp.value.set(e[10], e[14]); viewM.value.setFromMatrix4(camera.matrixWorld); camPos.value.copy(camera.position);
     { let last = aoKeep; aoKeep = null; if (!last) { last = aoRT; aoRT = aoOld; aoOld = last; } S.lAo.value = last.texture; S.lAoVP.value.copy(taaU.prevVP.value); S.lAoCam.value.set(prevPos.x, prevPos.y, prevPos.z, !fast && Q.ao > 0 && aoAge++ < 1 && cut <= 0 ? 1 : 0); }     // LIGHT: last frame's contact shadows, for the light from all sides only
-    renderer.setRenderTarget(main); renderer.setClearColor(0, 1); renderer.clear(true, true, false); inMain = true; renderer.render(scene, camera); inMain = false; st.calls = renderer.info.render.calls; st.lamps = lamps.lit; st.triangles = renderer.info.render.triangles;
+    renderer.setRenderTarget(main); renderer.setClearColor(0, 1); renderer.clear(true, true, false); inMain = true; speck.k = view.thermal > .01 ? 0 : e[5] * h; speck.x = camera.position.x; speck.y = camera.position.y; speck.z = camera.position.z; speck.n = 0; renderer.render(scene, camera); inMain = false; speck.k = 0; st.calls = renderer.info.render.calls; st.lamps = lamps.lit; st.triangles = renderer.info.render.triangles;
     if (view.thermal > .01) drawHeat();
     e[8] = p8; e[9] = p9; camera.projectionMatrixInverse.copy(P).invert();
     let img = main.texture;
@@ -176,21 +185,21 @@ export function createGfx(canvas, quality = {}, opts = {}) {
       outU.bloomTex.value = bloom[0]?.texture; outU.expTex.value = expRT[frame & 1].texture; outU.focTex.value = focRT[frame & 1].texture;
     }
     outU.src.value = img; outU.heatTex.value = copy.texture; outU.size.value.set(W, H); outU.ads.value = view.ads; outU.thermal.value = view.thermal; outU.night.value = view.night || 0; { const b = view.body || {}; outU.body.value.set(b.pale || 0, b.faint || 0, b.daze || 0, b.pain || 0); outU.body2.value.set(b.cold || 0, b.pulse || 0); } outU.hurt.value = view.hurt; outU.wet.value = view.wet; outU.zoomMask.value = view.zoomMask; outU.time.value = S.time.value % 100; outU.exposure.value = view.exposure * (fast ? L.eye : 1); outU.aspect.value = W / H; outU.sharp.value = fast ? .15 : .35 + .5 * (1 - scale);
-    draw(mOut, null); prevPos.copy(camera.position); first = false; timer.end(); warm.watch(); if (dt > 0) pace(dt);
+    { const b = outU.body.value, e = .003; draw(outU.ads.value > e || outU.thermal.value > e || outU.night.value > e || outU.hurt.value > e || outU.wet.value > e || outU.zoomMask.value > e || b.x > e || b.y > e || b.z > e || b.w > e || outU.body2.value.x > .01 ? mOut : mPlain, null); } prevPos.copy(camera.position); first = false; timer.end(); timer.drew(began); warm.watch(); if (dt > 0) pace(dt);
   }
   // Hold 60 frames a second by changing the internal resolution in steps (src/gfx/pace.js decides).
   function pace(dt) {
-    st.ms += (dt * 1000 - st.ms) * .05; st.fps = 1000 / st.ms; st.scale = scale; st.width = w; st.height = h; if (fast || opts.fixed || dt > .2) return;
-    if (frozen) return; const d = timer.judge(dt, Math.max(1 / 60, timer.every / timer.hz)), l = LADDER(), i = l.reduce((a, v, k) => Math.abs(v - scale) < Math.abs(l[a] - scale) ? k : a, 0), n = clamp(i + d, 0, l.length - 1);
+    st.ms += (dt * 1000 - st.ms) * .05; st.fps = 1000 / st.ms; st.scale = scale; st.width = w; st.height = h; timer.note(dt * 1000, scale); if (fast || opts.fixed || dt > .2) return;
+    if (frozen) return; const d = timer.judge(dt, Math.max(1 / 60, timer.every / timer.hz), timer.cpu / 1000), l = LADDER(), i = l.reduce((a, v, k) => Math.abs(v - scale) < Math.abs(l[a] - scale) ? k : a, 0), n = clamp(i + d, 0, l.length - 1);
     if (n !== i) setScale(l[n]);
   }
   // Three fixed inner resolutions per quality, chosen by the pace keeper.
-  let frozen = false; const LADDER = () => [Q.min, (Q.min + Q.scale) / 2, Q.scale]; function setScale(v) { const old = scale; if (v !== scale) { scale = v; inner(); cut = Math.max(cut, 1); } return old; }
+  let frozen = false; const top = () => Q.scale, least = () => Q.min, LADDER = () => [Q.min, (Q.min + Q.scale) / 2, Q.scale]; function setScale(v) { const old = scale; if (v !== scale) { scale = v; inner(); cut = Math.max(cut, 1); } return old; }
   function setQuality(l) { quality.level = clamp(l | 0, 0, 2); Q = LEVELS[quality.level]; if (!fast) scale = Q.scale; for (const m of [mAO, mVol]) { m.defines = defs(); m.needsUpdate = true; } shade.setMaps(quality.level); tex.level = quality.level; W = 0; resize(); }
 
   shade.setMaps(quality.level); L.lampsAt = lamps.at; L.lamps = lamps;
   const gfx = {
-    renderer, scene, camera, sun, sunDir, sunCol, view, ready, render, resize, setScale, skip, pace: Object.assign(timer, { freeze(on) { frozen = on; } }), setQuality, setupMaterial, stats: () => st, fast,
+    renderer, scene, camera, sun, sunDir, sunCol, view, ready, render, resize, setScale, skip, pace: Object.assign(timer, { freeze(on) { frozen = timer.frozen = on; } }), setQuality, top, least, setupMaterial, stats: () => st, fast,
     get quality() { return quality.level; }, shared: S, noiseTex: noise, horizonTex: S.horizonTex.value, light_: L,
     setMist() {}, targets: () => ({ main, copy, ao: aoRT, vol: volRT, exp: expRT[frame & 1], out: hist[frame & 1], bloom }),
     setFarCasters: shade.setFar, addFarCaster: shade.addFar, rebakeFar: shade.rebakeFar,
@@ -203,7 +212,7 @@ export function createGfx(canvas, quality = {}, opts = {}) {
     target(f) { if (!W) resize(); renderer.setRenderTarget(main); f(); renderer.setRenderTarget(null); },
     draw() { if (!W) resize(); shade.refresh(); shade.quiet = true; shade.update(++frame); shade.quiet = false; main.viewport.set(0, 0, 32, 32); try { renderer.setRenderTarget(main); renderer.render(scene, camera); } finally { main.viewport.set(0, 0, w, h); } },
     heat() { findHot(); const k = []; for (const o of hot) { k.push(o, o.material); o.material = heatMats[5]; renderer.compile(o, camera, scene); } for (let i = 0; i < k.length; i += 2) k[i].material = k[i + 1]; },
-    rest() { const t = view.thermal, a = view.ads; view.thermal = view.ads = 1; if (!fast && !opts.fixed) { const v = scale; for (const l of LADDER()) { setScale(l); render(0); } setScale(v); } render(0); render(0); view.thermal = t; view.ads = a; shade.refresh(); cut = 4; tex.forget(scene); tex.tidy(); },
+    rest() { const t = view.thermal, a = view.ads; view.thermal = view.ads = 1; if (!fast && !opts.fixed) { const v = scale; for (const l of LADDER()) { setScale(l); render(0); } setScale(v); } render(0); render(0); view.thermal = view.ads = 0; render(0); /* both films are built */ view.thermal = t; view.ads = a; shade.refresh(); cut = 4; tex.forget(scene); tex.tidy(); }, forget: o => tex.forget(o),
   } });
   // ---- meeting points for everybody (PLAN3) ----
   const batches = createBatches(gfx, shade.casters); shade.onCascade((i, box) => batches.cascade(i, box));

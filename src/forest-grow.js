@@ -78,7 +78,7 @@ void grow(out vec3 P,out vec3 Nw){
   int id=int(floor(aId)); ivec2 c=ivec2((id%1024)*2,id/1024); vec4 a=texelFetch(uData,c,0),b=texelFetch(uData,c+ivec2(1,0),0); vec3 qv=vec3(floor(b.x/65536.),floor(mod(b.x,65536.)/256.),mod(b.x,256.))/127.5-1.; vec4 iR=vec4(qv,sqrt(max(0.,1.-dot(qv,qv)))); vec3 tintv=unpackT(b.y);
   float sky=floor(b.z/65536.)/255.,inn=floor(mod(b.z,65536.)/256.)*.5,rch=mod(b.z,256.)*.5*uLod.x,d=distance(a.xyz,uCam),rn=aD.z/255.;
 #endif
-  vec3 p=position*a.w; float k=1.;
+  vec3 p=position*a.w; float k=1.,pale=1.;
 #ifdef PLANT
   k=(1.-smoothstep(rch*.74,rch,d+rn*rch*.20))*(inn>0.?smoothstep(inn*.75,inn,d+rn*inn*.1):1.);
   #ifdef LITTER
@@ -93,8 +93,8 @@ void grow(out vec3 P,out vec3 Nw){
 #endif
   p=rot(iR,p); Nw=normalize(rot(iR,aN.xyz/127.)); vH=p.y;
 #if defined(PLANT)&&!defined(LITTER)&&!defined(STILL)
-  float bend=aD.y/255.,ph=dot(a.xz,vec2(.21,.17)),g=uWind.z*(.2+1.1*gust(a.xz));
-  p.xz+=uWind.xy*g*bend*bend*.24*a.w*(1.+.5*sin(uTime*3.1+ph*9.+rn*6.)); p.x+=sin(uTime*(5.+rn*6.)+rn*40.+ph*7.)*bend*bend*.024*g;
+  float bend=aD.y/255.,ph=dot(a.xz,vec2(.21,.17)),gu=gust(a.xz),g=uWind.z*(.2+1.1*gu); pale=1.+.34*(gu-.45)*bend*min(uWind.z,1.);      // WOODS: grass laid over shows its pale side: one sees the gust cross the field
+  p.xz+=uWind.xy*g*bend*bend*.24*a.w*(1.+.5*sin(uTime*3.2-dot(a.xz,uWind.xy)*1.2+rn*1.6)); p.x+=sin(uTime*(5.+rn*6.)+rn*40.+ph*7.)*bend*bend*.024*g;
   vec2 to=a.xz-uCam.xz; float near=(1.-smoothstep(.25,.9,length(to+p.xz)))*bend; p.xz+=normalize(to+vec2(.001))*near*.28; p.y-=near*.12;
   vec2 sh=stir(a.xz+p.xz,p.y,rn); p.xz+=sh*bend*1.3; p.y-=dot(sh,sh)*.35*bend;
 #endif
@@ -116,7 +116,7 @@ void grow(out vec3 P,out vec3 Nw){
   #endif
   vObj=position*a.w+a.xyz*.37;
 #endif
-  vT=tintv; vKind=aD.x;
+  vT=tintv*pale; vKind=aD.x;
 #ifdef TWOOD
   vU=uv*32.;
 #else
@@ -151,7 +151,8 @@ void grow(out vec3 P,out vec3 Nw){ float dr=.55+.65*iP.w; vec3 v=vec3(uWind.x*uW
 // ---- far trees: a flat picture out of AZ directions x 2 heights, turned toward the viewer (or the sun, for shadows). Its outline is an
 // eight-sided one fitted to the species (uShape), so few empty pixels are run. The two nearest directions are both handed on, with a weight.
 export const vImp = `
-attribute float aId; uniform highp sampler2D uData; uniform vec3 uCam; uniform vec4 uLod; uniform vec4 uVar[VARS]; uniform vec4 uShape[VARS*2]; uniform vec4 uTile[VARS]; uniform vec3 uEye; uniform float uPixel;
+attribute float aId; uniform highp sampler2D uData; uniform vec3 uCam; uniform vec4 uLod; uniform vec4 uVar[VARS]; uniform vec4 uShape[VARS*2]; uniform vec4 uTile[VARS]; uniform vec3 uEye; uniform float uPixel; uniform float uTime;
+${WIND}
 varying vec4 vL; varying vec3 vT; varying vec2 vU; varying vec4 vIm; varying vec3 vMix; varying vec3 vR; varying vec3 vUp; varying vec3 vF; varying float vH; varying vec3 vCtr;
 vec3 unpackT(float f){ return vec3(floor(f/65536.),floor(mod(f,65536.)/256.),mod(f,256.))/127.5; }
 vec4 fadeOf(float id){ float f=fract(id); return f<.004?vec4(1.,0.,1.,1.):f<.5?vec4(f*2.,0.,1.,1.):vec4(f*2.-1.,1.,1.,1.); }
@@ -170,11 +171,16 @@ void grow(out vec3 P,out vec3 Nw){
   q*=i<4?uShape[k*2][i]:uShape[k*2+1][i-4];
 #endif
   P=ctr+(r*q.x*v.x+up*q.y*hh)*a.w; float y=max(P.y-a.y,0.)/(v.y*2.*a.w); P.xz+=vec2(cos(ld),sin(ld))*(sin(lean)*y+bow*.33*y*y)*v.y*2.*a.w; Nw=fw; vR=r; vUp=up; vF=fw; vH=P.y-a.y; vCtr=P-a.xyz-vec3(0.,v.y*1.24*a.w,0.);
+  float air=0.;
 #ifndef SUNVIEW
   P+=fw*.3;
+  if(len<420.){ // WOODS: far crowns move too, the same swing as the near ones (vTree), and the leaves that turn over in a gust are paler
+    float H=v.y*2.*a.w,g=gust(a.xz),st=uWind.z*(.25+1.05*g),ph=float(id%97),fr=1.9+14./max(H,5.),sw=sin(uTime*fr+ph)+.35*sin(uTime*fr*1.73+ph*1.7); air=(g-.45)*min(uWind.z,1.)*(1.-smoothstep(260.,420.,len));
+    P.xz+=(uWind.xy*(1.+.55*sw)+vec2(-uWind.y,uWind.x)*.30*sin(uTime*fr*.83+ph*2.3))*st*H*.0135*y*y*(1.35-.35*y); }
 #endif
   float s=mod((az-yw)/6.2831853*AZ+AZ*4.,AZ),s0=floor(s),s1=mod(s0+1.,AZ); vec2 in_=q*.5+.5; vec2 A=vec2(T.x+(s0+t*AZ)*T.y,T.z),B=vec2(T.x+(s1+t*AZ)*T.y,T.z);
   A.y+=floor(A.x/32.); A.x=mod(A.x,32.); B.y+=floor(B.x/32.); B.x=mod(B.x,32.);                                              // 32 half tiles of 128 x 256 pixels to a row
   vIm=vec4((A.x+in_.x*T.y)/32.,1.-(A.y+1.-in_.y)*256./T.w,(B.x+in_.x*T.y)/32.,1.-(B.y+1.-in_.y)*256./T.w);
-  vMix=vec3(smoothstep(.12,.88,fract(s)),max(0.,log2(256.*len*uPixel/(2.*hh*a.w))),0.); vU=in_;
-  vL=fadeOf(aId); vT=unpackT(b.y); if(ch>0.) vT*=mix(1.,.16,ch); }`;
+  vMix=vec3(smoothstep(.12,.88,fract(s)),log2(256.*len*uPixel/(2.*hh*a.w)),T.w);      // z: height of the sheet as it was baked; the chip may hold a smaller one
+  vU=in_;
+  vL=fadeOf(aId); vT=unpackT(b.y)*(1.+.22*air*(.4+.6*sin(q.y*5.+q.x*4.+uTime*2.1+float(id%31)))); if(ch>0.) vT*=mix(1.,.16,ch); }`;

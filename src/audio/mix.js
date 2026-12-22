@@ -67,7 +67,7 @@ export function createMix(M) {
   function boxAt(x, y, z) { for (const b of boxes.values()) if (b.hx ? Math.abs((x - b.x) * b.c - (z - b.z) * b.s) < b.hx && Math.abs((x - b.x) * b.s + (z - b.z) * b.c) < b.hz && y > b.y0 - .3 && y < b.y1 + .2 : x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && (b.y0 === undefined || y > b.y0) && (b.y1 === undefined || y < b.y1)) return b; return null; }
   // rooms the farm and the places tell about: [{id, sound, x, z, yaw, hx, hz, y0, y1 (or y, hy), doors: [ids], hurt}], doors [{id, open, link}]
   let askT = 0; function askRooms() {
-    const F = ctx.site?.farm, D = Array.isArray(F?.doors) ? F.doors : [], P = ctx.places; for (const list of [F?.rooms, F?.roomList, P?.rooms]) if (Array.isArray(list)) for (const r of list) {
+    const F = ctx.site?.farm, P = ctx.places, D = [...(Array.isArray(F?.doors) ? F.doors : []), ...(Array.isArray(P?.doors) ? P.doors : [])]; /* JOINS: and the doors of the cabins */ for (const list of [F?.rooms, F?.roomList, P?.rooms]) if (Array.isArray(list)) for (const r of list) {
       if (!(r?.hx > 0 && r.hz > 0)) continue; const id = 'auto ' + r.id; let b = boxes.get(id); if (!b) { const y0 = r.y0 ?? r.y - (r.hy ?? 1.3), y1 = r.y1 ?? r.y + (r.hy ?? 1.3); boxes.set(id, b = { x: r.x, z: r.z, hx: r.hx, hz: r.hz, y0, y1, c: Math.cos(r.yaw || 0), s: Math.sin(r.yaw || 0), name: ROOM[r.sound] ? r.sound : y1 - y0 > 3.6 ? 'barn' : 'house', gap: 0 }); }
       let g = r.hurt || 0; if (r.doors) for (const d of D) if (r.doors.includes(d.id)) g = Math.max(g, d.link?.cut || d.gone ? .8 : (d.open || 0) * .7); b.gap = clamp(g); }
   }

@@ -1,6 +1,8 @@
 // Shaders for src/terrain.js.
 import { LAND_GLSL } from './land.glsl.js';
-const LAND = 'float lSq(float x) { return x * x; }\n' + LAND_GLSL.replace(/pow\((\([^()]*\) \/ [\d.]+), 2\.\)/g, 'lSq($1)');       // a power of a negative number is not defined on every chip
+const LAND = 'float lSq(float x) { return x * x; }\n' + LAND_GLSL.replace(/pow\((\([^()]*\) \/ [\d.]+), 2\.\)/g, 'lSq($1)')
+  // SPEED: the same noise (a grid of random numbers, eased between them) read from the white channel of uNoise: one read instead of four sines.
+  .replace(/float lndN\(vec2 p\) \{[^\n]*\n/, 'float lndN(vec2 p) { vec2 f = fract(p); return textureLod(uNoise, (floor(p) + f * f * (3. - 2. * f) + .5) / 256., 0.).a; }\n');       // a power of a negative number is not defined on every chip
 // iT (ENGINE): corner x, z and cell size of the tile being drawn
 export const VERT = `
 attribute vec3 iT; uniform highp sampler2D uHeight, uFarH; uniform float uFarN2; uniform vec3 uCam; varying vec4 vG; varying vec2 vFN;
@@ -10,7 +12,7 @@ float farHt(vec2 p) { p = (p + 14000.) / (28000. / (uFarN2 - 1.)); ivec2 i = ive
   vec2 a = f * (-.5 + f * (1. - .5 * f)), b = 1. + f * f * (-2.5 + 1.5 * f), c = f * (.5 + f * (2. - 1.5 * f)), d = f * f * (-.5 + .5 * f); float r = 0.;
   for (int y = 0; y < 4; y++) { float wy = y == 0 ? a.y : y == 1 ? b.y : y == 2 ? c.y : d.y; r += wy * (farAt(i + ivec2(-1, y - 1)) * a.x + farAt(i + ivec2(0, y - 1)) * b.x + farAt(i + ivec2(1, y - 1)) * c.x + farAt(i + ivec2(2, y - 1)) * d.x); } return r; }
 vec3 groundVertex() {
-  float cell = iT.z; vec2 o = iT.xy, g = position.xz, w = o + g * cell, e = abs(w - uCam.xz) / (cell * 96.); float m = smoothstep(.7, .94, max(e.x, e.y));
+  float cell = iT.z; vec2 o = iT.xy, g = position.xz, w = o + g * cell, e = abs(w - uCam.xz) / (cell * (cell > 6. ? 64. : 96.)); float m = smoothstep(.7, .94, max(e.x, e.y));
   g -= mod(g, 2.) * m; w = clamp(o + g * cell, -14000., 14000.);
   float q = max(abs(w.x), abs(w.y)), inside = clamp((1023. - q) / 40., 0., 1.), h = inside >= 1. ? nearH(w) : inside <= 0. ? farHt(w) : mix(farHt(w), nearH(w), inside);
   h += (1. - inside) * 12.; vG = vec4(w.x, h, w.y, inside); vFN = vec2(0.);
@@ -29,12 +31,15 @@ float gSun = 1., gSpec = 1.; vec3 gGlow = vec3(0.);
 ` + LAND + `
 struct Lay { vec3 c; float r; vec2 n; float h; };
 // One photo material, read at two shifted places chosen by slow noise so the tile never shows (after Inigo Quilez).
-Lay layer(int k, vec2 uv, vec2 dx, vec2 dy, float nz) {
+// SPEED: the two overlap in a narrow band only (sharper, and one read in three saved); far off (nf 0) normals and heights are their own average.
+const vec4 FLAT_N = vec4(.5, .5, .47, 1.);
+Lay layer(int k, vec2 uv, vec2 dx, vec2 dy, float nz, float nf) {
   Lay o; float l = float(k), i = floor(nz), f = nz - i; vec2 a = sin(vec2(3., 7.) * (i + l * 3.)) * 1.7, b = sin(vec2(3., 7.) * (i + 1. + l * 3.)) * 1.7;
-  vec4 c0 = textureGrad(uCol, vec3(uv + a, l), dx, dy), n0 = textureGrad(uNrm, vec3(uv + a, l), dx, dy);
 #if LAYER_TWICE
-  if (f > .22 && f < .78) { vec4 c1 = textureGrad(uCol, vec3(uv + b, l), dx, dy), n1 = textureGrad(uNrm, vec3(uv + b, l), dx, dy); f = smoothstep(.25, .75, f + (n1.b - n0.b) * .25 * (1. - abs(f * 2. - 1.) * 1.6)); c0 = mix(c0, c1, f); n0 = mix(n0, n1, f); }
-  else if (f >= .78) { c0 = textureGrad(uCol, vec3(uv + b, l), dx, dy); n0 = textureGrad(uNrm, vec3(uv + b, l), dx, dy); }
+  bool two = f > .37 && f < .63; vec2 p = f < .63 ? a : b; vec4 c0 = textureGrad(uCol, vec3(uv + p, l), dx, dy), n0 = nf > 0. ? mix(FLAT_N, textureGrad(uNrm, vec3(uv + p, l), dx, dy), nf) : FLAT_N;
+  if (two) { vec4 c1 = textureGrad(uCol, vec3(uv + b, l), dx, dy), n1 = nf > 0. ? mix(FLAT_N, textureGrad(uNrm, vec3(uv + b, l), dx, dy), nf) : FLAT_N; f = (f - .37) / .26; f = smoothstep(.15, .85, f + (n1.b - n0.b) * .7 * (1. - abs(f * 2. - 1.))); c0 = mix(c0, c1, f); n0 = mix(n0, n1, f); }
+#else
+  vec4 c0 = textureGrad(uCol, vec3(uv + a, l), dx, dy), n0 = nf > 0. ? mix(FLAT_N, textureGrad(uNrm, vec3(uv + a, l), dx, dy), nf) : FLAT_N;
 #endif
   o.c = c0.rgb; o.r = c0.a; o.n = vec2(n0.r * 2. - 1., 1. - n0.g * 2.); o.h = n0.b; return o; }
 vec2 roadAt(vec2 p, out vec2 dir) { p = clamp((p + 1024.) * .5, 0., 1023.99); ivec2 i = ivec2(p); vec2 f = fract(p); vec2 a = texelFetch(uRoad, i, 0).rg, b = texelFetch(uRoad, i + ivec2(1, 0), 0).rg, c = texelFetch(uRoad, i + ivec2(0, 1), 0).rg, d = texelFetch(uRoad, i + ivec2(1, 1), 0).rg;
@@ -44,7 +49,8 @@ vec2 drops(vec2 p, float t) { vec2 s = vec2(0.); for (int k = 0; k < 2; k++) { v
 // Autumn forest seen from far off: crowns painted from above, found by marching the view ray into them so they stand up.
 void canopy(vec3 P, vec3 V, vec3 Ng, float dist, out vec3 c, out vec3 n, out float occ) {
   float drop = max(dot(V, Ng), .035), Hc = 13., tl = 1. / 230., lod = max(0., log2(dist * .0015 * 1024. * tl)); vec2 st = -V.xz * min(Hc / drop, 85.) * tl, uv = P.xz * tl; float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), rh = 1., h = 0., ph = 0., prh = 1.; vec2 q = uv, pq = uv; float dr = min(1., 85. * drop / Hc);
-  for (int i = 0; i < CANOPY_STEPS; i++) { float s = (float(i) + j * .6 + .4) / float(CANOPY_STEPS); q = uv + st * s; rh = 1. - s * dr; h = textureLod(uNrm, vec3(q, 9.), lod).b * 1.02; if (h > rh) break; pq = q; prh = rh; ph = h; }
+  int steps = dist > 2600. ? CANOPY_STEPS / 2 : CANOPY_STEPS;                                                     // SPEED: a crown is smaller than a pixel out there
+  for (int i = 0; i < steps; i++) { float s = (float(i) + j * .6 + .4) / float(steps); q = uv + st * s; rh = 1. - s * dr; h = textureLod(uNrm, vec3(q, 9.), lod).b * 1.02; if (h > rh) break; pq = q; prh = rh; ph = h; }
   float a = h - rh, b = prh - ph; q = mix(q, pq, clamp(a / max(a + b, 1e-3), 0., 1.));
   vec4 t = textureLod(uNrm, vec3(q, 9.), lod); c = textureLod(uCol, vec3(q, 9.), lod + .585).rgb; n = normalize(vec3(t.r * 2. - 1., .9, 1. - t.g * 2.)); occ = clamp(.25 + t.b * .95, 0., 1.);
 }
@@ -88,22 +94,35 @@ vec3 gC = vec3(.1), gN = vec3(0., 1., 0.), gBase = gN; float gR = 1., gA = 1., g
     // read what is present, let the higher detail win where two materials meet
     float size[9] = float[9](1.55, 2., 1.45, 1.9, 2.6, 2.3, 2., 2.1, 3.1), soften = exp2(mipBias) * (1. + .35 * smoothstep(9., 70., D)), sharp = 3.2 / (.20 + .55 * smoothstep(12., 140., D)), floor_ = exp(.03 * sharp), ws = 0., hh = 0.; vec2 nn = vec2(0.); gC = vec3(0.); gR = 0.;
     vec3 gain[9] = vec3[9](vec3(1.47, 1.58, 1.84), mix(vec3(1.34, 1.30, 1.52), vec3(.95, .92, 1.04), smoothstep(.2, .7, ltF.g)), vec3(1.25, 1.36, 2.3), vec3(.44, .53, .44), vec3(.70, .96, .74), vec3(1.), vec3(1.), vec3(.8), vec3(1.));
-    for (int i = 0; i < 9; i++) if (w[i] > .03) {
-      float k = 1. / size[i]; Lay l = layer(i, xz * k, ddx * k * soften, ddy * k * soften, (i < 5 ? n2.r + n1.g : n2.b * 1.4) * 6. + float(i)); float q = max(exp((w[i] + l.h * .55 * min(w[i] * 4., 1.)) * sharp) - floor_, 1e-4);
+    // SPEED: a layer that cannot reach a thirtieth of the strongest one, however high it stands, is not read at all
+    float top = 0.; for (int i = 0; i < 9; i++) top = max(top, w[i]); float least = top + .044 - 3.4 / sharp, nf = smoothstep(66., 46., D);
+    for (int i = 0; i < 9; i++) if (w[i] > .03 && w[i] + min(w[i] * 4., 1.) * .506 > least) {
+      float k = 1. / size[i]; Lay l = layer(i, xz * k, ddx * k * soften, ddy * k * soften, (i < 5 ? n2.r + n1.g : n2.b * 1.4) * 6. + float(i), nf); float q = max(exp((w[i] + l.h * .55 * min(w[i] * 4., 1.)) * sharp) - floor_, 1e-4);
       ws += q; gC += l.c * gain[i] * q; gR += l.r * q; nn += l.n * q * (i == 0 ? 1.25 : i == 5 ? 1.3 : 1.); hh += l.h * q; }
     gC /= ws; gR /= ws; nn /= ws; hh /= ws; float lf = clamp((w[0] + w[2]) * 1.2, 0., 1.), soft_ = clamp(w[0] + w[1] + w[2] + w[3] * .8 + w[4] * .7, 0., 1.);
     // slow changes of tone and hue, the way real ground is never one colour: dull beech and oak here, fresh maple and birch there
     gC *= mix(1., clamp(lumiG(gC) / .145, .42, 1.9), .95 * smoothstep(3., 16., D) * lf);      /* smaller mips lose the light and dark of single leaves: give it back */
     float tone = .80 + .24 * n1.b + .16 * n2.r + (n2.a - .5) * .5 * smoothstep(6., 30., D); gC *= tone * mix(1., max(.44 + .60 * n3.b + .52 * n3.r, .25), smoothstep(5., 26., D) * (1. - .55 * smoothstep(60., 300., D))); gC *= mix(vec3(1.), mix(vec3(.94, .97, 1.04), vec3(1.10, .97, .78), smoothstep(.3, .7, n1.g * .6 + n2.g * .4)), lf); { float gr = clamp(w[5] + w[6], 0., 1.); gC = mix(gC, mix(vec3(lumiG(gC)), gC, .60) * .90, gr); float gf = clamp((w[3] + w[4]) * 1.2, 0., 1.); gC *= mix(1., .62 + .46 * n3.a + .34 * n2.a, gf); gC = mix(vec3(lumiG(gC)), gC, 1. - .16 * gf); gC = mix(gC, gC * vec3(.82, 1.01, .77), gf * smoothstep(.45, .7, n2.g * .6 + n3.b * .4) * .8); }                  // tufts and greener patches in the grass
+    // WOODS: the open field. Pale straw over green aftermath in tussocks half a metre wide, dark between them; swaths of the September mowing with thin rows of old hay (LAND's mown); taller, paler and browner where the mower never came
+    float fld = smoothstep(.45, .85, open) * smoothstep(3., 5., rd) * clamp((w[3] + w[4]) * 1.15 - .1, 0., 1.), dell = 0.;
+    if (fld > .01) {
+      vec2 mw = mown(xz, D); mat2 C = mat2(.8365, -.5480, .5480, .8365); vec2 st = vec2(1.9, .42); vec4 t5 = textureGrad(uNoise, xz * .43, ddx * .43, ddy * .43), t6 = textureGrad(uNoise, (C * xz) * st, (C * ddx) * st, (C * ddy) * st); float det = clamp(lumiG(gC) / (.118 * tone), .35, 2.2), nr = smoothstep(55., 9., D), lump = t5.r * .62 + t5.b * .38;
+      float hay = clamp(.62 + (t6.b - .5) * 1.5 * nr + (t6.r - .5) * .8 + (lump - .5) * 1.1 + (n1.b - .5) * 1.5 + (n2.g - .5) * .9 + (det - 1.) * .30, 0., 1.); dell = smoothstep(.56, .24, lump + (det - 1.) * .10) * nr;
+      vec3 fc = mix(vec3(.074, .090, .033), mix(vec3(.152, .137, .071), vec3(.214, .199, .116), t6.g), hay); fc = mix(fc, fc * vec3(1.14, .93, .80), smoothstep(.55, .75, n2.b * .6 + n1.r * .4) * .7);
+      fc *= mix(1., det, 1.) * (.82 + .36 * t5.a) * (.80 + .40 * n2.r) * (1. - .50 * dell) * mix(1., mw.x, .9); fc = mix(fc, vec3(.232, .213, .132) * mix(1., det, .6), mw.y * .5); gC = mix(gC, fc, fld * .92); nn += (t5.gb - .5) * vec2(1.5, 1.5) * nr * fld;
+    }
     gC = mix(gC, gC * vec3(1.08, .98, .88), (n4.r - .5) * 1.4 * (1. - w[5]));
-    gC = mix(gC, vec3(.055, .072, .020) * (.6 + hh * 1.3), fl.g * .8 * smoothstep(.35, .6, n3.b * .6 + hh * .4) * dT); gC *= 1. - .22 * rut; gC = mix(gC, vec3(.012, .011, .010) * (.7 + hh), m.a * .92 * smoothstep(.1, .4, m.a + ed)); gA2 = mix(.86, .52 + .62 * hh, dT);
+    gC = mix(gC, vec3(.055, .072, .020) * (.6 + hh * 1.3), fl.g * .8 * smoothstep(.35, .6, n3.b * .6 + hh * .4) * dT); gC *= 1. - .22 * rut; gC = mix(gC, vec3(.012, .011, .010) * (.7 + hh), m.a * .92 * smoothstep(.1, .4, m.a + ed)); gA2 = mix(.86, .52 + .62 * hh, dT) * (1. - .30 * dell * fld);
     nn += form * dT;
     // water: first the ground drinks and darkens, then the low places fill
     float pool = 0., damp = 0.;
-    if (wet + lWet.x + lWet.w > .015) { float flatG = smoothstep(.05, .015, 1. - gBase.y), hollow = n3.b * .55 + n2.b * .45, level = wet * 1.05 - hh * .8 - .26 + (n3.b - .5) * .7 + lWet.w * (.55 * w[5] + .7 * rut + 1.3 * hole + .9 * mud + .35 * w[6] + .16 * lf + .22 * (w[3] + w[4])) * smoothstep(.40, .62, hollow) * 1.7, por = clamp((gR - .35) / .4, 0., 1.); pool = smoothstep(.04, .20, level) * flatG * dT; damp = clamp(max(wet * 1.4, W * (.75 + .25 * hh)), 0., 1.);
-    gC *= mix(1., mix(.62, .50, por), max(damp * .9, pool)); gC = mix(vec3(lumiG(gC)), gC, 1. + .15 * damp * lf); gR = mix(mix(gR, mix(.30, .46, por), damp * .85), .045, pool); nn *= 1. - pool * .97; if (pool > .05 && lWet.y > .02 && D < 16.) nn += drops(xz, uTime) * pool * min(lWet.y * 1.6, 1.) * smoothstep(16., 8., D) * .35; }
+    if (wet + lWet.x + lWet.w > .015) { float flatG = smoothstep(.05, .015, 1. - gBase.y), hollow = n3.b * .55 + n2.b * .45, level = wet * 1.05 - mud * .16 - hh * .8 - .26 + (n3.b - .5) * .7 + lWet.w * ((.7 * rut + 1.3 * hole) * smoothstep(.40, .62, hollow) + (.55 * w[5] + .9 * mud + .35 * w[6] + .16 * lf + .22 * (w[3] + w[4])) * smoothstep(.54, .72, hollow)) * 1.7, por = clamp((gR - .35) / .4, 0., 1.); pool = smoothstep(.04, .20, level) * flatG * dT; damp = clamp(max(wet * 1.4, W * (.75 + .25 * hh)), 0., 1.);
+    gC *= mix(1., mix(.62, .50, por), max(damp * .9, pool)); gC = mix(vec3(lumiG(gC)), gC, 1. + .15 * damp * lf); gR = mix(mix(gR, mix(mix(.30, .46, por), .58, mud), damp * .85), .045 + .06 * mud, pool);      /* JOINS: rain stands in the hollows, not on the whole landing; trodden mud is dull */
+    nn *= 1. - pool * .97; if (pool > .05 && lWet.y > .02 && D < 16.) nn += drops(xz, uTime) * pool * min(lWet.y * 1.6, 1.) * smoothstep(16., 8., D) * .35; }
     // frost sits on what sees the sky
-    if (lWet.z > .005) { float fr = lWet.z * (1. - ltF.r * .85) * (1. - pool) * smoothstep(.25, .75, hh + (n3.g - .5) * .5 + .2) * (1. - rut * .5); gC = mix(gC, vec3(.46, .50, .55), fr * (.22 + .30 * smoothstep(.45, .7, n3.b * .5 + n1.r * .5))); gR = mix(gR, .75, fr); }
+    if (lWet.z > .005) { float fr = min(lWet.z, 1.) * (1. - ltF.r * .85) * (1. - pool) * smoothstep(.25, .75, hh + (n3.g - .5) * .5 + .2) * (1. - rut * .5); gC = mix(gC, vec3(.46, .50, .55), fr * (.22 + .30 * smoothstep(.45, .7, n3.b * .5 + n1.r * .5))); gR = mix(gR, .75, fr); }
+    // WORLD: and snow, first in the hollows between the leaves, thinner under crowns, trodden in the ruts
+    if (lWet.z > 1.) { float sn = smoothstep(.08, .62, (lWet.z - 1.) * 1.5 * (1. - ltF.r * .45) * (1. - rut * .45) - hh * .42 - (n3.g - .5) * .5 - (n2.b - .5) * .3) * (1. - pool); gC = mix(gC, vec3(.74, .77, .82) * (.93 + .12 * n3.b), sn); gR = mix(gR, .82, sn); nn *= 1. - sn * .72; }
     nn *= mix(.55, 1., dT); gN = normalize(gBase + vec3(nn.x, 0., nn.y)); if (pool > .5) gN = normalize(mix(gN, normalize(vec3(nn.x, 1., nn.y)), pool * .8));
     float gloss = clamp(w[5] + w[6] + w[7] + w[8] + damp + pool, 0., 1.); gR = clamp(gR * 1.05, .04, 1.); gSpec = mix(.35, 1., gloss); gA = gA2;                                                                                          // leaves and grass scatter light, they do not shine
     // A low sun does not graze a floor of curled leaves, it shines on their sides and through them.

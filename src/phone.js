@@ -10,6 +10,7 @@ import { askApp, makeApp, waitApp, notesApp } from './maker/apps.js';
 import { homeApp, linksApp, cameraApp, radioApp, garble, panelView } from './maker/apps-phone.js';
 import { mapApp } from './maker/map.js';
 import { createLinks } from './maker/links.js';
+/* XBOX: */ import { phonePad } from './maker/pad.js';
 import { GEAR } from './signal.js';
 const V3 = THREE.Vector3, lerp = (a, b, t) => a + (b - a) * t, smooth = t => t * t * (3 - 2 * t), NAMES = { ask: 'Ask', make: 'Make', map: 'Map', links: 'Links', camera: 'Camera', wait: 'Clock', radio: 'Radio', notes: 'Notes' }, PAPER = ['ask', 'make', 'map', 'wait', 'notes'];
 // What it gives away: radio 0..10 like all other gear. Off = nothing, whatever the screen does.
@@ -30,6 +31,8 @@ export function createPhone(ctx, opt = {}) {
   const quality = () => radio() ? bars : 0;
   function tell() { const on = radio(), sig = ctx.signal; if (sig?.set) sig.set('phone', on); const now = { on, bright: ph.state === 'up' && ph.which === 'phone' ? ph.bright : 0, rf: on ? GEAR.phone.rf : 0 }, k = JSON.stringify(now); if (k !== since) { since = k; ctx.events?.emit(on || now.bright ? 'phone:on' : 'phone:off', now); } }
   ctx.events?.on('radio', d => { if (!radio() || !d?.text) return; heard.push({ who: d.who || '?', text: garble(d.text, bars), hour: S.hour() }); if (heard.length > 60) heard.shift(); mk.changed('heard'); });
+  // JOINS: another evening, another radio log (a new brain is made for each)
+  let head = null; const fresh = () => { const B = ctx.brain; if (head === B) return; if (head) { heard.length = 0; for (const p of photos.splice(0)) try { URL.revokeObjectURL(p.url); } catch { /* gone */ } memo.clear(); mk.changed('heard'); } head = B; };
 
   // People and machines you have marked: live while the radio is on, otherwise where you last knew them to be.
   const memo = new Map(); const SHAPE = k => /uav|hunter|quad|drone|recon/.test(k) ? 'air' : /camera/.test(k) ? 'eye' : /sentry|robot|mule|dog|humanoid/.test(k) ? 'box' : 'man';
@@ -113,13 +116,14 @@ export function createPhone(ctx, opt = {}) {
 
   // ------------------------------------------------------------ slips on the view: panels a creation shows, and the clock while time runs
   const slips = h('div.mk-slips'), run = h('div.mk-run'); host.append(slips, run); run.hidden = true; const hudPanels = () => { clear(slips); for (const p of mk.panels.list) if (p.where === 'hud') slips.append(panelView({ mk, go: id => ph.open(id) }, p)); };
-  ctx.events?.on('matter:skip', d => { if (d.on) { run.hidden = false; run.replaceChildren(h('p.big', { text: mk.clockText(S.hour()) }), h('p', { text: d.why || '' }), h('p.small', 'Any key wakes you.')); requestAnimationFrame(() => run.classList.add('in')); wake = () => ctx.matter?.wakeUp?.('no'); } else { wake = null; const why = { seen: 'They have found you.', hurt: 'Pain woke you.', near: 'Somebody is close.', cold: 'The cold woke you.' }[d.woke]; if (run.childNodes[1]) run.childNodes[1].textContent = why || ''; setTimeout(() => { run.classList.remove('in'); setTimeout(() => { if (!wake) run.hidden = true; }, 700); }, why ? 1500 : 500); } });
+  ctx.events?.on('matter:skip', d => { if (ctx.hud) return; /* JOINS: the HUD shows the hours itself */ if (d.on) { run.hidden = false; run.replaceChildren(h('p.big', { text: mk.clockText(S.hour()) }), h('p', { text: d.why || '' }), h('p.small', 'Any key wakes you.')); requestAnimationFrame(() => run.classList.add('in')); wake = () => ctx.matter?.wakeUp?.('no'); } else { wake = null; const why = { seen: 'They have found you.', hurt: 'Pain woke you.', near: 'Somebody is close.', cold: 'The cold woke you.' }[d.woke]; if (run.childNodes[1]) run.childNodes[1].textContent = why || ''; setTimeout(() => { run.classList.remove('in'); setTimeout(() => { if (!wake) run.hidden = true; }, 700); }, why ? 1500 : 500); } });
   ctx.events?.on('matter:leap', () => { const b = run.firstChild; if (b) b.textContent = mk.clockText(S.hour()); });
 
   // Everything that has news calls this; pages redraw at most once a frame.
   const news = new Set(); let queued = false; const flush = () => { queued = false; const L = [...news]; news.clear(); const D = dev[ph.which]; if (L.includes('panel')) hudPanels(); if (!D || ph.state === 'down') return; const a = D.apps[D.at]; for (const w of L) a?.update?.(w); if (L.includes('air')) { D.sigKey = ''; D.body.air?.(set.air); } }; mk.on(w => { news.add(w); if (!queued) { queued = true; requestAnimationFrame(flush); } });
-  ph.update = dt => { fed = performance.now(); if (host.classList.contains('asleep')) host.classList.remove('asleep');
-    clock += dt; if ((scanT -= dt) < 0) { scanT = .5; bars = measure(); follow(); if (ph.state !== 'down' && radio() && ph.which === 'phone' || links.work) links.scan(); if (ctx.signal?.on && radio() && ctx.signal.has?.('phone') && !ctx.signal.on.has('phone') && since) { set.air = true; tell(); mk.changed('air'); } else if (carried() && set.air && ctx.signal?.on?.has?.('phone')) { set.air = false; tell(); mk.changed('air'); } } // 'go dark' and back again is said by the signal: the switch on the screen follows it
+  /* XBOX: */ const pad = phonePad(ctx, ph, { dev, host, live, wake: () => wake });
+  ph.update = dt => { pad(dt); fed = performance.now(); if (host.classList.contains('asleep')) host.classList.remove('asleep');
+    clock += dt; if ((scanT -= dt) < 0) { scanT = .5; fresh(); bars = measure(); follow(); if (ph.state !== 'down' && radio() && ph.which === 'phone' || links.work) links.scan(); if (ctx.signal?.on && radio() && ctx.signal.has?.('phone') && !ctx.signal.on.has('phone') && since) { set.air = true; tell(); mk.changed('air'); } else if (carried() && set.air && ctx.signal?.on?.has?.('phone')) { set.air = false; tell(); mk.changed('air'); } } // 'go dark' and back again is said by the signal: the switch on the screen follows it
     const w = links.update(dt, radio()); if (w) { sound(w === 'done' ? 'ok' : 'no'); links.scan(); mk.changed('links'); } for (const k in dev) { const D = dev[k]; if (D.k > 0 || ph.which === k && ph.state !== 'down') { place(D, dt); if (D.k > 0) { dress(D); light(D); status(D); D.body.air?.(set.air); D.body.update(dt); } } } const D = dev[ph.which]; if (D && ph.state === 'down' && !D.k) { ph.which = null; ph.glow = 0; } shine(D); hands(D);
     if (ph.state !== 'down' && D) { if ((tick -= dt) < 0) { tick = .5; D.apps[D.at]?.update?.('tick'); } const a = D.apps[D.at]; a?.frame?.(performance.now()); if (a?.after) queueMicrotask(a.after); if (ctx.player && ctx.player.alive === false) ph.close({ hard: true }); }
   };
@@ -127,5 +131,7 @@ export function createPhone(ctx, opt = {}) {
   // For whoever draws the hands: the thing held, where the fingers go (in its own space, metres), and how far it is raised.
   mk.hands = { get left() { const D = dev[ph.which]; return D && D.k > 0 && !flatView() ? { object: D.body.root, grip: D.body.grip, pose: D.kind === 'phone' ? 'phone' : 'pad', k: D.k } : null; }, get right() { const D = dev[ph.which]; return D && ph.up && mk.busy === false ? { pose: D.kind === 'phone' ? 'point' : 'pencil' } : null; } }; Object.defineProperty(mk, 'glow', { get: () => ph.glow });
   ph.setBright = v => { ph.bright = set.bright = Math.max(0, Math.min(1, v)); mk.store.save(); tell(); }; ph.still = v => { still = v; }; try { still = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { /* no matter */ }
-  ph.dispose = () => { removeEventListener('keydown', key, true); removeEventListener('pointerdown', aside, true); document.removeEventListener('visibilitychange', hidden); for (const k in dev) dev[k].body.dispose(); host.remove(); }; void busyT; return ph;
+  ph.dispose = () => { removeEventListener('keydown', key, true); removeEventListener('pointerdown', aside, true); document.removeEventListener('visibilitychange', hidden); for (const k in dev) dev[k].body.dispose(); host.remove(); }; void busyT;
+  /* JOINS: both made while it loads, not when you raise them in the middle of it */ if (ctx.gfx?.warm && opt.early !== false) for (const k of ['phone', 'book']) try { ctx.gfx.warm(device(k).body.root); } catch (e) { console.warn('phone', e.message); }
+  return ph;
 }

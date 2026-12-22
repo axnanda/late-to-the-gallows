@@ -23,7 +23,7 @@ def carve(n, c):
         half = (19 + 15 * f) * k * np.sqrt(np.clip(1 - r ** 2.2, 0, 1)) * np.clip(.45 + r * 2.5, 0, 1); best = np.maximum(best, np.where((s > -4) & (s < L), half - np.abs(v), -1e3)); y += rng.uniform(25, 36) * k * (.8 + .5 * f); sgn = -sgn
     m = np.clip((best + nz * .55) / (2.2 * k) + .5, 0, 1); st = np.abs(X - sx) < 5 * k; m = np.where(st, 1, m); return a * m * np.clip(env / (2 * k) + .5, 0, 1)
 TONE = {'hobble0': (.92, 1.02, .70)}          # wine red, not magenta
-cells = {n: tuple(map(int, v)) for n, *v in re.findall(r'(\w+): C\((\d+), (\d+), (\d+), (\d+),', src)}
+cells = {n: tuple(map(int, v)) for n, *v in re.findall(r'(\w+): C\((\d+), (\d+), (\d+), (\d+),', src) if not n.startswith('tuft')}
 col = np.zeros((H, W, 4), np.float32); nor = np.zeros((H, W, 3), np.float32); nor[...] = (.5, .5, 1); mean = {}
 def bleed(c, w):                               # push colour out past the edges so smaller mips never darken
     k = w > .55; out = np.where(k[..., None], c, 0); m = k.astype(np.float32)

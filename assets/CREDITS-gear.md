@@ -2,7 +2,6 @@
 
 | Files | What | Author | Source | Licence |
 |---|---|---|---|---|
-| models/gear_m4.glb | M4A1 Assault Rifle, changed: resurfaced, new suppressor, red dot, smart scope and risers modelled for this game | nisu (3DModelsCC0) | https://opengameart.org/content/m4a1-assault-rifle | CC0 1.0 (see note) |
 | models/gear_bolt.glb | Bolt Action Rifle 7.62, changed: burlap wrap, parts split so the bolt works | Mateusz Sadek | https://polyhaven.com/a/bolt_action_rifle_7_62 | CC0 |
 | models/gear_pistol.glb | Service Pistol, changed: suppressor, slide split | Mateusz Sadek | https://polyhaven.com/a/service_pistol | CC0 |
 | models/gear_kit.glb (binos) | Binoculars, recoloured in the game | Derek Wight | https://polyhaven.com/a/binoculars | CC0 |
@@ -21,7 +20,5 @@
 | | Wooden Military Crate | Prabhjinder Singh | https://polyhaven.com/a/wooden_military_crate | CC0 |
 | models/vehicle_*.glb, models/gear_at20.glb, the rest of models/gear_kit.glb | Van, pickup, SUV, wheels, the 20 mm rifle, quad, deck, visor, jammer, suit, ghillie, flares, mud jar, shells: modelled and painted by the scripts in tools/gear | made for this game | | own work |
 | models/gear_map.webp | Paper map drawn by tools/gear/map.py from the game's own height map (see the world credits) | made for this game | | own work |
-
-Note on the M4A1: the CC0 licence is taken from the provenance note that came with our copy of the model, which says OpenGameArt labels it CC0 and that the archive holds no licence text of its own. The page could not be opened from the build machine, so check it once before a public release.
 
 The vehicles, plates and labels are invented. They carry no real maker's badge.

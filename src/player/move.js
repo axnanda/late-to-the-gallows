@@ -39,7 +39,7 @@ export function createMove(world, emit = () => {}) {
   // ---- one frame. I {x, y (-1..1), yaw, pitch, run, jump, crouch, prone (pressed), leanL, leanR, held: {crouch, jump}, aim 0..1, slow (x), still (hands busy), carry (kg, arms full), drag}; L load numbers; fx the body's factors; wind 0..1
   S.step = (dt, I, L, fx = {}, wind = 1) => {
     if (dt <= 0) return S; if (dt > .034) { const n = Math.ceil(dt / .034), J = { ...I }; let land = 0; for (let i = 0; i < n; i++) { S.step(dt / n, J, L, fx, wind); land = Math.max(land, S.land); J.jump = J.crouch = J.prone = false; } S.land = land; return S; }
-    safe = Math.max(0, safe - dt); S.land = 0; S.stepK = 0; const was = S.mode; S.stun = Math.max(0, S.stun - dt); S.trip = Math.max(0, S.trip - dt * 1.9); S.hop = Math.max(0, S.hop - dt); if (wind < .15) S.tired = true; else if (wind > .4) S.tired = false;
+    safe = Math.max(0, safe - dt); S.land = 0; S.stepK = 0; const was = S.mode; S.stun = Math.max(0, S.stun - dt); S.trip = Math.max(0, S.trip - dt * 1.9); S.hop = Math.max(0, S.hop - dt); if (I.fresh) S.tired = false; else if (wind < .15) S.tired = true; else if (wind > .4) S.tired = false;
     S.depth = Math.max(0, (world.level?.(pos.x, pos.z) ?? -1e9) - pos.y); S.surface = S.depth > .06 ? 'water' : S.on !== 'ground' && S.grounded && GROUND[S.on] ? S.on : world.surface?.(pos.x, pos.z) || 'leaves'; S.ground = GROUND[S.surface] || GROUND.leaves;
     if (S.mode === 'mantle') over(dt, L); else if (S.mode === 'climb') climbing(dt, I, L, wind); else if (S.mode === 'swim') swim(dt, I, L, wind); else walk(dt, I, L, fx, wind);
     setStance(dt, L); leaning(dt, I); if (S.mode !== was) emit('mode', { from: was, to: S.mode }); return S;

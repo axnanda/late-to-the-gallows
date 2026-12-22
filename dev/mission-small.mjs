@@ -3,7 +3,7 @@
 //   node dev/mission-small.mjs --bot quiet,loud,held     dev/bot.js in the same small world, with the real buildings of the farm (about two minutes a mission)
 // What stands in for what: dev/parts/small-world.mjs. For what the whole game is too slow for: does an evening start, end, go back and begin again without an error?
 import { world } from './parts/small-world.mjs'; import { fileURLToPath } from 'node:url'; const arg = n => { const i = process.argv.indexOf(n); return i < 0 ? null : process.argv[i + 1] || ''; }, bot = arg('--bot');
-const W = await world({ farm: bot !== null, places: bot !== null, query: bot !== null ? 'bot=' + bot : '' }), { ctx, M, P, go, ok, clean, press, text, card, gear, done, height, fs } = W, { events, input } = ctx;
+const W = await world({ farm: bot !== null, places: bot !== null, query: bot !== null ? 'bot=' + bot + (process.argv.includes('--people') ? '&people' : '') : '' }), { ctx, M, P, go, ok, clean, press, text, card, gear, done, height, fs } = W, { events, input } = ctx;
 M.setup(); M.shade(); clean('the board is set');
 if (bot !== null) {
   const view = W.canvas, box = document.createElement('div'), page = document.querySelector('#ui') || document.body; page.append(box); const put = (cls, t, f) => { box.innerHTML = ''; const b = document.createElement('button'); b.className = cls; b.textContent = t; b.onclick = () => { box.innerHTML = ''; f(); }; box.append(b); };

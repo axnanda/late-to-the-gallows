@@ -5,7 +5,7 @@ import { VERT, FRAG_PARS, FRAG_GROUND } from './terrain.glsl.js';
 
 const HALF = 1024, N = 2049, FAR_HALF = 14000, RN = 1025, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const at = p => new URL('../assets/' + p, import.meta.url).href, bin = p => fetch(at(p)).then(r => { if (!r.ok) throw new Error(p + ' ' + r.status); return r.arrayBuffer(); });
-const RINGS = 10, R = 112, TC = 16;                                               // ten rings of 14 x 14 tiles, 16 x 16 cells each; cell 0.5 m, doubling outward
+const RINGS = 10, TC = 16, reach = l => l < 4 ? 112 : 80;                          // ten rings of 14 x 14 tiles, 16 x 16 cells each; cell 0.5 m, doubling outward. SPEED: beyond 450 m 10 x 10 (heights out there are known every 4 to 55 m only)
 
 export function createTerrain(ctx) {
   const { scene, renderer } = ctx, gfx = ctx.gfx || scene?.userData.gfx, fast = !!(gfx?.fast || ctx.quality?.fast);
@@ -129,9 +129,9 @@ export function createTerrain(ctx) {
     const key = (x / 8 + 4096) * 16384 * 16 + (z / 8 + 4096) * 16 + Math.log2(s / 8); let e = outer.get(key); if (!e) { let lo = 1e9, hi = -1e9; const n = Math.min(24, Math.max(4, Math.ceil(s / 18))); for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const X = clamp(x + s * i / n, -FAR_HALF, FAR_HALF), Z = clamp(z + s * j / n, -FAR_HALF, FAR_HALF), v = Math.max(Math.abs(X), Math.abs(Z)) < 1023 ? height(X, Z) : farH(X, Z); lo = Math.min(lo, v); hi = Math.max(hi, v); } outer.set(key, e = [lo - 16, hi + 30]); } mm[0] = e[0]; mm[1] = e[1]; return mm; }
   // Every tile round (cx, cz) from ring `least` outward, near rings first; fn(x, z, size, cell).
   function rings(cx, cz, least, most, fn) {
-    let hx = 0, hz = 0; for (let l = 0; l < most; l++) { const c = .5 * 2 ** l, s = TC * c, X = Math.floor(cx / (2 * s)) * 2 * s + s, Z = Math.floor(cz / (2 * s)) * 2 * s + s, x0 = X - R * c, z0 = Z - R * c, w = R * c;
-      if (l >= least) for (let j = 0; j < 14; j++) for (let i = 0; i < 14; i++) { const x = x0 + i * s, z = z0 + j * s; if (l > least && x >= hx && z >= hz && x < hx + w && z < hz + w) continue; if (x >= FAR_HALF || z >= FAR_HALF || x + s <= -FAR_HALF || z + s <= -FAR_HALF) continue; fn(x, z, s, c); }
-      hx = x0; hz = z0; } }
+    let hx = 0, hz = 0, hw = 0; for (let l = 0; l < most; l++) { const c = .5 * 2 ** l, s = TC * c, R = reach(l), T2 = 2 * R / TC, X = Math.floor(cx / (2 * s)) * 2 * s + s, Z = Math.floor(cz / (2 * s)) * 2 * s + s, x0 = X - R * c, z0 = Z - R * c;
+      if (l >= least) for (let j = 0; j < T2; j++) for (let i = 0; i < T2; i++) { const x = x0 + i * s, z = z0 + j * s; if (l > least && x >= hx && z >= hz && x < hx + hw && z < hz + hw) continue; if (x >= FAR_HALF || z >= FAR_HALF || x + s <= -FAR_HALF || z + s <= -FAR_HALF) continue; fn(x, z, s, c); }
+      hx = x0; hz = z0; hw = 2 * R * c; } }
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), seen = new THREE.Matrix4(), bx = new THREE.Box3(), see = (x, z, s, c) => { const b = bounds(x, z, s); bx.min.set(x, b[0], z); bx.max.set(x + s, b[1], z + s); if (fr.intersectsBox(bx)) main.put(x, z, c); };
   let planted = false, shown = false, stale = true;
   T.update = camPos => {
@@ -168,7 +168,7 @@ export function createTerrain(ctx) {
 
   T.ready = (async () => {
     const [info, h, m, f, sh] = await Promise.all([fetch(at('terrain/terrain.json')).then(r => r.json()), bin('terrain/height.bin'), bin('terrain/mask.bin'), bin('terrain/far.bin'), new THREE.TextureLoader().loadAsync(at('terrain/far.jpg'))]);
-    J = info; T.start = info.start; T.site = info.site; T.roads = info.roads; mask = new Uint8Array(m); marks = new Uint8Array(RN * RN * 4); bake(new Uint16Array(h), info);
+    T.files = [info, h, m]; /* SHIP: topo.js reads them once more, then lets go */ J = info; T.start = info.start; T.site = info.site; T.roads = info.roads; mask = new Uint8Array(m); marks = new Uint8Array(RN * RN * 4); bake(new Uint16Array(h), info);
     try { const [land, farm] = await Promise.all([import('./land.js'), import('./farm/ground.js').catch(() => null)]); T.H = H; T.land = ctx.land = land.landEdits?.(H, { N, half: HALF, info, mask, road: T.road, keep: ctx.keepClear, farm: farm?.farmGround }) || null; } catch (e) { console.warn('no brooks and ledges:', e.message); }      // LAND
     if (T.land?.map) { const n = T.land.mapN || RN; U.uLand.value = T.landTex = tex(T.land.map, n, n, THREE.RGBAFormat, THREE.UnsignedByteType); T.landTex.magFilter = T.landTex.minFilter = THREE.LinearFilter; }
     for (let k = 0; k < RN * RN; k++) { marks[k * 4] = mask[k * 2]; marks[k * 4 + 1] = mask[k * 2 + 1]; }

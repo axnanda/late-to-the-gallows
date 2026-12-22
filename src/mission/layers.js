@@ -7,7 +7,7 @@
 //        L.blind (nobody shares what he sees)   L.remembers (what you do tonight reaches the dossier)   L.trucks (help can be called)   L.road (where the west road ends, or null)
 // Do:    L.cut(what, by, hard)  L.mend(what, by)  L.cover(on, by)   what: line gen fibre mast server
 export const SPOTS = { pole: { x: -397, z: 363 } };                       // fuse and splice box hang on the same pole
-export const GEN_START = 10, BATTERY = 360, HEAT_SLOW = 240, HEAT_STOP = 480, NOTICE = 40, REPAIR = { line: 45, fibre: 30, gen: 40, vents: 15 };
+export const GEN_START = 10, BATTERY = 360, HEAT_SLOW = 240, HEAT_STOP = 480, NOTICE = 40, REPAIR = { line: 45, fibre: 30, gen: 40, vents: 15, mast: 12, server: 12 };
 const SIGNAL = { line: 'power:line', gen: 'power:gen', fibre: 'net:fibre', mast: 'net:mast', server: 'server' };
 export function createLayers(ctx = {}, o = {}) {
   const ev = ctx.events, L = { faults: [], spots: { ...SPOTS, ...o.spots }, log: [] }, clamp = v => v < 0 ? 0 : v > 1 ? 1 : v; let t = 0;
@@ -23,8 +23,8 @@ export function createLayers(ctx = {}, o = {}) {
     if (k === 'line') { if (P.line === on) return false; if (on && P.hard && by !== 'load') return false; P.line = on; P.hard = !on && !!hard; if (!on) { P.start = P.gen === 'ready' ? GEN_START : 0; fault(k, hard); } else { clear(k); P.start = 0; if (P.gen === 'running') { P.gen = 'ready'; emit(SIGNAL.gen, { on: false, by: 'line' }); } } }
     else if (k === 'gen') { if (!on && by === 'line') return false; if (!on) { if (P.gen === 'dead') return false; P.gen = 'dead'; P.genHard = !!hard; P.start = 0; fault(k, hard); } else { if (by === 'start' || P.gen === 'running') return false; if (P.gen === 'ready') { if (P.line) return false; P.gen = 'running'; P.start = 0; } else { if (P.genHard) return false; clear(k); P.gen = 'ready'; P.start = P.line ? 0 : 4; } } }
     else if (k === 'fibre') { if (L.fibre.on === on) return false; if (on && L.fibre.hard) return false; L.fibre.on = on; L.fibre.hard = !on && !!hard; on ? clear(k) : fault(k, hard); }
-    else if (k === 'mast') { if (W.on === on) { if (!on && hard) W.standing = false; return false; } if (on && !W.standing) return false; W.on = on; if (!on && hard) W.standing = false; }
-    else if (k === 'server') { if (S.on === on) return false; if (on && !S.drive) return false; S.on = on; if (!on) { S.slow = false; if (hard || by !== 'heat') S.drive = !hard; if (W.on) { set('mast', false, 'server'); emit(SIGNAL.mast, { on: false, by: 'server' }); } } }
+    else if (k === 'mast') { if (W.on === on) { if (!on && hard) W.standing = false; return false; } if (on && !W.standing) return false; W.on = on; if (!on && hard) W.standing = false; /* WORLD: switched off by a hand it stays off until a hand switches it on */ W.hand = !on && !hard && by !== 'battery' && by !== 'server'; W.hand ? fault(k) : clear(k); }
+    else if (k === 'server') { if (S.on === on) return false; if (on && !S.drive) return false; S.on = on; S.hand = !on && !hard && by !== 'heat'; S.hand ? fault(k) : clear(k); if (!on) { S.slow = false; if (hard || by !== 'heat') S.drive = !hard; if (W.on) { set('mast', false, 'server'); emit(SIGNAL.mast, { on: false, by: 'server' }); } } }
     word(k, on, by); drive(); return true;
   }
   let own = false; const say = (k, on, by, hard) => { own = true; emit(SIGNAL[k], { on, by, hard }); own = false; };
@@ -40,8 +40,8 @@ export function createLayers(ctx = {}, o = {}) {
   L.update = dt => {
     t += dt; const P = L.power, W = L.mast, S = L.server; L.time = t; wounds(dt);
     if (!P.line && P.gen === 'ready') { P.start -= dt; if (P.start <= 0) { P.gen = 'running'; say('gen', true, 'start'); drive(); } }
-    if (W.standing && S.on) { if (P.on) { W.battery = Math.min(W.full, W.battery + dt * 2); if (!W.on && W.battery > 20) L.mend('mast', 'power'); } else { W.battery = Math.max(0, W.battery - dt); if (W.on && W.battery <= 0) L.cut('mast', 'battery'); } }
-    if (S.drive) { const hot = S.covered || !P.on; S.heat = clamp(S.heat + (hot ? dt / HEAT_STOP : -dt / 160)); const slow = S.heat >= HEAT_SLOW / HEAT_STOP; if (slow !== S.slow && S.on) { S.slow = slow; emit('server:slow', { on: slow }); } if (S.heat >= 1 && S.on) L.cut('server', 'heat'); if (!S.on && S.heat < .45) L.mend('server', 'cool'); }
+    if (W.standing && S.on) { if (P.on) { W.battery = Math.min(W.full, W.battery + dt * 2); if (!W.on && !W.hand && W.battery > 20) L.mend('mast', 'power'); } else { W.battery = Math.max(0, W.battery - dt); if (W.on && W.battery <= 0) L.cut('mast', 'battery'); } }
+    if (S.drive) { const hot = S.covered || !P.on; S.heat = clamp(S.heat + (hot ? dt / HEAT_STOP : -dt / 160)); const slow = S.heat >= HEAT_SLOW / HEAT_STOP; if (slow !== S.slow && S.on) { S.slow = slow; emit('server:slow', { on: slow }); } if (S.heat >= 1 && S.on) L.cut('server', 'heat'); if (!S.on && !S.hand && S.heat < .45) L.mend('server', 'cool'); }
     // somebody has to go and mend it. The world decides who (L.send) and tells L.work(k, dt) while he is at it.
     for (const f of L.faults) if (!f.hard && !f.sent && t - f.at > NOTICE && L.send?.(f)) f.sent = true;
   };

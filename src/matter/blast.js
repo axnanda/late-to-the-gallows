@@ -8,7 +8,7 @@ const weight = power => 1.5 * Math.pow(power, 1.6);
 export const shock = (power, d) => 320 * Math.pow(weight(power), .667) / Math.pow(Math.max(d, .35), 1.1);      // N s per m2 at distance d
 export function createBlast(M) {
   const later = [], grid = new Float32Array(N); const T = M.things;
-  function explode({ x, y, z, power = 1, heat = 1, fragments = .5, crater, by, quiet } = {}) {
+  function explode({ x, y, z, power = 1, heat = 1, fragments = .5, crater, by, quiet } = {}) { M.boomAt = M.clock;
     power = clamp(power, .01, 12); if (heat > 3) heat = 1.5; y ??= M.height(x, z) + .3; const at = V(x, y, z), reach = Math.min(60, Math.pow(320 * Math.pow(weight(power), .667) / 16, .91)), hits = [], ctx = M.ctx; T.near(at, reach, (p, d) => { hits.push([d, p]); }); hits.sort((a, b) => a[0] - b[0]); grid.fill(1); const dir = V(), w = V();
     const cover = (dx, dy, dz) => { let k = 0, m = -2; for (let i = 0; i < N; i++) { const q = DIRS[i], c = q[0] * dx + q[1] * dy + q[2] * dz; if (c > m) { m = c; k = i; } } return k; }; let n = 0;
     for (const [d, p] of hits) {

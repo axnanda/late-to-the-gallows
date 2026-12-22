@@ -119,7 +119,7 @@ export function rigData(pack) {
   return D;
 }
 
-export const newPose = () => ({ moveX: 0, moveZ: 0, crouch: 0, prone: 0, aim: 0, pitch: 0, yaw: 0, lean: 0, reload: 0, sit: 0, wheel: 0, look: 0, lookPitch: 0, scan: 0, relax: 0, hurt: 0, seat: 0, floor: 0, recline: .5 });
+export const newPose = () => ({ moveX: 0, moveZ: 0, crouch: 0, prone: 0, aim: 0, pitch: 0, yaw: 0, lean: 0, reload: 0, sit: 0, wheel: 0, look: 0, lookPitch: 0, scan: 0, relax: 0, hurt: 0, seat: 0, floor: 0, recline: .5, hang: 0 });
 export function createRig(D, env, pose = newPose()) {
   const { n, bind, par, off, clips } = D, hip = D.hip, lq = [], wq = [], wp = [], aq = [];
   for (let i = 0; i < n; i++) { lq.push(q4()); wq.push(q4()); wp.push(bind[i].slice()); aq.push(q4()); }
@@ -178,7 +178,7 @@ export function createRig(D, env, pose = newPose()) {
         o.yaw = yaw; o.step = 1; }
       const dy = wrap(o.yaw - yaw); if (Math.abs(dy) > .002) mul(fq[i], ry(Q1, dy), fq[i]); rot(T, fq[i], off[TOE[i]]); const dx = o.x - root.x, dz = o.z - root.z, ax = dx * c - dz * s - T[0], az = dx * s + dz * c - T[2]; fp[i][0] = ax; fp[i][2] = az; const wx2 = root.x + ax * c + az * s, wz2 = root.z - ax * s + az * c;
       // ground under this foot
-      let g = 0; if (near) { g = clamp(G0(wx2, wz2) - root.y, -.5, .5); const e = .13; const gx = (G0(wx2 + e, wz2) - root.y - g) / e, gz = (G0(wx2, wz2 + e) - root.y - g) / e; o.nx = damp(o.nx, clamp(gx * c - gz * s, -.7, .7), 16, dt); o.nz = damp(o.nz, clamp(gx * s + gz * c, -.7, .7), 16, dt); } else { g = 0; o.nx = o.nz = 0; }
+      let g = 0; if (near && !(pose.hang > .5)) { g = clamp(G0(wx2, wz2, root.y) - root.y, -.5, .5); const e = .13; const gx = (G0(wx2 + e, wz2, root.y) - root.y - g) / e, gz = (G0(wx2, wz2 + e, root.y) - root.y - g) / e; o.nx = damp(o.nx, clamp(gx * c - gz * s, -.7, .7), 16, dt); o.nz = damp(o.nz, clamp(gx * s + gz * c, -.7, .7), 16, dt); } else { g = 0; o.nx = o.nz = 0; }
       o.gy = damp(o.gy, g, 20, dt); fp[i][1] += o.gy + lift; }
   }
   function solveLegs(dt) {

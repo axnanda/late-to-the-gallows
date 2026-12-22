@@ -1,0 +1,151 @@
+# Builds the Xbox test package of the game. Only started by hand (Actions, "Xbox test package", Run workflow). Nothing is published:
+# the result is one download at the bottom of the finished run, kept for 14 days. No secrets are used or needed; the certificate is made
+# fresh for this run and its private half is gone when the machine is.
+name: Xbox test package
+
+on:
+  workflow_dispatch:
+    inputs:
+      machine:
+        description: Windows machine (take the other one if the build itself fails)
+        type: choice
+        default: windows-latest
+        options: [windows-latest, windows-2022]
+
+permissions:
+  contents: read
+
+jobs:
+  game:
+    name: Pack the game
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Tools for packing
+        run: |
+          python -m pip install --quiet 'pillow>=11.3' numpy scipy
+          mkdir -p "$RUNNER_TEMP/kit" && cd "$RUNNER_TEMP/kit"
+          echo '{ "private": true, "type": "module" }' > package.json
+          npm install --no-audit --no-fund esbuild@0.28.2 meshoptimizer@1.3.0 @gfx/zopfli@1.0.15
+      - name: Pack
+        run: |
+          pack() { node tools/ship/build.mjs "$RUNNER_TEMP/game" --quick --kit="$RUNNER_TEMP/kit" --report="$RUNNER_TEMP/report.json" "$@"; }
+          # The larger pictures for the console, fetched from Poly Haven. Without them the game takes its usual ones, so this is no reason to stop.
+          if [ -f tools/ship/big.py ] && python -I tools/ship/big.py "$RUNNER_TEMP/big" --cache="$RUNNER_TEMP/scans"; then
+            pack --big="$RUNNER_TEMP/big" || { rm -rf "$RUNNER_TEMP/game"; echo "::warning::Packed without the larger pictures"; pack; }
+          else
+            echo "Packed with the usual pictures"; pack
+          fi
+          test -s "$RUNNER_TEMP/game/index.html"
+          du -sh "$RUNNER_TEMP/game"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packed-game
+          path: ${{ runner.temp }}/game
+          retention-days: 1
+          if-no-files-found: error
+
+  app:
+    name: Build and sign the app
+    needs: game
+    runs-on: ${{ inputs.machine }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: xbox
+      - uses: actions/download-artifact@v8
+        with:
+          name: packed-game
+          path: xbox/web/game
+      - uses: microsoft/setup-msbuild@v3
+
+      - name: Certificate for this run only
+        id: cert
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($f in 'xbox/web/game/index.html', 'xbox/web/check/index.html', 'xbox/web/bridge.js') { if (-not (Test-Path $f)) { throw "$f is missing" } }
+          New-Item -ItemType Directory -Force out | Out-Null
+          $c = New-SelfSignedCertificate -Type Custom -Subject 'CN=Live Free Test' -FriendlyName 'Live Free Test' -KeyUsage DigitalSignature `
+            -CertStoreLocation 'Cert:\CurrentUser\My' -NotAfter (Get-Date).AddYears(1) -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+          Export-Certificate -Cert $c -FilePath out/LiveFree.cer | Out-Null
+          "thumb=$($c.Thumbprint)" >> $env:GITHUB_OUTPUT
+
+      - name: Build
+        env:
+          THUMB: ${{ steps.cert.outputs.thumb }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $manifest = (Resolve-Path xbox/Package.appxmanifest).Path
+          $first = Get-Content $manifest -Raw
+          # the attempt is part of the number: "Re-run jobs" keeps the run number, and Windows does not install another package with the same version
+          $version = "1.$([int]$env:GITHUB_RUN_NUMBER).$([int]$env:GITHUB_RUN_ATTEMPT).0"
+          # one program, two packages: the first asks for a game's share of the console, the second only for more memory (whether a web page inside gets it, only the console shows)
+          $kinds = [ordered]@{
+            'LiveFree'       = @('LiveFree.Test',  'Live Free',         'expandedResources')
+            'LiveFree-small' = @('LiveFree.Small', 'Live Free (small)', 'hevcPlayback')
+          }
+          foreach ($kind in $kinds.Keys) {
+            $id, $title, $right = $kinds[$kind]
+            $text = $first.Replace('Name="LiveFree.Test"', "Name=`"$id`"").Replace('Version="1.0.0.0"', "Version=`"$version`"")
+            $text = $text.Replace('<DisplayName>Live Free<', "<DisplayName>$title<").Replace('DisplayName="Live Free"', "DisplayName=`"$title`"").Replace('Capability Name="expandedResources"', "Capability Name=`"$right`"")
+            Set-Content $manifest $text -Encoding utf8 -NoNewline
+            # nothing left over from the other package: its list of resources carries the package's name (costs a second compile)
+            foreach ($old in 'xbox/obj', 'xbox/bin') { if (Test-Path $old) { Remove-Item $old -Recurse -Force } }
+            $dir = "$env:GITHUB_WORKSPACE/build/$kind/"
+            & MSBuild.exe xbox/LiveFree.csproj /restore /m /nodeReuse:false /v:minimal /p:Configuration=Release /p:Platform=x64 `
+              /p:GenerateAppxPackageOnBuild=true /p:UapAppxPackageBuildMode=SideloadOnly /p:AppxBundle=Never /p:AppxPackageExtension=.msix "/p:AppxPackageDir=$dir" `
+              /p:AppxPackageSigningEnabled=true /p:PackageCertificateKeyFile= "/p:PackageCertificateThumbprint=$env:THUMB"
+            if ($LASTEXITCODE -ne 0) { throw "the build of $kind failed" }
+            $made = @(Get-ChildItem $dir -Recurse -File | Where-Object { $_.Extension -in '.msix', '.appx' -and $_.FullName -notmatch '[\\/]Dependencies[\\/]' })
+            if ($made.Count -ne 1) { throw "expected one package for $kind, found $($made.Count)" }
+            Copy-Item $made[0].FullName "out/$kind.msix"
+          }
+          New-Item -ItemType Directory -Force out/dependencies | Out-Null
+          Get-ChildItem "$env:GITHUB_WORKSPACE/build/LiveFree" -Recurse -File | Where-Object { $_.FullName -match '[\\/]Dependencies[\\/]x64[\\/]' } | Copy-Item -Destination out/dependencies
+
+      - name: Look inside
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $want = @(Get-ChildItem xbox/web -Recurse -File).Count
+          foreach ($kind in 'LiveFree', 'LiveFree-small') {
+            $path = (Resolve-Path "out/$kind.msix").Path
+            $zip = [IO.Compression.ZipFile]::OpenRead($path)
+            $names = @($zip.Entries | ForEach-Object { [Uri]::UnescapeDataString($_.FullName) })
+            $m = New-Object IO.StreamReader ($zip.GetEntry('AppxManifest.xml').Open()); $xml = $m.ReadToEnd(); $m.Close(); $zip.Dispose()
+            $id = @{ 'LiveFree' = 'LiveFree.Test'; 'LiveFree-small' = 'LiveFree.Small' }[$kind]
+            if (-not $xml.Contains("Name=`"$id`"")) { throw "$kind carries the wrong name" }
+            $have = @($names | Where-Object { $_ -like 'web/*' }).Count
+            if ($have -ne $want) { throw "$kind holds $have of $want web files" }
+            if ($names -notcontains 'AppxSignature.p7x') { throw "$kind is not signed" }
+            $s = Get-AuthenticodeSignature $path
+            "### $kind, $([math]::Round((Get-Item $path).Length / 1MB)) MB, $have web files, signed by $($s.SignerCertificate.Subject)" >> $env:GITHUB_STEP_SUMMARY
+            '```xml', ([regex]::Matches($xml, '<Identity[^>]*>|<PackageDependency[^>]*>|<[a-z:]*Capability[^>]*>').Value -join "`n"), '```' >> $env:GITHUB_STEP_SUMMARY
+          }
+          @(
+            'Live Free, test package for an Xbox in Developer Mode.', '',
+            '1. In the Device Portal choose Add. Take LiveFree.msix; on the next page add every file of the folder "dependencies". Start.',
+            '2. On the console, in Dev Home, start Live Free. Hold Y while it starts for the check page.',
+            '3. Only if it does not run: remove it and install LiveFree-small.msix the same way (more memory than a plain app, but only an app''s share of the graphics unit). Leave its App type on App.',
+            '4. If the console restarts or switches off by itself: stop and use LiveFree-small.msix. In 2025 some consoles crashed with web apps of the type Game.',
+            '', 'LiveFree.cer is the public half of the throw-away certificate. If the Device Portal asks for a certificate, this is it.',
+            "Built from $env:GITHUB_SHA"
+          ) | Set-Content out/READ-ME-FIRST.txt -Encoding utf8
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: live-free-xbox
+          path: out
+          retention-days: 14
+          if-no-files-found: error

@@ -1,6 +1,6 @@
 # Shared helpers for the robot pipeline: read CAD meshes, place them, weld, split, trace rays, draw quick previews.
 import numpy as np, struct, os, sys, xml.etree.ElementTree as ET
-W='work/robots/'; DL=W+'dl/'; sys.path.insert(0,W+'pylib')
+W=os.environ.get('NH', '.') + '/robots/'; DL=W+'dl/'; sys.path.insert(0,W+'pylib')
 
 # ---- matrices. World of the game: metres, Y up, a robot faces -Z, +X is its right hand.
 def quat(q):
