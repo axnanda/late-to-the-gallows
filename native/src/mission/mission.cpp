@@ -27,7 +27,7 @@ static void voice(bool on) { // the mast speaks, or not
 static void current(bool on) { if (S.power == on) return; S.power = on; for (auto& n : mind::nodes()) if ((n.kind == mind::NodeKind::Eye || n.kind == mind::NodeKind::Lamp || n.kind == mind::NodeKind::Gate) && flatDist(n.at, FARM) < 150) n.power = on; if (X.dim > 0) return; if (!on) leg(Power, "Their lights went out"); else if (S.legs & Power) { S.legs &= ~u32(Power); say("power.back"); } }
 void flicker(f32 s) { if (S.grid && S.power && !S.generator && s > 0) { X.dim = std::min(s, 40.f); current(false); } }
 static void report(V3 at, f32 sure) { if (auto* n = relay(); n && S.mast) mind::tell({n->id, mind::Says::Fault, at, 8, sure, W.time, {}, 0, false}); }   // something of theirs stopped: a man with a tool box comes, no hunt
-void leg(u32 which, const char* how) { if (S.legs & which) return; S.legs |= which; ev::send(::Leg{which}); mark(Mark::Leg, player::me().p, how); X.how = how; if (S.phase != Phase::Van) game::askSave("leg"); LOG("leg %u: %s", which, how); }
+void leg(u32 which, const char* how) { if (S.legs & which) return; S.legs |= which; if (which & (Power | Line | Wings)) { static const f32 grace[] = {180, 90, 30, 10}; X.techWait = std::max(X.techWait, grace[(int)W.hard & 3]); } /* he looks for his boots first: time to use what you broke */ ev::send(::Leg{which}); mark(Mark::Leg, player::me().p, how); X.how = how; if (S.phase != Phase::Van) game::askSave("leg"); LOG("leg %u: %s", which, how); }
 
 // ---- how things of theirs end
 static void fell(u32 t, bool wreck, const char* how) {

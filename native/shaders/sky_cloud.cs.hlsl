@@ -4,10 +4,10 @@
 #include "sky_air.hlsli"
 cbuffer K : register(b0) { uint to, row, side, seed; float2 at /* eye, metres */, drift; float ex /* exposure when the picture was begun */, keep /* exposure of the last finished picture, 0 = none */; float2 shift; uint old; };
 float shape(SkyInfo s, float3 p, float lod, bool fine, float foot /* metres that one point of the picture covers: detail smaller than that is taken as its mean, or single points stand there as little squares */) {
-    float h = saturate((p.y - s.cloud.y) / (s.cloud.z - s.cloud.y)), more = cloudMap(s, p.xz, lod) - (1 - s.cloud.x) * .92, grey = saturate((s.cloud.x - .78) * 5);
+    float h = saturate((p.y - s.cloud.y) / (s.cloud.z - s.cloud.y)), more = cloudMap(s, p.xz, lod) - (1 - s.cloud.x) * .92 + .35 * saturate((s.cloud.x - .85) * 6.7) /* a sky of rain has no holes */, grey = saturate((s.cloud.x - .78) * 5);
     float k = saturate(h / max(.06 + .62 * more, .02)), d = saturate(more * 6) * saturate((1 - k * k) * 1.6) * saturate(h * 9);   // heaps: as high as they are strong, one flat level below. The noise eats sides and top, hardly the base
     d = max(d, grey * .55 * saturate((.4 - h) * 5) * (.6 + .8 * saturate(more))); if (d <= 0) return 0;
-    float3 q = (p - float3(s.drift.x, 0, s.drift.y)) / 1167; q.y *= 2; float n = T3[s.tab2.z].SampleLevel(sWrapSoft, q, 0).x; n = lerp(n, .52, saturate(foot / 90 - .35)); float eat = lerp(.35, .72, saturate(k * 1.5)); d = saturate((d - (1 - n) * eat) / (1 - eat) * 1.2); if (d <= 0 || !fine) return d;
+    float3 q = (p - float3(s.drift.x, 0, s.drift.y)) / 1167; q.y *= 2; float n = T3[s.tab2.z].SampleLevel(sWrapSoft, q, 0).x; n = lerp(n, .52, saturate(foot / 90 - .35)); float eat = lerp(.35, .72, saturate(k * 1.5)) * (1 - .6 * grey * saturate((.45 - h) * 5)); d = saturate((d - (1 - n) * eat) / (1 - eat) * 1.2); if (d <= 0 || !fine) return d;
     float f = T3[s.tab2.z].SampleLevel(sWrapSoft, q * 4.33 + .37, 0).y; f = lerp(lerp(f, 1 - f, saturate(k * 3)), .5, saturate(foot / 26 - .3)); return saturate(d - f * .38 * (1 - d * .6)); }
 float fold(float c) { return lerp(hg(c, .72), hg(c, -.15), .35); }
 [RootSignature(ROOT)][numthreads(8, 8, 1)] void main(uint3 id : SV_DispatchThreadID) {

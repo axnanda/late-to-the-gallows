@@ -20,5 +20,5 @@ float4 screenMirror(float3 p, float3 d, float noise, uint steps, float reach) {
     return 0;
 }
 // Everything a mirror can show, nits exposed: the picture itself, then the box model of the world, then the sky. p: on the surface, n: its normal, d: mirror direction. Up to 14 + 4 reads of depth, 21 steps through the boxes: call it for what is smooth only
-float3 mirrorAll(float3 p, float3 n, float3 d, float noise) { float z = max(dot(p - eye.xyz, -view[2].xyz), .1); float4 m = z < 160 ? screenMirror(p + n * (.01 + z * .0006), d, noise, 14, 60) : 0; return m.a >= 1 ? m.rgb : lerp(mirrorFar(p + n * .05, d, noise), m.rgb, m.a); }
+float3 mirrorAll(float3 p, float3 n, float3 d, float noise) { float z = max(dot(p - eye.xyz, -view[2].xyz), .1); float4 m = z < 160 ? screenMirror(p + n * (.01 + z * .0006), d, noise, z < 45 ? 14 : 7 /* wet ground far away: the same length in half the reads */, 60) : 0; return m.a >= 1 ? m.rgb : lerp(mirrorFar(p + n * .05, d, noise), m.rgb, m.a); }
 #endif

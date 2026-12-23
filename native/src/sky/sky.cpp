@@ -12,7 +12,7 @@ namespace sky {
 State S; std::vector<u8> coverMap; std::vector<V2> lowMap;
 // Gusts are hills in the wind that travel with it, 45 m long and 90 wide. shaders/ambient.hlsli has the same lines (gustAt).
 f32 gust(V3 p) { f32 c = std::cos(W.weather.windDir), s = std::sin(W.weather.windDir), a = p.x * c + p.z * s - S.gustAt, b = p.z * c - p.x * s, n = vnoise(a / 45 + 512, b / 90 + 512) * .65f + vnoise(a / 17 + 700, b / 31 + 700) * .35f; return .35f + 2.6f * n * n; }
-f32 cloudThick(f32 cover, f32 map) { return clampf((map - (1 - cover) * .92f) * 3.2f); }
+f32 cloudThick(f32 cover, f32 map) { return clampf((map - (1 - cover) * .92f + .35f * clampf((cover - .85f) * 6.7f) /* rain has no holes: as in ambient.hlsli and sky_cloud.cs */) * 3.2f); }
 f32 coverAt(f32 x, f32 z) { f32 u = (x - S.drift.x) / COVER_M * COVER, v = (z - S.drift.y) / COVER_M * COVER, fu = std::floor(u), fv = std::floor(v); u32 a = u32(i32(fu)) & (COVER - 1), b = u32(i32(fv)) & (COVER - 1), a1 = (a + 1) & (COVER - 1), b1 = (b + 1) & (COVER - 1); u -= fu; v -= fv; const u8* m = coverMap.data(); return mix(mix(f32(m[b * COVER + a]), f32(m[b * COVER + a1]), u), mix(f32(m[b1 * COVER + a]), f32(m[b1 * COVER + a1]), u), v) / 255; }
 f32 cloudShadow(V3 p) { f32 up = std::max(S.mainDir.y, .05f), k = (CLOUD_LOW + 150 - p.y) / up, t = cloudThick(W.weather.cloud, coverAt(p.x + S.mainDir.x * k, p.z + S.mainDir.z * k)); return mix(std::exp(-t * 6.f), 0.f, smooth(.8f, 1.f, W.weather.cloud) * .9f); }
 void makeCover() {

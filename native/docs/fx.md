@@ -13,7 +13,7 @@ One pool of 65,536 particles on the chip, ten pipelines, one book of pictures, o
 | smoke, fire `fx_soft` | half size, RGBA16F, premultiplied, sorted | 2 triangles; 4 looks + 1 load per pixel and layer |
 | back to full `fx_merge.ps` | smooth where depth is smooth, else the neighbour of the same depth | 1 look + 5 loads |
 | sparks, chips, leaves, drops `fx_hard` | full size, shapes from arithmetic, no texture | 2 triangles, 0 looks |
-| rain `fx_rain.vs` | no memory: place = f(number, time) in three boxes round the eye | 2 triangles x 9,000 x rain |
+| rain `fx_rain.vs` | no memory: place = f(number, time) in three boxes round the eye ; dry under the 12 nearest roofs and in the player's car (12 box tests per corner) | 2 triangles x 9,000 x rain |
 
 Nothing runs when nothing lives: no soft block = no sort, no half depth, no merge.
 **No indirect draws.** `fx_soft` and `fx_hard` are drawn with a length the processor knows (living blocks x 64); the vertex shader asks the counter and puts what is not in use outside of the picture. The console never sees an indirect draw of ours.
@@ -23,7 +23,7 @@ Nothing runs when nothing lives: no soft block = no sort, no half depth, no merg
 ## Why it looks real
 * **Books are simulations.** `tools/fx/fluid.cpp` moves hot air on an 88 x 88 x 88 grid (stable fluids, corrected advection, kept whirls, swelling where it burns) and stores for each of 64 pictures how much light from six sides comes out towards the eye, plus opacity and heat. So smoke has a lit side, a dark side and a glowing edge against the sun, from any direction and from any lamp.
 * **Light per particle, not per pixel.** `fx_sim.cs` sums sun (with four looks into the sun map), sky, ground and every lamp near into six colours along the picture's own axes; the pixel only does six multiply-adds. The number of lamps costs nothing per pixel. A muzzle flash or a fire is a lamp, so it lights its own smoke.
-* **Restraint.** A flash lasts 1 to 2 ms, so one picture at most, and by day it is small and pale; what one sees by day is gas and dust. Sparks fly .5 s, not 3.
+* **Restraint.** A flash lasts 1 to 2 ms, so two pictures at most (one could be missed at 30 a second), its light at night is a third of the true one (more is a white screen, many times a second with an automatic), and by day it is small and pale; what one sees by day is gas and dust. Sparks fly .5 s, not 3.
 * **Wind** is the same as everywhere (constants `wind`), smoke takes 80 to 100 % of it.
 * **Marks** change colour, shape and roughness before the light, so they are lit like the wall they are in. They stick to cars and loose things (stored in the frame of the body).
 

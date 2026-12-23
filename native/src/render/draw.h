@@ -17,6 +17,7 @@ struct Lamp { u32 id = 0; explicit operator bool() const { return id != 0; } };
 Lamp lamp(const Light& l); void set(Lamp h, const Light& l); void drop(Lamp h);
 void lampsAt(V3 p, f32 lux, std::vector<Light>& out);              // the lamps (no flashes) that give at least so many lux at p, walls not asked: for eyes (sky::lightAt adds the walls). Same in every run
 void flash(const Light& l, f32 seconds);                             // a light that dies by itself: shots, blasts, sparks
+bool flashed();                                                       // one burned in this picture or in the last one: what POST remembers may be wrong by a hundred times
 struct Camera { Pose at; f32 fovY = 1.0f, near_ = .05f; f32 handsFov = .9f; bool cut = false /* jumped: forget the last picture */; };
 void camera(const Camera& c); const Camera& camera();
 void line(V3 a, V3 b, V4 color, f32 seconds = 0); void ball(V3 p, f32 r, V4 color, f32 seconds = 0); void text(V3 p, const char* s, V4 color);   // for us, --debug

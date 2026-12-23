@@ -12,7 +12,7 @@
 namespace player {
 Body B; Traits T; Signs G; f32 loudNow = 0; std::string line;
 static constexpr f32 Leak[5] = {0, .03f, .2f, .7f, 1.1f};
-struct Hardness { f32 blow, gate, bleed, bone, head, fade, up; i32 grit; bool back; }; static const Hardness& hard() { static const Hardness h[4] = {{.7f, 13, .7f, 0, 18, 1.8f, 74, 2, true}, {1, 18, 1, .5f, 26, 1.3f, 68, 1, true}, {1.3f, 18, 1.3f, 1, 28, 1, 62, 1, false}, {1.3f, 40, 1.3f, 1, 0, 1, 62, 0, false}}; return h[std::min(3, (int)W.hard)]; }
+struct Hardness { f32 blow, gate, bleed, bone, head, fade, up; i32 grit; bool back; }; static const Hardness& hard() { static const Hardness h[4] = {{.7f, 13, .42f, 0, 18, 1.8f, 74, 2, true}, {1, 18, 1, .5f, 26, 1.3f, 68, 1, true}, {1.3f, 18, 1.3f, 1, 28, 1, 62, 1, false}, {1.3f, 40, 1.3f, 1, 0, 1, 62, 0, false}}; return h[std::min(3, (int)W.hard)]; }
 static f32 curve(f32 x, std::initializer_list<V2> p) { const V2* a = p.begin(); if (x <= a->x) return a->y; for (const V2* b = a + 1; b != p.end(); a = b++) if (x <= b->x) return mix(a->y, b->y, (x - a->x) / (b->x - a->x)); return a->y; }
 
 // ---- from a description to numbers. No body is best: what makes one thing easier makes another dearer

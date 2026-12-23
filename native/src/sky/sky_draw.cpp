@@ -4,6 +4,7 @@
 #include "../core/jobs.h"
 #include "../core/log.h"
 #include "../game/game.h"
+#include "../render/draw.h"
 #include "../render/passes.h"
 #include "../../shaders/frame_cb.h"
 #include "../../shaders/sky_info.h"
@@ -58,7 +59,7 @@ void prepare(Cmd& c, const View& v) {
     I.domeA = show(showA); I.domeB = show(showB); I.drift.w = I.domeA.w > 0 ? blend : 1; I.tab2.x = srv(tDome[showA]); I.tab2.y = srv(tDome[showB]); gridInfo(I); c.copyTmp(info, 0, tmp(I), sizeof(I)); c.read({info}); gridRun(c);
 }
 void haze(Cmd& c, const View& v, Shots&) {
-    bool fresh = hazeFresh || v.cut; hazeFresh = false; u32 a = hazeAt, b = hazeAt ^= 1; c.read({tHaze[a]}); c.write({tHaze[b]}); c.use(pHaze); struct { u32 to, old, fresh; } k{uav(tHaze[b]), srv(tHaze[a]), fresh}; c.push(k); c.dispatch((hazeN.x + 3) / 4, (hazeN.y + 3) / 4, (hazeN.z + 3) / 4);
+    bool fresh = hazeFresh || v.cut; hazeFresh = false; u32 a = hazeAt, b = hazeAt ^= 1; c.read({tHaze[a]}); c.write({tHaze[b]}); c.use(pHaze); struct { u32 to, old, fresh; } k{uav(tHaze[b]), srv(tHaze[a]), fresh ? 1u : draw::flashed() ? 2u : 0u /* after dark a flash must not stay in the air */}; c.push(k); c.dispatch((hazeN.x + 3) / 4, (hazeN.y + 3) / 4, (hazeN.z + 3) / 4);
     c.read({tHaze[b]}); c.write({tSum}); c.use(pSum); struct { u32 to, from; } q{uav(tSum), srv(tHaze[b])}; c.push(q); c.dispatch((hazeN.x + 7) / 8, (hazeN.y + 7) / 8); c.read({tSum});
 }
 void apply(Cmd& c, const View& v, Shots& s) {

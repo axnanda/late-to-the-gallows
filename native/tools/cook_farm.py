@@ -203,7 +203,7 @@ def surface(p, look, end):
     mat, col, tags, rust = p[1], lin(look[0]), look[1], look[2]; l, tile, rough, metal = LOOK[mat]; a = 1.; seed = p[-2]
     vary = .84 + .12 * field(p[3:6], 2.2) + .04 * h01(seed, 7)
     if 'mesh' in tags: return material('chainlink', 'farm/chainlink_c', 'farm/chainlink_n', '', rough=.5, metal=.8, flags=F_CUT | F_TWO, cut=.35), .3, 1.
-    if 'screen' in tags: return material('screen', 'farm/screen_c', '', '', (.02, .02, .02), .12, 0, F_GLOW, 'farm/screen_c', 90.), 1, 1.
+    if 'screen' in tags: return material('screen', 'farm/screen_c', '', '', (.02, .02, .02), .12, 0, F_GLOW, 'farm/screen_c', 3.), 1, 1.   # set low for the night: at 90 nits they were two white holes in a dark barn
     if 'bulb' in tags or 'flood' in tags: return material('bulb' if 'flood' not in tags else 'floodglass', 'farm/smooth_c', '', '', (1, .95, .85), .3, 0, F_GLOW, 'farm/warm', 9000. if 'flood' not in tags else 60000.), 1, 1.
     if 'heater' in tags: return material('heater', 'farm/smooth_c', '', '', (.2, .1, .06), .5, 0, F_GLOW, 'farm/ember', 1500.), 1, 1.
     if 'led' in tags or 'beacon' in tags:
@@ -211,6 +211,7 @@ def surface(p, look, end):
     if mat == 'glass':
         if col is not None: q, a = quant(np.minimum(col, 1)); return material('bottle-%02x%02x%02x' % tuple(int(v * 255) for v in q), 'farm/smooth_c', 'farm/smooth_n', 'farm/glass_s', q * .8, .1, 0), 1, a
         return material('pane', 'farm/pane_c', 'farm/pane_n', 'farm/glass_s', (.8, .9, .88), .06, 0, F_GLASS | F_TWO, bump=.4), 1.1, 1.
+    if mat == 'hay' and min(p[6:9]) <= .07 and 'bale' not in tags: return material('chaff', 'farm/chaff_c', '', '', (1, 1, 1), 1, 0, F_CUT, cut=.4), .55, vary    # what fell from the loft: loose stalks with the boards between them, not a mat
     out = 'in' not in tags and 'dry' not in tags; K = 2 if out else 6; end = end and sorted(p[6:9])[1] < .42 or end and mat == 'greenwood'
     if mat in ('wood', 'pine', 'greenwood', 'plywood') and end: k = 'logend' if mat == 'greenwood' else 'endgrain'; return material(k + ('' if out else '-in'), *T('endgrain'), rough=1, metal=0, kind=0 if mat == 'greenwood' else K), .34, vary * (.6 if mat == 'wood' else 1)
     if mat in ('wood', 'pine', 'plywood') and col is not None:
@@ -464,6 +465,15 @@ def textures(out, assets):
         save(out, f'farm/{k}_c', c, 'color'); save(out, f'farm/{k}_n', n, 'normal'); save(out, f'farm/{k}_s', np.dstack([occ, rough, np.ones_like(occ), s[..., 2]]), 'surf')
     y, x = np.mgrid[0:256, 0:256] / 256.; rng = np.random.default_rng(1)
     w = np.minimum(np.abs((x + y) % .25 - .125), np.abs((x - y) % .25 - .125)); a = np.clip((.014 - w) / .008 + .5, 0, 1); save(out, 'farm/chainlink_c', np.dstack([np.full_like(a, .55)] * 3 + [a]), 'cut'); g = np.gradient(a); save(out, 'farm/chainlink_n', np.dstack([.5 - g[1] * .8, .5 + g[0] * .8, np.ones_like(a)]), 'normal')
+    from PIL import ImageDraw; N = 1024; im2 = Image.new('RGBA', (N, N), (120, 96, 56, 0)); dr = ImageDraw.Draw(im2); r2 = np.random.default_rng(7)      # loose stalks: drawn round the edges so that the picture tiles; thicker in some places
+    for i in range(1500):
+        px, pz = r2.random(2) * N; thick = math.sin(px / N * 2 * math.pi) * math.sin(pz / N * 2 * math.pi + 1) * .5 + .5
+        if r2.random() > .25 + .75 * thick: continue
+        l = N * (.03 + .16 * r2.random() ** 2); an = r2.random() * 2 * math.pi; bend = (r2.random() - .5) * .7; g = .55 + .45 * r2.random() * (.5 + .5 * i / 1500); q = r2.random(); col = tuple(int(v * g) for v in ((178, 160, 120) if q < .6 else (136, 114, 80) if q < .9 else (118, 114, 84))) + (255,)
+        pts = [(px + math.cos(an + bend * t) * l * t, pz + math.sin(an + bend * t) * l * t) for t in (0, .33, .66, 1)]
+        for ox in (-N, 0, N):
+            for oz in (-N, 0, N): dr.line([(a + ox, b + oz) for a, b in pts], fill=col, width=int(3 + r2.random() * 3))
+    save(out, 'farm/chaff_c', np.asarray(im2, np.float32) / 255, 'cut')
     flat = lambda c: np.broadcast_to(np.array(c, np.float32), (8, 8, len(c))).copy()
     for n, c in {'warm': (1, .78, .50), 'ember': (1, .35, .09), 'led_red': (1, .05, .03), 'led_amber': (1, .55, .1), 'led_blue': (.15, .45, 1), 'led_green': (.1, 1, .3), 'led_white': (1, 1, 1)}.items(): save(out, f'farm/{n}', flat(c), 'color')
     big = lambda k: np.kron(rng.random((256 // k, 256 // k)), np.ones((k, k))); from PIL import ImageFilter; soft = lambda a, r: np.asarray(Image.fromarray((a * 255).astype('u1')).resize((256, 256)).filter(ImageFilter.GaussianBlur(r)), np.float32) / 255

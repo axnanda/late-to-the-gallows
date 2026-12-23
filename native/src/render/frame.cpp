@@ -12,7 +12,7 @@ namespace render {
 using namespace gpu;
 void drawTimes(); static View V; static Shots S; static Options O; static FrameCB K; static U2 full, wantFull, was; static Tex litA, litB; static bool hasLand, hasSky, hasPost, plain, haveLast; static f32 wantExposure; static u32 debugView; static Pso pGround, pGroundSun, pEnd, pCopy; static V4 lastEye; static M4 lastVP;
 constexpr auto& LINES = SizeChooser::LINES; static SizeChooser chooser;
-Options& options() { return O; } const View& view() { return V; } Shots& shots() { return S; } bool loading() { return false; } FrameCB& constants() { return K; } void setExposure(f32 e) { if (e > 0 && std::isfinite(e)) wantExposure = e; }
+Options& options() { return O; } const View& view() { return V; } Shots& shots() { return S; } bool loading() { return false; } FrameCB& constants() { return K; } void setExposure(f32 e) { if (e > 0 && isNumber(e)) wantExposure = e; }
 static bool madePipes(void (*f)()) { u32 n = pipelinesWanted(); f(); return pipelinesWanted() > n; }
 static bool live; static void chooseView() { static const char* names[] = {"", "color", "normal", "rough", "motion", "ao", "shadow", "light", "depth", "kind", "near", "open"}; auto w = plat::option("view"); debugView = 0; for (u32 i = 1; i < countOf(names); i++) if (w == names[i]) debugView = i; }
 void start() {

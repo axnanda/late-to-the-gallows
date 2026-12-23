@@ -33,7 +33,7 @@ void startDraw() {
     const char *wood_ = slow() ? "forest_wood_lite.ps" : "forest_wood.ps", *leaf_ = slow() ? "forest_leaf_lite.ps" : "forest_leaf.ps", *far_ = slow() ? "forest_far_lite.ps" : "forest_far.ps", *little = slow() ? "forest_small_lite.ps" : "forest_small.ps";
     auto g = [](const char* vs, const char* ps, bool two, const char* n) { GfxDesc d; d.vs = vs; d.ps = ps; d.rt[0] = Fmt::RGBA8; d.rt[1] = Fmt::RGB10A2; d.rt[2] = Fmt::RGBA8; d.rt[3] = Fmt::RG16f; d.rt[4] = Fmt::RGBA16f; d.ds = Fmt::D32; d.cull = two ? Cull::None : Cull::Back; d.name = n; return pso(d); };
     auto s = [](const char* vs, const char* ps, const char* n) { GfxDesc d; d.vs = vs; d.ps = ps; d.ds = Fmt::D16; d.cull = Cull::None; d.slopeBias = -1.5f; d.bias = -1; d.clipDepth = false; d.name = n; return pso(d); };
-    pCull = pso("forest_cull.cs"); pArgs = pso("forest_args.cs"); chipSays = plat::option("cpucull") != "" ? 0 : plat::option("gpucull") != "" ? 1 : -1;
+    chipSays = plat::option("cpucull") != "" ? 0 : plat::option("gpucull") != "" ? 1 : -1; if (chipSays > 0) { pCull = pso("forest_cull.cs"); pArgs = pso("forest_args.cs"); }
     pWood = g("forest_mesh.vs", wood_, false, "forest wood"); pLeaf = g("forest_mesh.vs", leaf_, true, "forest leaf"); pFar = g("forest_far.vs", far_, true, "forest far"); pSmall = g("forest_small.vs", little, true, "forest floor"); pFern = g("forest_small.vs", leaf_, true, "forest ferns"); pSunWood = s("forest_sun.vs", nullptr, "forest sun wood"); pSunLeaf = s("forest_sun.vs", "forest_sun.ps", "forest sun leaf"); pSunFar = s("forest_farsun.vs", "forest_farsun.ps", "forest sun far"); pSunBlob = s("forest_farsun.vs", nullptr, "forest sun crowns");
 }
 static Tex readTex(const char* name) { // the picture itself, if nobody else has it

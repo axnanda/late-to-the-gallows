@@ -3,6 +3,7 @@
 #include "looks.h"
 #include "../anim/anim.h"
 #include "../cars/cars.h"
+#include "../farm/farm.h"
 #include "../forest/forest.h"
 #include "../core/clock.h"
 #include "../core/log.h"
@@ -87,7 +88,7 @@ void burst(const Burst& b) {
         bool quiet = b.color.w > 0; f32 dark = 1 - smooth(20, 4000, W.sunLux + W.skyLux); emit(GunGas, b.at, quiet ? 1 : 3, {.dir = d, .radius = .01f, .speed = ss * (quiet ? .4f : 1), .size = (quiet ? .4f : .8f) * ss, .alpha = quiet ? .3f : .6f, .line = d * .12f}); emit(GunSmoke, b.at + d * .1f, quiet ? 1 : 2, {.dir = d, .speed = ss, .size = .6f * ss, .alpha = quiet ? .5f : .8f, .delayVar = .06f, .line = d * .35f});
         if (rng.chance(quiet ? .15f : .45f)) emit(GunSmoke, b.at + d * .5f, 1, {.dir = d, .speed = .5f, .life = 2.6f, .size = 1.1f * ss, .alpha = .42f, .delayVar = .1f}); /* what stays between the trunks for a while: his place can be read from it */
         if (!quiet && s > .3f) { f32 h = b.at.y - land::height(b.at.x, b.at.z); if (h > -.2f && h < .75f && d.y < .4f) { V3 g = b.at + d * .7f; g.y = land::height(g.x, g.z) + .04f; auto k = land::spot(g.x, g.z); f32 near_ = 1 - h / .9f; if (k.water <= 0) { emit(DustPuff, g, 3, {.dir = norm(d + V3{0, .35f, 0}), .radius = .25f, .speed = 1.6f * ss, .life = 1.2f, .size = .8f * ss, .alpha = .8f * dryness() * near_, .tint = {.95f, .9f, .85f, 1}}); if (k.kind == land::Leaves || k.kind == land::Moss) emit(LeafDead, g, u32(7 * s) + 2, {.dir = norm(d + V3{0, .7f, 0}), .radius = .35f, .speed = 1.7f * ss, .life = .3f}); else if (k.kind == land::Needles || k.kind == land::Grass) emit(NeedleBit, g, 6, {.dir = norm(d + V3{0, .6f, 0}), .radius = .3f, .speed = 1.4f, .life = .4f, .size = .8f}); } } }   // low over the ground the gas throws up what lies there
-        if (!quiet) { emit(FlashFire, b.at, 4, {.dir = d, .radius = .01f, .speed = 1.6f, .size = (.08f + .08f * dark) * ss, .line = d * (.22f + .16f * dark) * ss, /* a tongue, not a ball */ .tint = {.35f + .65f * dark, 1, 1, 1}}); if (rng.chance(.25f + .4f * dark)) emit(Spark, b.at, 2 + u32(3 * dark), {.dir = d, .speed = 1.8f, .life = .18f, .size = .7f}); light(b.at + d * .15f, V3{1, .66f, .34f} * (900 * s * (1 + 1.3f * dark)), 9 + 7 * ss + 16 * dark, .035f, .05f); } break; }
+        if (!quiet) { emit(FlashFire, b.at, 4, {.dir = d, .radius = .01f, .speed = 1.6f, .size = (.08f + .08f * dark) * ss, .line = d * (.22f + .16f * dark) * ss, /* a tongue, not a ball */ .tint = {.35f + .65f * dark, 1, 1, 1}}); if (rng.chance(.25f + .4f * dark)) emit(Spark, b.at, 2 + u32(3 * dark), {.dir = d, .speed = 1.8f, .life = .18f, .size = .7f}); light(b.at + d * .15f, V3{1, .66f, .34f} * (900 * s * (1 - .65f * dark) /* the eye is wide open at night: more than this is a white screen, a dozen times a second with an automatic */), 9 + 7 * ss + 16 * dark, .035f, .05f); } break; }
     case Tracer: tracer(b.at, b.at + b.dir, 600, b.color); break;
     case Impact: impact(b.at, d, -d, Mat(b.mat), s, 2000 * s); break;
     case Dust: emit(DustPuff, b.at, n(4 * ss), {.dir = d, .radius = .15f * s, .speed = ss, .life = life > 0 ? life / 2.4f : 1, .size = s, .alpha = dryness(), .tint = own ? T(DustPuff) : v4(tintOf(b.mat), 1)}); break;

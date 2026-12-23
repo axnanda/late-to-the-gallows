@@ -8,7 +8,7 @@
 | `forest-place.bin` | 5.7 MB (3.8 in the repository) | rules of the first version, run once in node: `tools/export/forest.mjs OLD OUT place` |
 | `forest-mesh.bin` | 6.7 MB: 73 shapes, 3 levels, 222,148 corners of 20 bytes | tree generator of the first version: `... mesh`; cards cut to the outline of the leaves, 55 % of the card is left |
 | `forest-floor.bin` | 4 MB: kind of wood, openness, path, litter every 2 m | same |
-| pictures | 62 MB: leaves (the two boughs of white pine are drawn needle by needle: `tools/export/pine_spray.py`), bark (8 layers), ground sheet, trees far away (8 directions, 2 heights) | `tools/cook_forest.py` |
+| pictures | 62 MB: leaves (the two boughs of white pine are drawn needle by needle: `tools/export/pine_spray.py`), bark (8 layers), ground sheet, trees far away (8 directions, 2 heights) | `tools/cook_forest.py` | Hemlock boughs in the same way: tools/export/hemlock_spray.py (own work; same cards, a fifth fewer filled points than the scan they replace). Maple, birch, oak and beech with leaves of their true size: tools/export/leaf_sprays.py (own work; three tenths fewer filled points than before). The pictures of trees far away still show the older sprays.
 
 A plant is 32 bytes on the chip and goes up once; only felled trees are sent again.
 
@@ -16,6 +16,8 @@ A plant is 32 bytes on the chip and goes up once; only felled trees are sent aga
 1. **Which plants.** The processor finds squares of 32 m in view (4,096 balls). Then either the chip (`forest_cull.cs`, groups of 64 plants, near squares first: ball in view, box behind the depth of the last picture, level by distance) or the processor (`cullHere`, the twin, `--cpucull`) writes lists (the processor is the default): one number per plant, with 6 bits of how far a change of level has come. Both use the same rules (`choose`).
 2. **Bark, then things on the ground, then leaves, then far pictures**, each level near to far. Bark and litter have no holes at all, so the early depth test works for them and for everything behind.
 3. **Sun maps**: one level coarser per map, map 2 holds only far pictures turned to the sun, map 3 crowns of two triangles. Counted at (-300, 0), most in a picture: 134,000, 182,000, 56,000, 239,000 (the last in quarters).
+
+Far leaves: from 1.5 texels a pixel on a grain of one to two pixels that sticks to the twig is added to the cut (`fray` in `forest.hlsli`, about twenty sums per leaf pixel, no reads), else crowns are smooth lumps. 
 
 Change of level: no screen dither. Each leaf card has its own number; while one level goes its cards vanish one by one and the same share of the other comes. Bark changes once in the middle, where it is 2 to 3 pixels wide.
 

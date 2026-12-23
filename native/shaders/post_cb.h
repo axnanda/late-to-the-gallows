@@ -34,7 +34,7 @@ cbuffer PostCB : register(b2) {
     float4 tint;           // rgb: neutral October print, multiplies before the curve; w spare
     float4 join;           // putting together: x box round the neighbours when still, y when moving (spreads), z samples remembered in motion, w sharpness of a sample's hill (output pixels)
     float4 join2;          // x at which speed (1 / output pixels) the box is tight, y how much of what does not fit is forgotten, z wide hill when nothing is known, w speed at which few samples are remembered
-    float4 join3;          // x least weight of a new picture while things move, where no sample fell near (else edges get teeth), y hill of the smooth picture that is used there
+    float4 join3;          // x least weight of a new picture while things move, where no sample fell near (else edges get teeth), y hill of the smooth picture that is used there, z 1: a flash was lit in this picture or the last
     uint4 tA;              // x hdr, y depth, z motion, w misc
     uint4 tB;              // x color, y normal, z history (last), w lock (last)
     uint4 tC;              // x near motion, y notes (gone, smoke, thin), z near distance of the last picture, w put together (this picture)

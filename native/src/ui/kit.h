@@ -23,7 +23,7 @@ bool hot(Rect r);                                                       // the p
 void sound(const char* name, f32 gain = .5f);                           // ui.move ui.ok ui.back ui.no ui.page ui.pencil
 f32 since();                                                            // seconds since this screen opened
 // screens, one function each, called once per picture
-void sTitle(); void sPause(); void sOptions(); void sCredits(); void sEnd(); void sAsk(); void sVan(); void sMap(); void sNotebook(); void sPhone(); void hud(); void hudStep(f32 dt); void gearHud(f32 dt) /* gear.cpp */; void coach(f32 dt) /* one line with one button, coach.cpp */; void coachMap() /* he has opened the map */; void waysCard(f32 x, f32 y) /* ways to win, on the last page */; void subtitles(); void opened(Screen s);
+void sTitle(); void sPause(); void sOptions(); void sCredits(); void sEnd(); void sAsk(); void sVan(); void sMap(); void sNotebook(); void sPhone(); void hud(); void hudStep(f32 dt); void gearHud(f32 dt) /* gear.cpp */; void coach(f32 dt) /* one line with one button, coach.cpp */; void coachMap() /* he has opened the map */; void waysCard(f32 x, f32 y) /* ways to win, on the last page */; void subtitles(); extern V2 spoken, taught; /* left end and top of the lines of speech, and of the lesson with a button */ void opened(Screen s);
 void openFrom(Screen s) /* back returns to the screen that is open now */; void goBack(); void later(void (*f)(), const char* what) /* shows the line, then runs f: things that take a second */; Settings& set(); void keep(); void drawMap(Rect r, V2 centre, f32 metresAcross, bool live, bool onWrist);
 void hillStill(f32 dark); extern const char* const HARD[4]; std::string clockText(f32 hour); bool anySave();
 }

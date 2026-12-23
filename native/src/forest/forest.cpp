@@ -1,6 +1,7 @@
 // The wood for the game: who stands where, what hides whom, where it rustles. Quick grids on the processor; the picture is made in forest_draw.cpp from the same plants.
 #include "wood.h"
 #include "../land/land.h"
+#include "../farm/farm.h"
 #include "../core/jobs.h"
 #include <algorithm>
 namespace forest {
@@ -51,9 +52,17 @@ void load() {
     f32 far_ = 0; for (auto& c : S.cells) { V3 lo{1e9f, 1e9f, 1e9f}, hi = -lo; auto add = [&](u32 a, u32 n) { for (u32 i = a; i < a + n; i++) { auto& p = S.plants[i]; auto& q = S.variants[std::min<size_t>((p.b >> 16) & 255, S.variants.size() - 1)]; f32 R = std::max(q.R, q.H * .25f) * p.s + 1; lo = min3(lo, p.p - V3{R, 1, R}); hi = max3(hi, p.p + V3{R, q.H * p.s + 1, R}); } }; add(c.first, c.trees); add(c.firstLow, c.low); if (c.trees + c.low) { c.mid = (lo + hi) * .5f; c.r = len(hi - lo) * .5f; c.top = hi.y; far_ = std::max(far_, c.r); } }
     S.loaded = true; S.rubs.reserve(64); S.dirty.reserve(4096); LOG("wood: %u trees, %u saplings and bushes, %u logs and stumps", S.trees, S.low, S.dead);
 }
+static void floors();
 void start() { // on the ground as it is today; every tree stands again
     if (!S.loaded) load(); if (!S.loaded) return; for (auto& f : fallen) { T[f.id].standing = true; S.plants[f.id].c = (S.plants[f.id].c & ~0x00ffff00u) | 255u << 8; S.dirty.push_back(f.id); } fallen.clear(); S.rubs.clear();
     f64 off = 0; u32 n = 0; for (u32 i = 0; i < S.trees; i += 97) { off += std::abs(land::height(T[i].p.x, T[i].p.z) - T[i].p.y); n++; } if (n && off / n > .15) { for (u32 i = 0; i < S.plants.size(); i++) { auto& p = S.plants[i]; p.p.y = land::height(p.p.x, p.p.z) - .05f; if (i < S.trees) T[i].p.y = p.p.y; } S.dirty.assign(1, NONE); LOG("wood: set on the ground, %.2f m", off / n); for (auto& c : S.cells) if (c.trees + c.low) { c.mid.y = land::height(c.mid.x, c.mid.z) + 10; c.r += 6; } }
+    floors();
+}
+// weeds and saplings do not grow through the floor of a house: called by start(), the farm is loaded by then
+static void floors() {
+    u32 n = 0; for (auto& r : farm::rooms()) { Pose in = inverse(r.at); f32 R = std::hypot(r.half.x, r.half.z) + 1; u32 a = cellOf(r.at.p.x - R, CELL, GN), b = cellOf(r.at.p.x + R, CELL, GN), c = cellOf(r.at.p.z - R, CELL, GN), d = cellOf(r.at.p.z + R, CELL, GN);
+        for (u32 z = c; z <= d; z++) for (u32 x = a; x <= b; x++) { auto& q = S.cells[z * GN + x]; for (u32 i = q.firstLow; i < q.firstLow + q.low; i++) { auto& p = S.plants[i]; V3 l = in * V3{p.p.x, r.at.p.y, p.p.z}; if (std::abs(l.x) > r.half.x + .25f || std::abs(l.z) > r.half.z + .25f || std::abs(p.p.y - r.at.p.y) > 4 || (p.c >> 16 & Gone)) continue; p.c |= u32(Gone) << 16; n++; if (S.dirty.empty() || S.dirty[0] != NONE) S.dirty.push_back(i); } } }
+    if (n) LOG("wood: %u weeds taken out of the houses", n);
 }
 void step() { f64 t = W.time; while (!S.rubs.empty() && t - S.rubs.front().at > 3) S.rubs.erase(S.rubs.begin()); }
 void save(Out& o) { o.put((u32)fallen.size()); for (auto& f : fallen) o.put(f); }

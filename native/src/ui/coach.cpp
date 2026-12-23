@@ -29,7 +29,7 @@ bool of_use(i32 i) {
     case Tear: return me.grabbedBy[0] || me.grabbedBy[1] || (me.held && mission::now().phase != mission::Phase::Held);
     case Run: return foot && chased && !me.running;
     case Hide: return foot && W.alarm >= Alarm::Look && K.lost > 6 && K.lost < 60 && me.stance < 1.5f && K.walked > 60;
-    case Bind: return K.bleeds && !chased && !me.held;
+    case Bind: return K.bleeds && !me.held && (!chased || me.blood < 4400 /* he bleeds out while they are after him: now or never */);
     case Walk: return foot && t > 2 && K.walked < 2;
     case Turn: return foot && t > 3 && K.walked >= 2;
     case Map: return foot && t > 16;
@@ -51,12 +51,13 @@ void watch_() { // done is done, whether somebody told him or not
 }
 }
 void coachMap() { learnt(Map); }
+V2 taught{W_, H_}; // left end and top of the lesson in this picture
 void coach(f32 dt) {
     if (W.time < 1) { K = {}; now_ = -1; std::fill(shown, shown + Lessons, u8(0)); quiet = clock_ + 2; } round_(); watch_(); if (!set().hints) { now_ = -1; alpha = 0; return; }
     auto left = [&](i32 i) { return !(set().taught >> i & 1) && shown[i] < L[i].times; };
     if (now_ >= 0 && ((set().taught >> now_ & 1) || !of_use(now_) || clock_ - since_ > L[now_].secs)) { last = now_; now_ = -1; quiet = std::max(quiet, clock_ + (last <= Hide ? 1.5 : 7.)); }
     if (now_ < 0 || now_ > Bind) { i32 best = -1; for (i32 i = 0; i < Lessons && best < 0; i++) if ((i <= Bind || clock_ > quiet) && i != now_ && left(i) && of_use(i)) best = i; if (best >= 0 && (now_ < 0 || best <= Bind)) { if (best != wish) wish = best, wants = clock_; if (clock_ - wants > (best <= Bind ? .25 : 1.2)) { now_ = last = best; since_ = clock_; shown[best]++; wish = -1; } } else wish = -1; }
-    alpha = std::clamp(alpha + (now_ >= 0 ? dt * 5 : -dt * 4), 0.f, 1.f); if (alpha <= 0) return; auto& l = L[now_ >= 0 ? now_ : last]; f32 z = 31 * set().textSize; V2 m = measure(l.text, z); f32 w = z * 1.75f + m.x, x = W_ / 2 - w / 2, y = H_ - 262 - set().hudSafe * 40; rect({x - 22, y - 10, w + 44, m.y + 20}, {.03f, .032f, .03f, .5f * alpha}, 8); hint({x, y}, l.b, l.text, z, alpha);
+    alpha = std::clamp(alpha + (now_ >= 0 ? dt * 5 : -dt * 4), 0.f, 1.f); if (alpha <= 0) return; auto& l = L[now_ >= 0 ? now_ : last]; f32 z = 31 * set().textSize; V2 m = measure(l.text, z); f32 w = z * 1.75f + m.x, x = W_ / 2 - w / 2, y0 = std::min(H_ - 262 - set().hudSafe * 40, spoken.y - m.y - 22); static f32 y = y0; y = alpha < .1f ? y0 : ease(y, y0, 16, dt); rect({x - 22, y - 10, w + 44, m.y + 20}, {.03f, .032f, .03f, .5f * alpha}, 8); hint({x, y}, l.b, l.text, z, alpha); taught = {x - 22, y - 10};
 }
 // ---- the ways an evening can be won. Which of them tonight was, is read from the card and the legs; what was once done stays in the settings
 namespace {

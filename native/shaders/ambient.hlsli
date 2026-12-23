@@ -18,8 +18,8 @@ float3 shLight(SkyInfo s, float3 n) { return max(s.sh[0].rgb * .886227 + (s.sh[1
 float2 domeUv(float3 d) { float2 q = d.xz / (abs(d.x) + abs(d.z) + max(d.y, 0)); return float2(q.x + q.y, q.x - q.y) * .5 + .5; }
 float3 domeDir(float2 uv) { uv = uv * 2 - 1; float2 q = float2(uv.x + uv.y, uv.x - uv.y) * .5; return normalize(float3(q.x, 1 - abs(q.x) - abs(q.y), q.y)); }
 float cloudMap(SkyInfo s, float2 xz, float lod) { return T2[s.tab.z].SampleLevel(sWrapSoft, (xz - s.drift.xy) / s.cloud.w, lod).x; }
-float cloudThick(SkyInfo s, float m) { return saturate((m - (1 - s.cloud.x) * .92) * 3.2); }
-float cloudShadow(float3 p) { SkyInfo s = skyInfo(); float2 q = p.xz + sun.xz * ((s.cloud.y + 150 - p.y) / max(sun.y, .05)); return lerp(exp(-6 * cloudThick(s, cloudMap(s, q, 1))), 0, smoothstep(.8, 1, s.cloud.x) * .9); }
+float cloudThick(SkyInfo s, float m) { return saturate((m - (1 - s.cloud.x) * .92 + .35 * saturate((s.cloud.x - .85) * 6.7)) * 3.2); }
+float cloudShadow(float3 p) { SkyInfo s = skyInfo(); float2 q = p.xz + sun.xz * ((s.cloud.y + 150 - p.y) / max(sun.y, .05)); return lerp(exp(-3.6 * cloudThick(s, cloudMap(s, q, 1))), 0, smoothstep(.8, 1, s.cloud.x) * .9); }
 // clouds over a direction: rgb light (exposed), a = share of the sky behind that is seen
 float4 cloudsIn(SkyInfo s, float3 d) {
     float4 a = float4(0, 0, 0, 1), b = a; if (d.y < .004) return a; float h = s.cloud.y;
@@ -65,7 +65,7 @@ float4 hazeAt(float2 uv, float depth) {
     float past = far * saturate(1 - fog.z / z); if (past > 0) {      // behind the volume: haze that thins out with height, and the clean air itself
         // two layers: what lies in the valley (270 m = its floor; never thicker than down there, else the hills behind a slope vanish) and the common haze of a clear day, .06 per km (sight about 50 km)
         float wide = min(fog.x, .00006), low = fog.x - wide, y0 = eye.y + d.y * (far - past) - 270, k = d.y * fog.y, od = low * min(exp(-max(y0, 0) * fog.y) * (abs(k) < 1e-5 ? past : (1 - exp(-clamp(k * past, -30, 60))) / k), past); od = max(od, 0) + (depth > 0 ? wide * past : 0);
-        float3 clean = float3(.0066, .0136, .0308) * .001 * min(past, 30000), T = exp(-od - (depth > 0 ? clean + .0000075 * past : 0));
+        float3 clean = float3(.0068, .0136, .0296) * .001 * min(past, 30000), T = exp(-od - (depth > 0 ? clean + .0000075 * past : 0));
         float3 q = normalize(float3(d.x, max(d.y, .02), d.z)), c = T2[tabC.x].SampleLevel(sWrapSoft, skyUv(q), 0).rgb; c = lerp(c, s.cloudLit.rgb * light.x, s.drift.z * .9);
         h.rgb += h.a * c * (1 - T); h.a *= dot(T, 1 / 3.0); }
     return h;

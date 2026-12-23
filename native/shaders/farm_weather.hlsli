@@ -10,10 +10,14 @@ struct Weather { float3 col; float rough, metal, occl; float3 n; };
 // w: the surface from its own pictures; paintCol: colour of the paint (kinds 1, 4); g: world normal of the face; local: place in the building; age: how much paint is left (1) or how rusty (kinds 3, 4); dirt: 0 = stands inside; seed of the board
 void builtWeather(inout Weather w, uint kind, float3 paintCol, uint paint, float2 uv, float3 g, float3 local, float age, float dirt, float seed) {
     float3 ox = ddx(local), oy = ddy(local), nl = cross(ox, oy); nl /= max(length(nl), 1e-9); float mpp = max(length(ox), length(oy)); float up = local.y; bool outside = dirt > .012, wall = abs(g.y) < .5;
+    if (kind == 1 && outside && wall && dot(local.xz, nl.xz) > 1.2) { kind = 6; outside = false; dirt = .3; }                       // nobody painted the inside of barn walls: a face that looks at the middle of its building (nl points away from the eye) is dry brown wood
     float2 al = abs(nl.y) > .96 ? float2(1, 0) : normalize(float2(-nl.z, nl.x) + 1e-4), wt = float2(dot(local.xz, al), dot(local.xz, float2(-al.y, al.x)) * .31 + up); float nearK = smoothstep(.16, .03, mpp);
     float wF = fwN(wt * float2(.47, .40) + 3.1) * .62 + fwN(wt * float2(1.25, .8) + 11.) * .38 - .5, wS = (fwN(wt * float2(7.3, .42) + 5.) - .5) * nearK, wM = fwN(wt * float2(2.6, 2.1) + 23.) - .5, north = smoothstep(.15, .8, -g.z), sunny = smoothstep(0., .9, g.z);
     float n1 = fwN(uv * 5. + seed * 91.), n2 = lerp(.5, fwN(uv * 27. + seed * 53.), smoothstep(.04, .008, mpp)); if (!outside) { wF *= .35; wS = 0; wM *= .4; north = sunny = 0; }
     if (kind == 6) { float l = fwL(w.col); w.col = lerp(l.xxx, w.col, .35) * float3(1.0, .72, .47) * (.80 + .3 * n1); }                      // dry wood stays brown
+    if (kind == 6 && nl.y < -.8) {                                      // a floor people and cattle walked for a hundred years: dark in the middle of the way, dust and chaff in drifts, never washed by rain
+        float way = smoothstep(.75, .25, fwN(local.xz * .42 + 7.)), cf = smoothstep(.45, .8, fwN(local.xz * 1.7 + 31.) * .7 + n1 * .4); w.col *= lerp(.62, .92, way * .5 + n1 * .5); w.col = lerp(w.col, float3(.17, .135, .085) * (.7 + .5 * n2), cf * .38); w.rough = max(w.rough, .9);
+    }
     if (kind == 1 || kind == 2) { float l = fwL(w.col); if (outside) w.col = lerp(w.col, l * float3(1.06, 1.02, .95), .55) * (1. + .20 * wF + .24 * wS + .10 * sunny); }   // silver grey
     if (kind == 1) {
         float2 p = T2[NU(paint)].Sample(sWrap, uv * .72).rg; float K = lerp(.52, .86, saturate(age)) + .26 * (1 - w.occl) * step(1., up) - .30 * smoothstep(1.3, .1, up) * outside - .08 * sunny + .07 * north + wF * .66 + wS * .36 + wM * .20 + (seed - .5) * .10; K += .5 * smoothstep(.9, 1., age); if (!outside) K = max(K, .8);

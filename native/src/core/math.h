@@ -3,6 +3,7 @@
 #pragma once
 #include "types.h"
 #include <cmath>
+#include <cstring>
 #include <algorithm>
 constexpr f32 PI = 3.14159265358979f, TAU = 6.28318530717959f;
 struct V2 { f32 x = 0, y = 0; };
@@ -16,6 +17,7 @@ struct U2 { u32 x = 0, y = 0; }; struct U4 { u32 x = 0, y = 0, z = 0, w = 0; };
 inline constexpr f32 sq(f32 x) { return x * x; }
 inline constexpr f32 clampf(f32 x, f32 a = 0, f32 b = 1) { return x < a ? a : x > b ? b : x; }
 inline constexpr f32 mix(f32 a, f32 b, f32 t) { return a + (b - a) * t; }
+inline bool isNumber(f32 x) { u32 b; memcpy(&b, &x, 4); return (b & 0x7f800000u) != 0x7f800000u; }   // by its bits: with /fp:fast the usual question may be answered "yes" without looking
 inline f32 smooth(f32 a, f32 b, f32 x) { f32 t = clampf((x - a) / (b - a)); return t * t * (3 - 2 * t); }
 inline f32 remap(f32 x, f32 a, f32 b, f32 c, f32 d) { return c + (d - c) * clampf((x - a) / (b - a)); }
 inline f32 toward(f32 x, f32 goal, f32 step) { return x < goal ? std::min(x + step, goal) : std::max(x - step, goal); }
@@ -98,5 +100,6 @@ struct Sphere { V3 p; f32 r = 0; };
 struct Frustum { V4 p[6]; bool sees(const Sphere& s) const { for (auto& q : p) if (dot(q.xyz(), s.p) + q.w < -s.r) return false; return true; } };
 Frustum frustumOf(const M4& viewProj);
 // nearest point of a segment to a point, 0..1
+inline bool isPlace(V3 p) { return isNumber(p.x) && isNumber(p.y) && isNumber(p.z); }
 inline f32 alongSegment(V3 p, V3 a, V3 b) { V3 d = b - a; f32 l = len2(d); return l > 1e-12f ? clampf(dot(p - a, d) / l) : 0; }
 u16 toHalf(f32 x); f32 fromHalf(u16 h);

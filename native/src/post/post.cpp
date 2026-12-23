@@ -8,6 +8,7 @@
 #include "../game/events.h"
 #include "../platform/platform.h"
 #include "../player/player.h"
+#include "../render/draw.h"
 #include "../render/passes.h"
 #include "../ui/ui.h"
 #include <algorithm>
@@ -46,7 +47,7 @@ static void sizes(U2 out, U2 full) {
     for (u32 i = 0; i < STEPS; i++) { u32 w = (out.x / 4 + (1 << i) - 1) >> i, h = (out.y / 4 + (1 << i) - 1) >> i; n(T.down[i], w, h, Fmt::R11G11B10, "glare down"); if (i + 1 < STEPS) n(T.up[i], w, h, Fmt::R11G11B10, "glare up"); }
     if (!T.gridA) { n(T.gridA, GX, GY, Fmt::RG16f, "light grid", GZ, Write | Volume); n(T.gridB, GX, GY, Fmt::RG16f, "light grid soft", GZ, Write | Volume); n(T.wideA, GX, GY, Fmt::R16f, "wide mean"); n(T.wideB, GX, GY, Fmt::R16f, "wide mean soft"); T.eye = make(BufDesc{EYE_BYTES, Write, "eye"}); newBuf = true; }
 }
-static void told(void*, std::span<const u8> b) { auto f = [&](u32 at) { f32 v; memcpy(&v, b.data() + at, 4); return v; }; auto u = [&](u32 at) { u32 v; memcpy(&v, b.data() + at, 4); return v; }; if (b.size() < 48 || !std::isfinite(f(0))) return; E.now = f(0); E.mean = f(8); E.wide = f(12); E.high = f(32); E.bleach = f32(u(40)) / 1000; E.ok = true; smokeKnown = u(44) < GX * GY * 64 * 6 / 10; }
+static void told(void*, std::span<const u8> b) { auto f = [&](u32 at) { f32 v; memcpy(&v, b.data() + at, 4); return v; }; auto u = [&](u32 at) { u32 v; memcpy(&v, b.data() + at, 4); return v; }; if (b.size() < 48 || !isNumber(f(0))) return; E.now = f(0); E.mean = f(8); E.wide = f(12); E.high = f(32); E.bleach = f32(u(40)) / 1000; E.ok = true; smokeKnown = u(44) < GX * GY * 64 * 6 / 10; }
 // The body tells the eye. Everything eases in and out here, so nobody has to think about it.
 static void body(f32 dt) {
     if (!L.own) {
@@ -65,12 +66,12 @@ void run(Cmd& c, const View& v, Shots& s) {
     f32 shutter = cam ? mix(1 / 48.f, 1 / 400.f, day) : 1 / 180.f, share = clampf(shutter / dt, 0, 1) * O.blur; bool streaks = share > .01f && !cut;
     PostCB K{}; K.toPrev = v.prevViewProj * v.invViewProj; K.inS = {w, h, 1 / w, 1 / h}; K.outS = {W, H, 1 / W, 1 / H}; V2 f{f32(full.x), f32(full.y)}, ls = have ? V2{f32(lastSize.x), f32(lastSize.y)} : V2{w, h}, lj = have ? lastJit : jit; K.uvS = {w / f.x, h / f.y, ls.x / f.x, ls.y / f.y}; K.uvMax = {(w - .5f) / f.x, (h - .5f) / f.y, (ls.x - .5f) / f.x, (ls.y - .5f) / f.y}; K.jit = {jit.x, jit.y, lj.x, lj.y};
     f32 ty = std::tan(v.fovY * .5f), up = H / h; K.cam = {ty * W / H, ty, v.near_, W / H}; K.expo = {v.exposure, have && lastE > 0 ? v.exposure / lastE : 1, dt, cut ? 1.f : 0.f}; render::constants().tabB.w = srv(T.noise); K.up = {up, 1 / std::clamp(8 * up * up, 8.f, 64.f), O.most, smokeKnown ? 1.f : 0.f};
-    K.meter = {.12f, .94f, .24f * O.shade * (.45f + .55f * day) * (cam ? .5f : 1), (.90f - .50f * day) /* clouds in moonlight are as bright against the ground as by day; shown so, a night looks like a dull noon */ * O.shade * (cam ? .5f : 1)}; K.eye = {O.bright + L.stops, cam ? 1.f : 0.f, 1, 1};
+    K.meter = {.12f, .94f, O.shade * (.11f + .23f * day) /* shade by day is opened by a third of a stop, as every camera of today does */ * (cam ? .5f : 1), (.90f - .50f * day) /* clouds in moonlight are as bright against the ground as by day; shown so, a night looks like a dull noon */ * O.shade * (cam ? .5f : 1)}; K.eye = {O.bright + L.stops, cam ? 1.f : 0.f, 1, 1};
     K.lens = {(cam ? .20f : .018f) * O.bend, (cam ? .055f : .034f) * O.glare, cam ? .55f : .28f, ((cam ? .05f : .008f) + (1 - day) * (cam ? .10f : .035f)) * O.grain}; K.blur = {streaks ? share : 0, cam ? 48.f : 26.f, lensK > 0 ? lensK : soft * 3.4f, focus > 0 ? 1 / focus : 0};
     K.body = {L.pale, L.breathless, L.dazed, L.pain}; K.body2 = {L.lids, pulse, L.cold, shockNow}; K.wet = {L.drops, dropClock, L.water, 0}; K.scope = L.scope; K.glass = {L.scope.z > 0 ? L.glass : 0, f32(L.glassKind), L.eyeOff.x, L.eyeOff.y}; K.sight = {std::max(L.night, render::options().night ? 1.f : 0.f), std::max(L.heat, render::options().thermal ? 1.f : 0.f), L.blackHot ? 1.f : 0.f, std::clamp(L.lines, 120.f, 1080.f)};
     Fmt ff = desc(s.final_).fmt; K.time = {clock_, f32(pic & 0xffff), .55f * O.sharp, ff == Fmt::RGB10A2 ? 1023.f : 255.f}; K.cur = {1.6473f, .96064f, 1.17593f, .25374f}; K.col = {.10f, 1.10f, .5f, 1.02f}; K.tint = {1, 1, 1, 0};
     K.tA = {srv(s.hdr), srv(s.depth), srv(s.motion), srv(s.misc)}; K.tB = {srv(s.color), srv(s.normal), srv(T.history[b]), srv(T.lock[b])}; K.tC = {srv(T.motion), srv(T.note), srv(T.nearZ[b]), srv(T.history[a])}; K.tD = {srv(T.up[0]), srv(T.gridB), srv(T.eye), srv(T.after[a])}; K.tE = {soft > .01f ? srv(T.softB) : 0, srv(T.tiles), srv(T.wideB), srv(T.noise)};
-    K.join = O.join; K.join2 = O.join2; K.join3 = O.join3; u64 cb = tmp(K).va; auto use = [&](Pso p) { c.use(p); c.passVa(cb); };
+    K.join = O.join; K.join2 = O.join2; K.join3 = O.join3; K.join3.z = draw::flashed() ? 1.f : 0.f; u64 cb = tmp(K).va; auto use = [&](Pso p) { c.use(p); c.passVa(cb); };
     c.read({s.hdr, s.depth, s.motion, s.misc, s.color, s.normal}); if (!have) { c.read({T.history[b], T.lock[b], T.nearZ[b], T.after[b]}); }
     if (newBuf) { c.clearBuf(T.eye); c.again(T.eye); newBuf = false; }
     { GPU_PASS(c, "prepare"); c.read({T.nearZ[b]}).write({T.motion, T.note, T.nearZ[a]}); use(P.prepare); c.push(U4{uav(T.motion), uav(T.note), uav(T.nearZ[a]), 0}); c.dispatchFor(v.size.x, v.size.y); }

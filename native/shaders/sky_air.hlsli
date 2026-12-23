@@ -2,7 +2,7 @@
 #ifndef SKY_AIR_HLSLI
 #define SKY_AIR_HLSLI
 #include "ambient.hlsli"
-static const float BOTTOM = 6360, TOP = 6460, EYE = 6360.35; static const float3 RAY = float3(.0066, .0136, .0308), OZONE = float3(.0022, .0019, .0001); static const float MIE_S = .003996, MIE_E = .00444;
+static const float BOTTOM = 6360, TOP = 6460, EYE = 6360.35; static const float3 RAY = float3(.0068, .0136, .0296), OZONE = float3(.0030, .0019, .0004); static const float MIE_S = .003996, MIE_E = .00444;
 float toSphere(float r, float mu, float R) { float d = r * r * (mu * mu - 1) + R * R; if (d < 0) return -1; d = sqrt(d); float a = -r * mu - d, b = -r * mu + d; return a > 0 ? a : b > 0 ? b : -1; }
 float toTop(float r, float mu) { return max(0, -r * mu + sqrt(max(0, r * r * (mu * mu - 1) + TOP * TOP))); }
 float3 through(uint t, float r, float mu) { if (toSphere(r, mu, BOTTOM) > 0) return 0; float H = sqrt(TOP * TOP - BOTTOM * BOTTOM), rho = sqrt(max(0, r * r - BOTTOM * BOTTOM)), d = toTop(r, mu), lo = TOP - r, hi = rho + H; float2 uv = float2((d - lo) / (hi - lo), rho / H); return T2[t].SampleLevel(sClamp, (uv * float2(255, 63) + .5) / float2(256, 64), 0).rgb; }

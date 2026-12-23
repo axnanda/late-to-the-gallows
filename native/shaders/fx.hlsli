@@ -14,6 +14,7 @@ cbuffer Fx : register(b2) {
     float4 fxHalf;     // xy half size as drawn, zw 1 / size of the textures (they may be larger)
     float4 fxLights[32]; // pairs: xyz range | candela rgb, radius
     uint4 fxAt;        // where the block list and the emit list begin in their buffers; the numbers of things to draw : SRV
+    float4 fxRoofs[24]; // pairs: what keeps the rain off (rooms, the cab): middle x z, cos, sin | half width, half length, top, bottom
 };
 #define SOFT 8192
 #define QUADS 24576

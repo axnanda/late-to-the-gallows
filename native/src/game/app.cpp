@@ -36,10 +36,10 @@ static bool who(const char* opt, f32* v, int n, V3& p, f32& yaw) {
 static void picturesOf() {
     V3 p; f32 yaw; f32 v[4] = {1, 0, 1.62f, 40}; if (!who("by", v, 4, p, yaw)) return; f32 a = yaw + v[1] * PI / 180; V3 at = p + V3{-std::sin(a), 0, -std::cos(a)} * v[0]; at.y = p.y + v[2]; draw::Camera c; c.at = {at, yawPitchRoll(a + PI, 0)}; c.fovY = v[3] * PI / 180; draw::camera(c);
 }
-// --gun=m4+glass --left=1 --third=1 --at=x,z,yaw: what is in his hands, and how he stands; may change between the places of a --places list. For pictures.
+// --gun=m4+glass --left=1 --third=1 --body=1 (body camera) --at=x,z,yaw: what is in his hands, and how he stands; may change between the places of a --places list. For pictures.
 static void posed(const Input& in) {
-    static std::string gun, at = plat::option("at"), left, third;
-    if (auto l = plat::option("left"); l != left) { left = l; auto b = player::build(); b.left = l == "1"; player::setBuild(b); } if (auto t = plat::option("third"); t != third) { third = t; player::write().third = t == "1"; }
+    static std::string gun, at = plat::option("at"), left, third, body;
+    if (auto l = plat::option("left"); l != left) { left = l; auto b = player::build(); b.left = l == "1"; player::setBuild(b); } if (auto t = plat::option("third"); t != third) { third = t; player::write().third = t == "1"; } if (auto b = plat::option("body"); b != body) { body = b; ui::set().bodycam = b == "1"; }
     if (auto a = plat::option("at"); a != at) { at = a; f32 x, z, yaw; if (sscanf(a.c_str(), "%f,%f,%f", &x, &z, &yaw) == 3) player::teleport({x, land::height(x, z), z}, yaw); }
     if (auto g = plat::option("gun"); g != gun) { gun = g; if (auto* s = guns::find(g.substr(0, g.find('+')))) { u32 k = s->place == 4 ? 0u : std::min(u32(s->place), 2u); guns::give(g, k); guns::need(k); for (int i = 0; i < 150; i++) { game::readControls(in, 1.f / 60, 2.6f, .0022f, false); game::step(in); } /* it is taken up and, with LT held by the script, aimed, before the next picture */ } }
 }

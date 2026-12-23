@@ -14,7 +14,7 @@ struct Kind_ { const char *key, *say; Mat mat; f32 mass; u32 able; f32 litres; L
 std::vector<Kind_>& kinds(); i32 kindRow(std::string_view key);
 constexpr u32 MaxThings = 1024, MaxLoose = 600, MaxAwake = 200, MaxMade = 480;
 enum class Is : u8 { Free, Litter /* lies about, no body yet */, Loose, Held, Pocket, Fixed /* nailed, tied up, still */ };
-struct Extra { Is is = Is::Free; bool piece = false, moved = false, asleep = false; u8 calm = 0; u16 life = 0; u32 made = 0 /* a model of its own */; draw::Obj more[2]; phys::Joint hold[2]; Id tied[2]; f32 leak = 0 /* litres a second */, burnt = 0 /* share */, still = 0, cut = 0 /* share sawn or shot through */, cutAt = 0; f64 born = 0; V3 last; i32 next = -1; u32 cell = NONE; i32 fire = -1; u64 litter = 0; bool dropWhenCut = false; u32 mark = 0; };
+struct Extra { Is is = Is::Free; bool piece = false, moved = false, asleep = false; u8 calm = 0; u16 life = 0; u32 made = 0 /* a model of its own */; draw::Obj more[2]; phys::Joint hold[2]; Id tied[2]; f32 leak = 0 /* litres a second */, burnt = 0 /* share */, still = 0, cut = 0 /* share sawn or shot through */, cutAt = 0; f64 born = 0; V3 last; i32 next = -1; u32 cell = NONE; i32 fire = -1; u64 litter = 0; bool dropWhenCut = false; u32 mark = 0; Id mover; f64 movedAt = -99; /* who walked into it last: what it knocks over now is his noise */ };
 extern std::vector<Thing> T; extern std::vector<Extra> X;
 inline Thing* th(u32 i) { return i < T.size() && X[i].is != Is::Free ? &T[i] : nullptr; } i32 idxOf(Id i);
 void rehash(u32 i); template <class F> void nearThings(V3 p, f32 r, F&& f);   // f(index, distance squared)
@@ -29,7 +29,7 @@ void fireStart(); void fireStep(); void fireShow(f32 part); void lightThing(u32 
 extern bool withFarm;                                                  // tests of single things switch the farm off
 void farmPlace();                                                      // what lies about in the camps and sheds
 // frame.cpp: buildings
-u32 nodeOf(Id on, V3 at) /* also for the farm's bodies, which carry many boards */; Id boardOf(Id on, V3 at); void frameTouch(phys::Body mover, V3 at, V3 dir, f32 impulse, Id on, Id by);
+u32 nodeOf(Id on, V3 at) /* also for the farm's bodies, which carry many boards */; Id boardOf(Id on, V3 at); void frameTouch(phys::Body mover, phys::Body struck, V3 at, V3 dir, f32 impulse, Id on, Id by);
 void frameStart(); void frameStep(); void frameShow(f32 part); void frameBlast(V3 at, f32 kg, f32 fire, Id by); void hitPart(u32 i, V3 at, V3 dir, f32 joule, Id by, bool bullet); void burnPart(u32 i, f32 share); void partsNearList(V3 p, f32 r, std::vector<u32>& out); f32 partMass(u32 i); Mat partMat(u32 i); bool partThere(u32 i); bool partBurns(u32 i); f32 partArea(u32 i); void partLinks(u32 i, std::vector<u32>& out); void frameSave(Out&); void frameLoad(In&); bool dirtyFrames(); Id partId(u32 i); u32 partOfId(Id i);
 // joins.cpp
 void joinStart(); void joinStep(); void joinSave(Out&); void joinLoad(In&); void cordShow();

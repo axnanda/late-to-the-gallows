@@ -1,6 +1,13 @@
 // The picture side of effects: included by fx.cpp (inside namespace fx), so both sides share the lists.
 using namespace gpu;
-struct FxCB { U4 buf, buf2, read, tex; V4 time, cam, up, fwd, half_, lights[32]; U4 at; };
+// what keeps the rain off: the twelve nearest rooms and cars as standing boxes. Pairs: middle x z, cos, sin of the yaw | half width, half length, top, bottom. No size = nothing there
+static void roofs(V4* out, V3 eye) {
+    struct Near { f32 d; V4 a, b; }; Near n[12]; u32 count = 0; auto add = [&](const Pose& at, V3 h) { f32 d = std::max(0.f, std::hypot(at.p.x - eye.x, at.p.z - eye.z) - std::hypot(h.x, h.z)); if (!(d < 32)) return; u32 k = count < 12 ? count++ : 11; if (count == 12 && k == 11 && n[11].d > 0 && n[11].d <= d) return; V3 x = rot(at.q, {1, 0, 0}); f32 l = std::max(1e-4f, std::hypot(x.x, x.z)); n[k] = {d + 1e-3f, {at.p.x, at.p.z, x.x / l, -x.z / l}, {h.x, h.z, at.p.y + h.y, at.p.y - h.y}}; while (k > 0 && n[k - 1].d > n[k].d) { std::swap(n[k - 1], n[k]); k--; } };
+    for (auto& n_ : n) n_ = {}; for (auto& r : farm::rooms()) add(r.at, r.half);
+    if (auto* c = cars::find(player::me().inCar); c && !cars::seats(c->type).empty()) { V3 m{}; auto& s = cars::seats(c->type); for (auto& q : s) m += q.at * (1.f / f32(s.size())); if (c->type != cars::Type::Atv && c->type != cars::Type::Tractor) add({c->at * (m + V3{0, .2f, 0}), c->at.q}, {.95f, 1.15f, 1.15f}); }   // the cab he sits in
+    for (u32 i = 0; i < 12; i++) { out[i * 2] = n[i].a; out[i * 2 + 1] = n[i].b; }
+}
+struct FxCB { U4 buf, buf2, read, tex; V4 time, cam, up, fwd, half_, lights[32]; U4 at; V4 roofs[24]; };
 static Pso pSpawn, pSim, pSort, pHalf, pSoft, pMerge, pHard, pMark, pRain; static Buf bPool, bSoft, bKeys, bHard, bArgs, bLooks, bIndex; static Tex tBooks, tMarks, tMarksN, tHalf, tSoft; static U2 made; static Tmp cb; static bool anySoft, anyHard, ready; static u32 maySoft, mayHard; static u32 sortN; static u32 nMarksSeen; static u32 warm = 0;   // warm: the first pictures of a program use every pipeline of ours once, with something that nobody sees: the first shot finds nothing that is new to the chip
 
 static Tex texFile(const char* name, const char* what, Fmt otherwise, u32 layers) { // our own textures, straight from the pack
@@ -28,7 +35,7 @@ void simulate(Cmd& c, const View& v) {
     u32 nl = 0; for (auto& g : glows) if (g.seconds > 0 && now - g.born < g.seconds && nl < 16) { f32 k = f32(now - g.born) / g.seconds, a = (1 - k) * (1 - k); f.lights[nl * 2] = v4(g.p, g.range); f.lights[nl * 2 + 1] = v4(g.color * a, g.radius); nl++; }
     for (auto& s : srcs) if (s.on && s.b.what == Flame && nl < 16) { f32 z = s.b.size; f.lights[nl * 2] = v4(s.b.at + V3{0, .4f * z, 0}, 8 + 9 * z); f.lights[nl * 2 + 1] = v4(V3{1, .47f, .16f} * (48 * z * z * s.strength)   /* only what lights the smoke: more makes it a second flame */, .2f * z); nl++; }
     M4 w = v.view; V3 R{w.c[0].x, w.c[1].x, w.c[2].x}, U{w.c[0].y, w.c[1].y, w.c[2].y}, F{-w.c[0].z, -w.c[1].z, -w.c[2].z}; V2 h{std::ceil(v.size.x * .5f), std::ceil(v.size.y * .5f)}; f32 sec = f32(std::fmod(now, 3600));
-    f.time = {dt, sec, .5f / 60, f32(nl)}; f.cam = v4(R, 2 * std::tan(v.fovY * .5f) / f32(v.size.y)); f.up = v4(U, last ? 1.f : 0.f); f.fwd = v4(F, W.weather.rain); f.half_ = {h.x, h.y, 1.f / f32(std::max(made.x, 1u)), 1.f / f32(std::max(made.y, 1u))};   /* the targets have the size for 1440 lines, the picture is often smaller */ cb = tmp(f); c.pass(cb);
+    f.time = {dt, sec, .5f / 60, f32(nl)}; f.cam = v4(R, 2 * std::tan(v.fovY * .5f) / f32(v.size.y)); f.up = v4(U, last ? 1.f : 0.f); f.fwd = v4(F, W.weather.rain); f.half_ = {h.x, h.y, 1.f / f32(std::max(made.x, 1u)), 1.f / f32(std::max(made.y, 1u))};   /* the targets have the size for 1440 lines, the picture is often smaller */ roofs(f.roofs, v.eye); cb = tmp(f); c.pass(cb);
     if (!n) { nEmits = 0; return; }
     DrawRow a[2] = {{0, 1, 0, 0, 0}, {0, 1, 0, 0, 0}}; Tmp at = tmp(std::span<const DrawRow>(a, 2)); c.copyTmp(bArgs, 0, at, sizeof a); if (anySoft) { c.write({bKeys}); c.use(pSort); struct { u32 b, n, h, m; } k{uav(bKeys), SOFT, 0, 4}; c.push(k); c.dispatch(SOFT / 512); c.again(bKeys); }
     if (last) c.read({S.depth, S.normal}); GPU_PASS(c, "particles"); c.write({bPool, bSoft, bKeys, bHard, bArgs}); if (nEmits) { c.use(pSpawn); for (u32 i = 0; i < nEmits; i++) { c.push(i); c.dispatch((emits[i].count + 63) / 64); } c.again(bPool); nEmits = 0; }

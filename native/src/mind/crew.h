@@ -24,6 +24,6 @@ void changeStart(); void changeStep(); void theirDoor(u32 d) /* a man of theirs 
 // lamps.cpp: the light in their hands
 void lampsStart(); void lampsShow();
 // plan.cpp: what WARDEN does about what you did
-void planStart(); void planStep(); bool planPost(u32 have, V3& at) /* where the men it sends out stand tonight */; void contact(V3 at) /* a person was sure of him, fresh */; void planSave(Out&); void planLoad(In&);
-const char* byPlace(V3 at) /* "He is by the barn." */; const char* wentWay(V3 v) /* "He went north." */; void forget_() /* it has no idea any more */; void orderTo(Id who, V3 at, u32 what = 0);
+void planStart(); void planStep(); bool postTired(); bool planPost(u32 have, V3& at) /* where the men it sends out stand tonight */; void contact(V3 at) /* a person was sure of him, fresh */; void planSave(Out&); void planLoad(In&);
+const char* byPlace(V3 at) /* "He is by the barn." */; const char* wentWay(V3 v) /* "He went north." */; void forget_() /* it has no idea any more */; void sheathe() /* nobody has fired at them, as far as they care: they take his arm again */; void orderTo(Id who, V3 at, u32 what = 0);
 }

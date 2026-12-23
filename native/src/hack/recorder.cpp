@@ -21,7 +21,7 @@ void clockStep() {
     if (!c.set && W.time - heardAt < 4 && !(c.of == heardOf && !strcmp(c.key, heardKey))) if (auto* m = mind::man(heardOf)) player::offer({"Record", m->name ? m->name : "his voice", heardOf, p + V3{0, 1, 0}, .4f, 0x4820}, [](const player::Offer&) { memcpy(c.key, heardKey, sizeof c.key); c.of = heardOf; cue(Cue::Catch, player::me().p); act("Eight seconds of his voice"); });
     if (!c.set && c.key[0] && player::me().stance > .5f) player::offer({"Set down", "the recorder", W.player, p, .5f, 0x4821}, [](const player::Offer&) { c.at = player::me().p; c.yaw = player::me().yaw; c.set = true; c.ran = false; c.till = 4; drawn_ = false; cue(Cue::Play, c.at); act("It runs: four seconds"); });
     if (c.set) { if (!c.ran && (c.till -= W.dt) <= 0) run(); if (c.ran && dist(c.at, p) < 1.6f) player::offer({"Pick up", "the recorder", W.player, c.at, .4f, 0x4822}, [](const player::Offer&) { c.set = false; c.key[0] = 0; draw::show(obj, false); act("Rewound"); }); }
-    if (c.set && !drawn_) { drawn_ = true; Pose at{c.at + V3{0, .03f, 0}, yawPitchRoll(c.yaw, 0)}; if (!obj) obj = draw::add(res::model("kit/recorder"), at); draw::jump(obj, at); draw::show(obj, true); }
+    if (c.set && !drawn_) { drawn_ = true; Pose at{c.at + V3{0, .03f, 0}, yawPitchRoll(c.yaw, 0)}; if (!obj) obj = draw::add(res::model("gear/recorder"), at); draw::jump(obj, at); draw::show(obj, true); }
 }
 }
 namespace hack { void clockTest(Id of, const char* key, V3 at) { snprintf(c.key, sizeof c.key, "%s", key); c.of = of; c.at = at; c.set = true; c.ran = false; c.till = 4; drawn_ = false; } }   // for the test: as if set down there

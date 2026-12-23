@@ -28,7 +28,7 @@ uint pk2(float a, float b) { return f32tof16(a) | f32tof16(b) << 16; }
     }
     pool.Store4(at, asuint(float4(p.p, p.age))); pool.Store4(at + 16, asuint(float4(p.v, p.life))); pool.Store4(at + 32, uint4(asuint(p.rot), asuint(p.spin), asuint(p.size), p.look));
     // ---- is it seen?
-    k = saturate(p.age / p.life); float fade = saturate(k / max(l.fadeIn, 1e-4)) * saturate((1 - k) / max(1 - l.fadeOut, 1e-4)), alpha = fade * l.alpha * p.tint.a; if (alpha < .003 && !(l.flags & F_GLOW)) return;
+    k = saturate(p.age / p.life); float fade = saturate(k / max(l.fadeIn, 1e-4)) * saturate((1 - k) / max(1 - l.fadeOut, 1e-4)), alpha = fade * l.alpha * p.tint.a; if (alpha < .003 && !(l.flags & F_GLOW) && l.glow <= 0) return;   // the flame before a muzzle is light only: no body, so no alpha
     float4 c = mul(viewProj, float4(p.p, 1)); float z = c.w, reach = size * .75 + (hard ? length(p.v) * l.stretch : 0); if (z < -reach || z < .02 + (hard ? 0 : -reach)) return; if (any(abs(c.xy) > z * 1.02 + reach * float2(proj[0][0], proj[1][1]))) return;
     float3 V = normalize(p.p - eye.xyz); RWByteAddressBuffer args = WB[fxBuf.w];
     if (hard) {

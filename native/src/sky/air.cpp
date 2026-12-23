@@ -2,7 +2,7 @@
 #include "../core/jobs.h"
 namespace air {
 static std::vector<V3> trans, many;
-constexpr V3 RAY{.0066f, .0136f, .0308f}, OZONE{.0022f, .0019f, .0001f} /* the published numbers are for 680, 550 and 440 nm; red, green and blue of a screen sit nearer to 610, 550 and 465: dusk turns blue as it should, not purple */; constexpr f32 MIE_S = .003996f, MIE_E = .00444f, G = .8f;
+constexpr V3 RAY{.0068f, .0136f, .0296f}, OZONE{.0030f, .0019f, .0004f} /* the published numbers are for 680, 550 and 440 nm; red, green and blue of a screen sit nearer to 610, 550 and 465: more of the red goes in the ozone, so dusk turns blue as it should, not purple */; constexpr f32 MIE_S = .003996f, MIE_E = .00444f, G = .8f;
 static V3 ex(V3 a) { return {std::exp(a.x), std::exp(a.y), std::exp(a.z)}; }
 static void medium(f32 h, f32& ray, f32& mie, V3& ext) { ray = std::exp(-h / 8); mie = std::exp(-h / 1.2f); f32 oz = std::max(0.f, h < 25 ? h / 15 - 2.f / 3 : 8.f / 3 - h / 15); ext = RAY * ray + V3{MIE_E, MIE_E, MIE_E} * mie + OZONE * oz; }
 static f32 toSphere(f32 r, f32 mu, f32 R) { f32 d = r * r * (mu * mu - 1) + R * R; if (d < 0) return -1; d = std::sqrt(d); f32 a = -r * mu - d, b = -r * mu + d; return a > 0 ? a : b > 0 ? b : -1; }

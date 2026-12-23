@@ -76,3 +76,12 @@ TEST("robots: riders tire, take a break, and come back") { begin(9, Hard::Hard, 
 TEST("robots: what falls among heavy things stays in this world") {
     for (Type t : {Type::Hand, Type::Dog}) { begin(12, Hard::Hard); run(.5f); u32 i = firstOf(t); stand(ms[i].p + V3{12, 0, 0}); V3 from = ms[i].p; f32 most = 0; push(ms[i].id, V3{900, 200, 0}); for (u32 k = 0; k < 300; k++) { push(ms[i].id, V3{k % 2 ? 4000.f : 2500.f, 900, 700}); run(1.01f / 60); most = std::max(most, dist(ms[i].p, from)); } printf("   pushed for 5 s: %.1f m\n", most); EXPECT(most < 130); run(8); EXPECT(us[i].fall != Fall::Falling); EXPECT(std::abs(ms[i].p.y - land::height(ms[i].p.x, ms[i].p.z)) < 3); }
 }
+TEST("robots: what is slowly pressed stays whole, what a falling beam hits does not") {
+    for (int way_ = 0; way_ < 2; way_++) { begin(12, Hard::Hard); run(.5f); u32 i = wait(); stand(ms[i].p + V3{12, 0, 0}); std::vector<phys::Body> all; auto put = [&](V3 p, V3 half, bool moves, V3 v, f32 kg) { phys::Def d; phys::Shape s; s.half = half; d.shapes = {s}; d.at.p = p; d.mat = phys::Mat::Wood; d.moves = moves; d.vel = v; d.mass = kg; all.push_back(phys::add(d)); };
+        if (!way_) { V3 d = norm(flat(before(i, 1.f) - ms[i].p)); for (int k = -1; k < 2; k += 2) { put(ms[i].p + d * (k * .75f) + V3{0, .9f, 0}, {.12f, .12f, .12f}, true, d * (-k * .4f), 5); put(ms[i].p + d * (k * 1.9f) + V3{0, .8f, 0}, {.9f, .7f, .9f}, true, d * (-k * .8f), 6000); } } else put(ms[i].p + V3{0, 4, 0}, {.5f, .5f, .5f}, true, {0, -14, 0}, 900);
+        for (int k = 0; k < 480; k++) { W.time += W.dt; robots::step(); phys::step(); ev::turn(); } printf("   %s: health %.2f\n", way_ ? "beam" : "pressed", ms[i].health); if (!way_) EXPECT(ms[i].health > .95f); else EXPECT(ms[i].health < .5f); for (auto b : all) phys::drop(b); }
+}
+TEST("robots: a flyer gets home in the wind before its battery is empty, and a rest does not empty the others") {
+    begin(3, Hard::Hard); W.weather.windSpeed = 8; W.worldSpeed = 4; u32 out_ = 0, flyers = 0; stand({600, land::height(600, -600), -600}); run(420); for (auto& m : ms) if (flies(m.type) && m.type != Type::Bird) { flyers++; out_ += m.does == Does::Out; } printf("   after 7 minutes %u of %u flyers are out\n", out_, flyers); EXPECT(flyers > 3 && out_ == 0);
+    W.worldSpeed = 600; run(12); W.worldSpeed = 4; run(5); u32 o = 0; for (auto& m : ms) o += m.does == Does::Out; printf("   after two hours of rest %u of %zu machines are out\n", o, ms.size()); EXPECT(o == 0);
+}

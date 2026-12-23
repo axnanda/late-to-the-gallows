@@ -62,9 +62,9 @@ Input hands(const Input& real, f64 dt) {
     in.pad = p; in.pad.on = true; (void)real; return in;
 }
 void after() {
-    if (!game::running()) return; auto nan = [](V3 v) { return !std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z); };
+    if (!game::running()) return; auto nan = [](V3 v) { return !isNumber(v.x) || !isNumber(v.y) || !isNumber(v.z); };
     auto one = [&](const char* what, Id id, u32 kind, V3 p, V3 v) { CHECK(!nan(p) && !nan(v), "monkey: %s %u, kind %u, is nowhere: %g %g %g", what, indexOf(id), kind, p.x, p.y, p.z); static u32 told; if ((std::fabs(p.x) > 1100 || std::fabs(p.z) > 1100 || p.y < -150 || p.y > 1500) && told < 12) { told++; WARN("monkey: %s %u, kind %u, has left the world: %.0f %.0f %.0f, %.1f m/s, at %.2f s", what, indexOf(id), kind, p.x, p.y, p.z, len(v), W.time); } };
-    auto& m = player::me(); one("the player", W.player, 0, m.p, m.v); CHECK(std::isfinite(m.yaw) && std::isfinite(m.pitch) && !nan(player::eyes().p), "monkey: his eyes are nowhere");
-    for (auto& a : mind::men()) one("man", a.id, (u32)a.job, a.p, a.v); for (auto& a : robots::all()) one("machine", a.id, (u32)a.type, a.p, a.v); for (auto& a : cars::all()) one("car", a.id, (u32)a.type, a.at.p, {});
+    auto& m = player::me(); one("the player", W.player, 0, m.p, m.v); CHECK(isNumber(m.yaw) && isNumber(m.pitch) && !nan(player::eyes().p), "monkey: his eyes are nowhere");
+    for (auto& a : mind::men()) one("man", a.id, (u32)a.job, a.p, a.v); for (auto& a : robots::all()) one("machine", a.id, (u32)a.type, a.p, a.v), one("the eye of machine", a.id, (u32)a.type, isPlace(a.eye) ? a.p : a.eye, {}); for (auto& a : cars::all()) one("car", a.id, (u32)a.type, a.at.p, {});
 }
 }
