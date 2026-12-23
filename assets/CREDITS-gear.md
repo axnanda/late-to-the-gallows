@@ -15,7 +15,7 @@
 | | Lubricant Spray, Spray Paint Bottles | James Ray Cock | https://polyhaven.com/a/lubricant_spray, https://polyhaven.com/a/spray_paint_bottles | CC0 |
 | | Medical Box, Metal Jerrycan Green | Ulan Cabanilla | https://polyhaven.com/a/medical_box, https://polyhaven.com/a/metal_jerrycan_green | CC0 |
 | | Metal Toolbox, Vintage Radio Transceiver | Mateusz Sadek | https://polyhaven.com/a/metal_toolbox, https://polyhaven.com/a/vintage_radio_transceiver | CC0 |
-| | Old Military Crate | Jack Mava | https://polyhaven.com/a/old_military_crate | CC0 |
+| | Old Military Crate | Jack Mavar | https://polyhaven.com/a/old_military_crate | CC0 |
 | | Vintage Flashlight | Omar M. El-Safy | https://polyhaven.com/a/vintage_flashlight | CC0 |
 | | Wooden Military Crate | Prabhjinder Singh | https://polyhaven.com/a/wooden_military_crate | CC0 |
 | models/vehicle_*.glb, models/gear_at20.glb, the rest of models/gear_kit.glb | Van, pickup, SUV, wheels, the 20 mm rifle, quad, deck, visor, jammer, suit, ghillie, flares, mud jar, shells: modelled and painted by the scripts in tools/gear | made for this game | | own work |

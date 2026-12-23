@@ -32,7 +32,7 @@ export function barn() {
   // ---- boards
   C.dry = false;
   const gable = u => roofY(u - H) + .16;
-  for (const w of B.walls) { const q = W[w.id], sun = { front: { lost: .012, bare: .16 }, back: { lost: .02, bare: .2 }, west: { lost: .008, bare: .22 }, east: { lost: .006, bare: .1 } }[w.id]; C.siding(q, w.y0 - .06, E + .16, { holes: w.holes, top: w.gable ? gable : null, joins: [2.5, 5.3], ...sun }); }
+  for (const w of B.walls) { const q = W[w.id], sun = { front: { lost: .008, bare: .02 }, back: { lost: .012, bare: .03 }, west: { lost: .006, bare: .03 }, east: { lost: .005, bare: .015 } }[w.id]; C.siding(q, w.y0 - .06, E + .16, { holes: w.holes, top: w.gable ? gable : null, joins: [2.5, 5.3], ...sun }); }
   const post = (x, z) => [[x + .0, z], .1];
   for (const [x, z, dx, dz] of [[-H, -L, -1, -1], [H, -L, 1, -1], [H, L, 1, 1], [-H, L, -1, 1]]) { S.add({ shape: 'plank', size: [.15, E + .1, .024], at: [x - dx * .05, E / 2 + .02, z + dz * .04], mat: 'wood', color: TRIM, dirt: .35 }); S.add({ shape: 'plank', size: [.024, E + .1, .15], at: [x + dx * .04, E / 2 + .02, z - dz * .05], mat: 'wood', color: TRIM, dirt: .35 }); }
   for (const e of [-1, 1]) for (const s of [-1, 1]) for (const [t0, t1] of [[0, .5], [.5, 1]]) { const X = H + .36, a = [s * X * (1 - t0), roofY(X * (1 - t0)) + .07, e * (L + .40)], b = [s * X * (1 - t1), roofY(X * (1 - t1)) + .07, e * (L + .40)]; S.beam(a, b, [.024, .17], { shape: 'plank', color: TRIM, dirt: .35 }); }

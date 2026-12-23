@@ -97,7 +97,7 @@ export const TRAILER = {
 };
 export const SERVER = {
   id: 'server', y: 299.93, name: 'Server container', a: -32, b: 22.5, face: 'nw', w: 6.06, l: 2.44, floor: .3, eave: 2.78, ridge: 2.8, ridgeAxis: 'flat', sound: 'steel', skin: 'metal', piers: true, cabin: true,
-  walls: rect(6.06, 2.44, { front: [D('serverdoor', 1.9, .92, .3, 2.0, { look: 'steel', flip: true })], back: [], left: [], right: [D('serverbayL', -.58, 1.1, .3, 2.3, { look: 'steel', blind: true, inward: false }), D('serverbayR', .58, 1.1, .3, 2.3, { look: 'steel', blind: true, flip: true, inward: false })] }, .14, 2.78, 2.78, 'x'),
+  walls: rect(6.06, 2.44, { front: [D('serverdoor', 1.9, .92, .3, 2.0, { look: 'steel', flip: true, inward: false /* SURFACE: opened inward it shut off the way to the double door */ })], back: [], left: [], right: [D('serverbayL', -.555, 1.1, .3, 2.3, { look: 'steel', blind: true, inward: false }), D('serverbayR', .555, 1.1, .3, 2.3, { look: 'steel', blind: true, flip: true, inward: false })] }, .14, 2.78, 2.78, 'x'),
   inner: [], floors: [{ y: .3 }], stairs: [{ kind: 'steps', a: [1.9, 0, -2.0], b: [1.9, .3, -1.35], w: 1.0 }], rooms: [{ id: 'servers', x: 0, z: 0, hx: 2.95, hz: 1.15, y0: .3, y1: 2.7, doors: ['serverdoor', 'serverbayL', 'serverbayR'] }], hides: [],
 };
 export const BOOTH = {
@@ -120,7 +120,7 @@ export const ITEMS = [
 // The wires in the air: power and fibre on the same posts. Each post stands on its own; what falls takes its wires along.
 export const LINES = { posts: [['line0', -12, 10.6, 0], ['line1', -26.6, 16.6, 25], ['line2', 11.2, 10.9, 0], ['line3', 12.6, 25.6, 90], ['line4', 30.4, 9.4, 0], ['line5', 31.4, -12.4, 60], ['line6', -13.4, -9.2, 90]].map(([id, a, b, turn]) => ({ id, bp: id === 'line0' ? 'linehead' : 'linepost', a, b, face: 'nw', turn })),
   // [from, to, power, fibre]; a building is met where [x, y, z] in its own frame says
-  runs: [['line0', 'line1', 1, 1], ['line1', ['server', -2.75, 2.8, -1.1], 1, 1], [['server', -2.9, 2.75, 1.1], ['mast', 0, 2.2, -.45], 1, 1], ['line0', ['barn', -5.7, 5.2, -9.1], 1, 0], ['line0', 'line2', 1, 1], ['line2', 'line3', 1, 0], ['line3', ['genset', 1.35, 1.6, -.5], 1, 0], ['line2', 'line4', 1, 1], ['line4', ['booth', .7, 3.0, .7], 1, 1], ['line4', 'line5', 1, 1], ['line5', ['trailer', 3.4, 3.1, -1.4], 1, 1], ['line2', ['house', -3.9, 5.0, -3.9], 1, 0], ['line0', 'line6', 1, 0], ['line6', ['shed', 2, 3.05, -3.1], 1, 0]] };
+  runs: [['line0', 'line1', 1, 1], ['line1', ['server', -2.75, 2.8, -1.1], 1, 1], [['server', -2.9, 2.75, 1.1], ['mast', 0, 2.2, -.45], 1, 1], ['line0', ['barn', -5.7, 5.2, -9.1], 1, 0], ['line0', 'line2', 1, 1], ['line2', 'line3', 1, 0], ['line3', ['genset', 1.35, 1.6, -.5], 1, 0], ['line2', 'line4', 1, 1], ['line4', ['booth', .7, 3.0, .7], 1, 1], ['line4', 'line5', 1, 1], ['line5', ['trailer', 3.4, 3.1, -1.4], 1, 1], ['line2', ['house', -4.17, 4.6, -3.95], 1, 0], ['line0', 'line6', 1, 0], ['line6', ['shed', 2, 3.05, -3.1], 1, 0]] };
 export const GUYS = [0, 1, 2].map(i => .5 + i * Math.PI * 2 / 3);        // directions of the mast's anchors in the world, 8 m out
 // single things
 export const SPOT = { silo: { a: -9.4, b: 24.6, r: 2.1, y: 299.5, face: 'nw' }, crib: { a: 4, b: -34.5, face: 'se', y: 297.97 }, well: { a: 4.6, b: -13.4, face: 'se', y: 298.26 }, trailer: { a: 36, b: -27, w: 9, l: 3, face: 'se', y: 298.2 }, ramp: { b0: 31.7, b1: 43.5, top: 3.1, half: 2.2 }, door: { b0: 7.6, b1: 12, half: 2.6 } };

@@ -1,0 +1,9 @@
+<!doctype html><meta charset=utf-8><title>you</title><link rel=stylesheet href="../css/style.css"><link rel=stylesheet href="../css/loadout.css"><style>html,body{margin:0;background:#4a4842;overflow:hidden}</style><canvas id=c></canvas><div id=ui></div>
+<script type=module>
+// The paper beside the mirror alone, without van and picture: look at its layout, drag its sliders. ?g=0..5 the group, ?t=evening
+import { createYou } from '../src/loadout/you.js'; import { normal, PRESETS } from '../src/kit.js'; import { READY } from '../src/player/shape.js';
+const q = new URLSearchParams(location.search), ctx = {}, L = { load: normal(PRESETS.coldman) }, D = {}, ui = document.getElementById('ui'), dom = document.createElement('div'); dom.className = 'va in'; dom.id = 'van'; ui.append(dom);
+const LOOKS = { face: ['wes', 'dale', 'cole'], hair: ['none', 'buzz', 'crop'], hairColour: ['black', 'brown'], beard: ['none', 'full'], eyes: ['brown', 'grey'], scar: ['none', 'brow'], paint: ['none', 'mud'], skin: [-1, 1], freckles: [0, 1], glasses: ['none', 'round'] }; ctx.people = { LOOKS, FACES: { wes: ['Dark, weathered', 40, 0], dale: ['Grey, square', 61, 0], cole: ['Bald, broad', 45, 0] }, HAIR: { none: { word: 'Shaved' }, buzz: { word: 'Buzz cut' }, crop: { word: 'Short' } }, BEARDS: { none: { word: 'None' }, full: { word: 'Full' } } };
+const Y = createYou(ctx, { load: () => L.load, person: () => null, field: () => false, pad: () => q.has('pad'), say() {}, note: t => console.log(t), read: () => D, write: d => Object.assign(D, d), change: v => { L.load = normal({ ...L.load, ...v }); } });
+if (q.get('b')) L.load = normal({ ...L.load, you: READY[q.get('b')] }); Y.group = +(q.get('g') || 0); Y.open(dom, q.get('t') || 'you'); Object.assign(window, { Y, L, READY, normal }); window.ready = window.ok = true;
+</script>

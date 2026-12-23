@@ -32,7 +32,7 @@ const ROOM = {
 }; ROOM.cabin = ROOM.house; ROOM.shop = ROOM.barn;
 
 export function createMix(M) {
-  const { ctx, L, bank } = M, kinds = new Map(), pool = [], flat = [], live = new Set(), voices = new Set(), vol = { master: .9, music: .7, world: 1, voice: 1, ui: 1 }, B = {}; let ac, conv = null, room = 'forest', zoneT = 0, ear = 0, ringT = 0, frameRays = 0, cansOn = false;
+  const { ctx, L, bank } = M, kinds = new Map(), pool = [], flat = [], live = new Set(), voices = new Set(), vol = { master: .9, music: .7, world: 1, voice: 1, ui: 1 }, B = {}; let ac, conv = null, room = 'forest', zoneT = 0, ear = 0, ringT = 0, frameRays = 0, cansOn = false, mic_ = null, want_ = 'ears';
   const N = { dropped: 0, stolen: 0, rays: 0, made: 0 };
   const kind = n => { let k = kinds.get(n); if (!k) { const r = KIND.find(([x]) => x.test(n)) || KIND.find(([x]) => x.test(n.replace(/_\d+$/, ''))); k = r ? { ...PLAIN, db: r[1], near: r[2], far: r[3], dull: r[4], ...r[5] } : { ...PLAIN }; kinds.set(n, k); } return k; };
   const now = () => ac.currentTime, node = (v, to) => { const g = ac.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
@@ -40,7 +40,7 @@ export function createMix(M) {
   // world: everything out there (goes dull when your ears ring or a windscreen is in between). body: you. ui, music, air: beds that step back when something loud happens.
   function build() {
     ac = M.ac; if (B.master) return; const A = (n, v, to) => B[n] = node(v, to);
-    A('master', vol.master, null); const lim = B.lim = ac.createDynamicsCompressor(); lim.threshold.value = -8; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .0015; lim.release.value = .18; lim.connect(B.master); B.master.connect(ac.destination);
+    A('master', vol.master, null); const lim = B.lim = ac.createDynamicsCompressor(); lim.threshold.value = -8; lim.knee.value = 6; lim.ratio.value = 12; lim.attack.value = .0015; lim.release.value = .18; lim.connect(B.master); B.master.connect(ac.destination); if (want_ === 'cam') setTimeout(() => X.lens('cam'), 0);
     B.tone = ac.createBiquadFilter(); B.tone.type = 'lowpass'; B.tone.frequency.value = 20000; B.tone.Q.value = .3; B.cans = ac.createDynamicsCompressor(); B.cans.threshold.value = 0; B.cans.ratio.value = 1; B.cans.attack.value = .001; B.cans.release.value = .12;
     A('world', 1, B.tone); B.tone.connect(B.cans); B.cans.connect(lim); A('air', 1, B.world); A('body', 1, lim); A('ui', 1, lim); A('music', vol.music, lim); A('wetIn', 1, null); A('wetOut', 1, B.world);
     conv = [0, 1].map(() => { const i = node(0, null), c = ac.createConvolver(), o = node(0, B.wetOut); B.wetIn.connect(i); i.connect(c); c.connect(o); return { i, c, o, name: '' }; }); setRoom('forest', 0);
@@ -146,8 +146,12 @@ export function createMix(M) {
     let i = 0, n = live.size, a = rr++ % Math.max(1, n); for (const h of live) { if (n && (i === a || i === (a + (n >> 1)) % n) && h.on) h.occlude(); i++; h.tick(dt); } if ((fullT -= dt) < 0) { fullT = .5; const a = []; for (const h of live) if (h.on && h.want.pos) a.push(h); if (a.length > MOST) { a.sort((x, y) => x.loud - y.loud); for (let i = 0; i < a.length - MOST; i++) a[i].cool = M.clock + 1.2; } }
   }
   M.playing = name => { for (const v of voices) if (v.name === name) return true; for (const h of live) if (h.on && h.take === name) return true; return false; };
-  return { build, B, vol, one, play, loop, kind, locate, blocked, bang, ring, update, setRoom, boxAt, now, smooth, node, live, voices, N, get ear() { return ear; }, get room() { return room; }, get ringing() { return ringT; }, ROOM, ir, warmRooms,
+  const X = { build, B, vol, one, play, loop, kind, locate, blocked, bang, ring, update, setRoom, boxAt, now, smooth, node, live, voices, N, get ear() { return ear; }, get room() { return room; }, get ringing() { return ringT; }, ROOM, ir, warmRooms,
+    // EYES: the small microphone of a body camera: nothing below 150 Hz or above 7.5 kHz, hardly any left and right, and a shot pushes everything else down for half a second
+    lens(kind) { want_ = kind; if (!B.master || (mic_ ? 'cam' : 'ears') === kind) return; const d = ac.destination; B.master.disconnect(); if (kind !== 'cam') { mic_ = null; B.master.connect(d); return; }
+      const f = (type, hz, q = .7) => { const n = ac.createBiquadFilter(); n.type = type; n.frequency.value = hz; n.Q.value = q; return n; }, hp = f('highpass', 150), mid = f('peaking', 2600, .8), lp = f('lowpass', 7500), duck = ac.createDynamicsCompressor(), sp = ac.createChannelSplitter(2), mg = ac.createChannelMerger(2), g = ac.createGain(), w = .35; mid.gain.value = 4; duck.threshold.value = -30; duck.knee.value = 4; duck.ratio.value = 14; duck.attack.value = .002; duck.release.value = .5; g.gain.value = 1;
+      B.master.connect(hp); hp.connect(mid); mid.connect(lp); lp.connect(duck); duck.connect(sp); for (const [i, o] of [[0, 0], [0, 1], [1, 0], [1, 1]]) { const k = ac.createGain(); k.gain.value = i === o ? (1 + w) / 2 : (1 - w) / 2; sp.connect(k, i); k.connect(mg, 0, o); } mg.connect(g); g.connect(d); mic_ = g; },
     volume(v = {}) { Object.assign(vol, v); if (!B.master) return; const t = now(); B.master.gain.setTargetAtTime(vol.master, t, .03); B.ui.gain.setTargetAtTime(vol.ui, t, .03); },
     // headphones that turn the woods up and gunshots down
-    cans(on) { cansOn = !!on; if (!B.cans) return; B.cans.threshold.setTargetAtTime(on ? -30 : 0, now(), .05); B.cans.ratio.setTargetAtTime(on ? 8 : 1, now(), .05); } };
+    cans(on) { cansOn = !!on; if (!B.cans) return; B.cans.threshold.setTargetAtTime(on ? -30 : 0, now(), .05); B.cans.ratio.setTargetAtTime(on ? 8 : 1, now(), .05); } }; return X;
 }

@@ -2,6 +2,7 @@
 // A work = { secs, g: gun offsets [u, x, y, z, pitch, yaw, roll], L / R: where a hand is [u, place, fingers?], m: moving parts { name: [[u, k], ...] }, s: sounds [u, step], e: events [u, name], held: [what, hand, from, to] }
 // u runs 0..1. Offsets are metres and radians in the shooter's view: pitch + = muzzle up, yaw + = muzzle left, roll + = top of the gun leans left.
 // Places (gun space unless body: true): p from a socket or fixed, d = where the fingers point, n = where the palm looks, on = the moving part they hold on to.
+import { PLACES2, WORKS2 } from './heavy.js';
 const V = (x, y, z) => [x, y, z];
 // around the thin part of a straight stock: three fingers and the first one at the trigger, the thumb beside the wood on the right and not across it, where it would fill the picture when you aim
 export const STOCK = [[-.75, .05, .05, -.22], [.32, .75, .45], [.95, 1.15, .7], [1.0, 1.2, .75], [1.05, 1.2, .75]];
@@ -18,7 +19,7 @@ export const PLACES = {
   slap: { s: 'mag', o: V(0, -.12, 0), d: V(.55, .25, -.8), n: V(.05, 1, .1), along: .07, out: .012, f: 'open' },
   charge: { s: 'charge', o: V(-.004, .006, .014), d: V(.60, .05, -.75), n: V(.35, -.80, -.5), along: .10, out: .012, f: 'claw', on: 'charge' },
   release: { s: 'charge', o: V(-.026, -.050, -.045), d: V(.5, .15, -.85), n: V(.95, .1, .3), along: .10, out: .02, f: 'open' },
-  bolt: { p: V(.050, -.004, -.024), d: V(-.55, .10, -.82), n: V(-.62, .55, -.35), along: .092, out: .022, f: 'fist', on: 'bolt' },
+  bolt: { p: V(.040, .005, -.116), d: V(-.55, .10, -.82), n: V(-.62, .55, -.35), along: .092, out: .022, f: 'fist', on: 'bolt' },
   bigbolt: { p: V(.094, .055, .075), d: V(-.45, .12, -.85), n: V(-.85, .10, .35), along: .080, out: .022, f: 'fist', on: 'bolt' },
   lever: { p: V(0, -.030, -.004), d: V(-.1, -.1, -1), n: V(-1, 0, .1), along: .07, out: .032, f: 'grip', on: 'lever' },
   pump: { s: 'fore', o: V(0, 0, 0), d: V(.42, .2, -.88), n: V(.2, .97, .1), along: .075, out: .032, f: 'hold', on: 'pump' },
@@ -78,6 +79,7 @@ export const WORKS = {
   draw: { secs: .42, g: [[0, .02, -.34, .10, -.75, -.10, .25], [.55, .004, -.05, .02, -.08, -.02, .04], [1, 0, 0, 0, 0, 0, 0]], L: [[0, 'rest'], [.35, 'rest'], [.85, 'home']], R: [[0, 'grip']], s: [] }, away: { secs: .26, g: [[0, 0, 0, 0, 0, 0, 0], [1, .02, -.36, .10, -.80, -.10, .25]], L: [[0, 'home'], [.5, 'rest'], [1, 'rest']], R: [[0, 'grip']], s: [] },
   strike: { secs: .55, g: [[0, 0, 0, 0, 0, 0, 0], [.22, .05, .05, .10, .5, -.45, .3], [.42, -.06, .04, -.20, .2, .55, .1], [.6, -.06, .02, -.14, .1, .4, .1], [1, 0, 0, 0, 0, 0, 0]], L: [[0, 'home']], R: [[0, 'grip']], e: [[.4, 'hit']], s: [] },
 };
+Object.assign(PLACES, PLACES2); Object.assign(WORKS, WORKS2);
 const ez = t => t * t * (3 - 2 * t);
 // value(s) of a key track at u; eased between keys
 export function track(keys, u, out) { let i = 0; while (i < keys.length && keys[i][0] <= u) i++; const a = keys[Math.max(0, i - 1)], b = keys[Math.min(i, keys.length - 1)], w = a === b ? 0 : ez((u - a[0]) / (b[0] - a[0])); if (!out) return a[1] + (b[1] - a[1]) * w; for (let k = 0; k < 6; k++) out[k] = a[k + 1] + (b[k + 1] - a[k + 1]) * w; return out; }

@@ -2,7 +2,7 @@
 import sys; sys.path.insert(0,__file__.rsplit("/",1)[0])
 from common import *; import json,gzip,os
 from PIL import Image
-OUT='assets/models/robots/'; ss=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1)); lin=lambda c:np.where(c<=.04045,c/12.92,((c+.055)/1.055)**2.4)
+OUT='/home/user/late-to-the-gallows/assets/models/robots/'; ss=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1)); lin=lambda c:np.where(c<=.04045,c/12.92,((c+.055)/1.055)**2.4)
 b=open(OUT+'robots.bin','rb').read(); b=gzip.decompress(b) if b[:2]==b'\x1f\x8b' else b; n=int.from_bytes(b[:4],'little'); H=json.loads(b[4:4+n]); B0=4+n
 S=json.load(open(sys.argv[1])); w=int(sys.argv[3]) if len(sys.argv)>3 else 800; h=int(sys.argv[4]) if len(sys.argv)>4 else 600; im=lambda f:np.asarray(Image.open(OUT+f).convert('RGB')).astype(np.float32)/255
 used={H['types'][r['type']]['page'] for r in S['robots'] if r['lod']==0}; PG={i:(lin(im(f'robots{i}_c.webp')),im(f'robots{i}_n.jpg'),im(f'robots{i}_m.jpg')) for i in used}; NAMES=np.asarray(Image.open(OUT+'names.webp').convert('L'))/255.

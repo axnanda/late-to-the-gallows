@@ -7,13 +7,20 @@
 | models/people-detail.jpg | Cloth weave and mud tile | made for this game by tools/people/encode.py | | own work |
 | models/people-ghillie.webp | Burlap strips drawn by tools/people/ghillie.py; the leaf sprays are the forest's rendered branches (see the forest credits) | made for this game | | own work |
 | models/you/*.bin | What the player and the robot operators wear, piece by piece: hands, gloves, jackets, shirts, trousers, boots, belt, chest rig, plate carrier, hats, helmet, headsets, packs. Cut, simulated, modelled and painted by the scripts in tools/people/outfit | made for this game | | own work |
-| models/you/hands-*.bin, face.bin (skull) | Shape of the hands and of the skull under the hats: MakeHuman base mesh and one target, changed | The MakeHuman team | https://github.com/makehumancommunity/makehuman | CC0 |
-| models/you/face.bin, body under the clothes | Face, face picture and body measure: avatar Delivery_Male_01, changed | Microsoft (Microsoft Rocketbox Avatar Library) | https://github.com/microsoft/Microsoft-Rocketbox | MIT |
+| models/you/hands-*.bin | Shape of the hands: MakeHuman base mesh and one target, changed | The MakeHuman team | https://github.com/makehumancommunity/makehuman | CC0 |
+| the body under the clothes in models/you | Body measure: avatar Delivery_Male_01, changed | Microsoft (Microsoft Rocketbox Avatar Library) | https://github.com/microsoft/Microsoft-Rocketbox | MIT |
 | models/you/*.bin, weave.avif | Scanned cloth and leather laid over the pieces, recoloured: bi_stretch, brown_leather, caban, denim_fabric_05, fabric_leather_02, hessian_230, polar_fleece, terlenka | Poly Haven | https://polyhaven.com/textures | CC0 |
+| models/people-heads/head-*.bin | 18 heads (avatars named below), changed: hair taken off the skin, pictures laid out anew | Microsoft (Microsoft Rocketbox Avatar Library) | https://github.com/microsoft/Microsoft-Rocketbox | MIT |
+| models/people-heads/hair*.bin (hair, beards) | Hair and beards of these avatars, changed: cut free, made to fit every head | Microsoft (Microsoft Rocketbox Avatar Library) | https://github.com/microsoft/Microsoft-Rocketbox | MIT |
+| models/people-heads/hair.bin (eyes) | Iris and white of the eye, from Vitruvian, changed | Sean Buckley, after Antonia Polygon by Olaf Delgado-Friedrichs | https://github.com/Upliner/CharMorph-vitruvian | CC0 |
+| models/people-shape.bin, the measures in src/people-shape.js | Body shapes, from its targets, changed: turned to our bones, thinned | The MakeHuman team | https://github.com/makehumancommunity/mpfb2 | CC0 |
+| models/you/under.bin | Undershirt with a knitted collar, made by tools/people/heads/under.py | made for this game | | own work |
+
+Avatars behind the heads: Delivery_Male_01, Male_Adult_03, 05, 11, 12, 13, 16, Medical_Male_03, Business_Male_02, 04, 07, Police_Male_07, Wood_Male_01, Female_Adult_02, 09, 11, 13, Business_Female_01. More hair and beards: Male_Adult_01, 02, 06, 08, 09, Sports_Male_03, Female_Adult_01. The names they have in the game are invented. The library asks for its paper to be named: Gonzalez-Franco et al., "The Rocketbox Library and the Utility of Freely Available Rigged Avatars", Frontiers in Virtual Reality 2020.
 
 MIT notice for the Microsoft Rocketbox Avatar Library:
 
-Copyright (c) Microsoft Corporation. All rights reserved.
+Copyright (c) 2020 Microsoft
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 

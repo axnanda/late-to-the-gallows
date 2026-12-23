@@ -1,5 +1,6 @@
 // The humanoid: footsteps that stay where they land, a body that sways over them, arms, hands, falling and getting up again.
 import { V, Q, set, copy, qcopy, add, sub, mad, lerp, cross, norm, dot, len, dist, qmul, qrot, qrotI, qaxis, qypr, qslerp, qbasis, limb, limbRest, twoBone, noise, spring, ease, toward, clamp, mix, ss, wrap, TAU } from './math.js';
+import { G as FALL } from '../fall.js';          // BODY: an evening may have another gravity
 const UP = [0, 1, 0], t0 = V(), t1 = V(), t2 = V(), t3 = V(), K = V(), N = V(), q0 = Q(), q1 = Q(), q2 = Q(), DEEP = .0625, TOE = [0, -DEEP, -.118], HEEL = [0, -DEEP, .056], LAT = .105, SIDES = ['_R', '_L'];
 const ctl = () => ({ pel: V(), pq: Q(), cq: Q(), hq: Q(), hand: [V(), V()], ep: [V(), V()], ank: [V(), V()], fq: [Q(), Q()], kp: [V(), V()], roll: [0, 0], wr: [0, 0], curl: [.35, .35] });
 const mixC = (o, a, b, t) => { lerp(o.pel, a.pel, b.pel, t); for (const k of ['pq', 'cq', 'hq']) qslerp(o[k], a[k], b[k], t); for (let i = 0; i < 2; i++) { for (const k of ['hand', 'ep', 'ank', 'kp']) lerp(o[k][i], a[k][i], b[k][i], t); qslerp(o.fq[i], a.fq[i], b.fq[i], t); for (const k of ['roll', 'wr', 'curl']) o[k][i] = mix(a[k][i], b[k][i], t); } return o; };
@@ -110,7 +111,7 @@ export function createBiped(S, env, R) {
   // ---- bones from the controls ----
   function solve(C, dt) {
     P.root(PE, C.pel, C.pq); qslerp(q2, C.pq, C.cq, .34); P.turn(W, q2); qslerp(q2, C.pq, C.cq, .67); P.turn(W2, q2); P.turn(CH, C.cq); qslerp(q2, C.cq, C.hq, .5); P.turn(NK, q2); P.turn(HD, C.hq);
-    const ax = -R.af * .02 - R.vf * .03, az = R.as * .02; spring(B.whipX, ax + .03 * noise(R.time * 2.3, 40), 17, .10, dt); spring(B.whipZ, az + .03 * noise(R.time * 2.1, 41), 17, .10, dt); qypr(q2, 0, clamp(B.whipX[0] - B.lean[1] * .05, -.5, .5), clamp(B.whipZ[0], -.5, .5)); P.local(WH, q2); if (id.pack !== undefined) P.follow(id.pack);
+    const ax = -R.af * .02 - R.vf * .03, az = R.as * .02; spring(B.whipX, ax + .03 * noise(R.time * 2.3, 40), 17, .10, dt); spring(B.whipZ, az + .03 * noise(R.time * 2.1, 41), 17, .10, dt); qypr(q2, 0, clamp(B.whipX[0] - B.lean[1] * .05, -.5, .5) * (.1 + .9 * R.sign) + (1 - ss(0, 1, R.sign)) * 2.98, clamp(B.whipZ[0], -.5, .5) * (.1 + .9 * R.sign)); P.local(WH, q2); if (id.pack !== undefined) P.follow(id.pack);
     for (let i = 0; i < 2; i++) { const l = L[i]; P.at(PE, l.hip, t1); twoBone(K, N, t1, C.ank[i], l.l1, l.l2, C.kp[i], 1); sub(t2, K, t1); limb(q2, l.rT, t2, N); qslerp(q0, C.pq, q2, .35); P.turn(l.hipA, q0); qslerp(q0, C.pq, q2, .72); P.turn(l.hipB, q0); P.turn(l.thigh, q2); sub(t2, C.ank[i], K); limb(q2, l.rS, t2, N); P.turn(l.shin, q2); qslerp(q0, q2, C.fq[i], .5); P.turn(l.ankle, q0); P.turn(l.foot, C.fq[i]);
       P.at(CH, l.sh, t1); twoBone(K, N, t1, C.hand[i], l.a1, l.a2, C.ep[i], -1); sub(t2, K, t1); limb(q2, l.rU, t2, N); qrotI(t3, C.cq, norm(copy(t3, t2))); const ab = clamp(Math.atan2(t3[0] * l.g, -t3[1] + .02), -.15, 1.4) * clamp(1.2 - Math.abs(t3[2])); qaxis(q0, 0, 0, 1, ab * l.g * .8); P.local(l.shA, q0); qmul(q0, C.cq, q0); qslerp(q0, q0, q2, .3); P.turn(l.shB, q0);
       P.at(l.shB, l.sh, t1); twoBone(K, N, t1, C.hand[i], l.a1, l.a2, C.ep[i], -1); sub(t2, K, t1); limb(q2, l.rU, t2, N); P.turn(l.up, q2); sub(t2, C.hand[i], K); limb(q2, l.rF, t2, N); P.turn(l.elb, q2); qaxis(q0, l.fa[0], l.fa[1], l.fa[2], C.roll[i]); P.local(l.fore, q0); qaxis(q0, 0, 0, l.g, -C.wr[i] * .4); P.local(l.wrist, q0); qaxis(q0, 0, 0, l.g, -C.wr[i] * .6); P.local(l.hand, q0);
@@ -129,7 +130,7 @@ export function createBiped(S, env, R) {
   function dollStep(dt) {
     L_.t += dt; L_.acc += Math.min(dt, .1); const h = 1 / 120; let v2 = 0, n = 0;
     while (L_.acc >= h) { L_.acc -= h; n++;
-      D.p.forEach((p, k) => { const o = D.o[k], air = .9995; for (let q = 0; q < 3; q++) { const v = (p[q] - o[q]) * air; o[q] = p[q]; p[q] += v; } p[1] -= 9.81 * h * h; });
+      D.p.forEach((p, k) => { const o = D.o[k], air = .9995; for (let q = 0; q < 3; q++) { const v = (p[q] - o[q]) * air; o[q] = p[q]; p[q] += v; } p[1] -= FALL * h * h; });
       for (let it = 0; it < 7; it++) { for (const c of D.c) { const a = D.p[c.a], b = D.p[c.b], d = dist(a, b) || 1e-6, w = d < c.lo ? c.lo : d > c.hi ? c.hi : 0; if (!w) continue; const k = (d - w) / d * .5; for (let q = 0; q < 3; q++) { const m = (b[q] - a[q]) * k; a[q] += m; b[q] -= m; } }
         for (let i = 0; i < 2; i++) { bend(9 + i, 11 + i, 13 + i, 1, .5); bend(3 + i, 5 + i, 7 + i, -1, .4); }                 // knees and elbows only fold one way
         D.p.forEach((p, k) => { const g = H(p[0], p[2]) + RAD[k]; if (p[1] < g) { const o = D.o[k], deep = g - p[1], vy = o[1] - p[1]; p[1] = g; if (vy > .012 && L_.hit < 6 && it === 0) { L_.hit++; R.event('fall', p[0], g - RAD[k], p[2], clamp(vy / h / 5)); } const f = clamp(.35 + deep * 20, 0, .8); o[0] += (p[0] - o[0]) * f; o[2] += (p[2] - o[2]) * f; o[1] = p[1]; } }); }

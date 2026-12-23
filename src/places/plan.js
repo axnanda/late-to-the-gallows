@@ -22,6 +22,12 @@ export const PLACES = [
   { id: 'canoe', name: 'Pond landing', x: -260.9, z: 265, r: 5, yaw: -70, clear: [[0, 0, 2.4]] },
   { id: 'culvert1', name: 'Stone culvert', x: 82, z: 14, r: 6, yaw: 0, clear: [[0, 0, 4]] },
   { id: 'culvert2', name: 'Steel culvert', x: 79, z: 73, r: 6, yaw: 0, clear: [[0, 0, 4]] },
+  // MAP: marks. No boards, no build in tools/places/build: the hill's own stones and trees, laid by src/places/marks.js (the pine by src/forest-place.js). mark: what lies there comes from MARKS.
+  { id: 'cairn', name: 'Summit cairn', x: -5, z: -311, r: 5, yaw: 0, clear: [[0, 0, 3.2]], mark: true },                  // 25 m from the van, on the bare top: walk past it to the tow slope and the trail
+  { id: 'spring', name: 'Stone spring', x: 19.4, z: 178.6, r: 6, yaw: -40, clear: [[0, 0, 3.4]], mark: true },            // on the bank of Gully Brook, 8 m from where the gully trail fords it
+  { id: 'lonepine', name: 'Lone pine', x: -122, z: 341, r: 8, yaw: 0, clear: [], mark: true },                             // stands by itself in the north field, 18 m out from the mouth of the tow trail, half way to the wall by the barn
+  { id: 'barway', name: 'The bars', x: -112.8, z: 283.3, r: 7, yaw: 0, clear: [[0, 0, 3]], mark: true },                   // two granite posts and their poles, where the tow trail goes through the long wall
+  { id: 'outlook', name: 'The stone heap', x: -61, z: 465, r: 8, yaw: 0, clear: [[0, 0, 5]], mark: true },                 // field stones tipped at the brow south of the farm: behind it one lies unseen, over it one looks into the yard
 ];
 // The six leaning poles of the rope tow, down the old slope. lean in degrees [tip, roll]; the third carries the first trail camera; the fifth lies on the ground.
 export const TOW = [[-20, -290, 3, -2], [-20, -244, -4, 5], [-20, -198, 5, 3], [-20, -152, -3, -9], [-20, -106, 0, 86], [-20, -60, 7, -5]];
@@ -36,6 +42,8 @@ export const SPOTS = [{ id: 'ammoTruck', place: 'roadend', x: 99, z: 318, yaw: 0
 export const CAMS = [
   { id: 'dogleg', x: 155, z: 495, always: true, near: 'the dog-leg of the Old Post Road' }, { id: 'tow', x: -20, z: -198, near: 'the third tow pole' }, { id: 'shelf', x: -150, z: -170, near: 'the path to the Shelf' }, { id: 'hairpin', x: 40, z: 27, near: 'the hairpin' }, { id: 'split', x: -60, z: 132, near: 'Split Rock' }, { id: 'landing', x: 141, z: 239, near: 'the log landing' }, { id: 'burying', x: 121, z: 361, near: 'the burying ground lane' },
   { id: 'bar1', x: -116, z: 280, near: 'the west bar-way' }, { id: 'bar2', x: -10, z: 288, near: 'the east bar-way' }, { id: 'camp', x: -426, z: 3, near: 'the hunting camp' }, { id: 'sugar', x: -379, z: 184, near: 'the sugarhouse yard' }, { id: 'dam', x: -338, z: 262, near: 'the beaver dam' }, { id: 'cellar', x: 84, z: 458, near: 'the cellar hole' }, { id: 'fuse', x: -404, z: 352, near: 'the pole line' },
+  // MAP: two more camera slots, one at the ford by the spring, one on the bank path below the stone heap
+  { id: 'spring', x: 32.5, z: 171.5, near: 'the ford by the spring' }, { id: 'outlook', x: -69, z: 474.5, near: 'the bank path' },
 ];
 export const rot = (yaw, x, z) => { const c = Math.cos(yaw * Math.PI / 180), s = Math.sin(yaw * Math.PI / 180); return [x * c + z * s, -x * s + z * c]; };          // local to world offset for a turn of `yaw` degrees
 export const world = (p, x, z) => { const [a, b] = rot(p.yaw || 0, x, z); return [p.x + a, p.z + b]; };

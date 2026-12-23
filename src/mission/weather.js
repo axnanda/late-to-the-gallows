@@ -7,16 +7,23 @@ const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, lerp = (a, b, t) =
 export const KINDS = {
   still:   { name: 'Clear and still',    says: 'Clear, no wind. Sound carries tonight, and so does warmth.', cloud: .12, rain: 0, fog: .08, wind: .12, wet: .05, gust: .25, temp: 7 },
   windy:   { name: 'Clear and windy',    says: 'Clear, with gusts out of the north-west. Move when the leaves move.', cloud: .25, rain: 0, fog: .03, wind: .55, wet: 0, gust: 1, temp: 9 },
+  /* FILM: the first evening: rain has just gone through, a low sun under broken cloud, everything wet. Wind, gusts and air as in 'windy' */ clearing: { name: 'Clearing after rain', says: 'The rain went through at three. Clearing now, with gusts out of the north-west. Move when the leaves move.', cloud: .34, rain: 0, fog: .05, wind: .55, wet: .38, gust: 1, temp: 9 },
   gusts:   { name: 'Cloud and gusts',    says: 'Broken cloud and gusts. The light comes and goes.', cloud: .7, rain: 0, fog: .08, wind: .42, wet: .1, gust: .8, temp: 8 },
   drizzle: { name: 'Drizzle and fog',    says: 'Drizzle and low cloud. Wet leaves hold their tongue. Wool stays warm, down does not.', cloud: .97, rain: .3, fog: .42, wind: .16, wet: .8, gust: .2, temp: 6 },
 };
+/* BODY: only when you ask for them (mission/evening.js); then they stay all night */ Object.assign(KINDS, {
+  fog:   { name: 'Thick fog',  says: 'Fog to the ground. Thirty metres and the world ends, for them too.', cloud: .9, rain: 0, fog: .85, wind: .05, wet: .6, gust: .1, temp: 5 },
+  rain:  { name: 'Hard rain',  says: 'Hard rain. Nobody hears your feet, and you will be soaked to the skin.', cloud: 1, rain: .85, fog: .25, wind: .35, wet: 1, gust: .4, temp: 6 },
+  storm: { name: 'A storm',    says: 'Half a gale and rain with it. Small drones stay on the ground, branches do not stay on the trees.', cloud: 1, rain: .7, fog: .12, wind: .95, wet: 1, gust: 1, temp: 7 },
+  snow:  { name: 'Early snow', says: 'Snow, a month early. Every step you take is written down until morning.', cloud: .95, rain: 0, fog: .2, wind: .18, wet: .3, gust: .3, temp: -2, snow: .55, snowcover: .7 },
+});
 const ORDER = ['still', 'windy', 'gusts', 'drizzle'];
 // What it turns into later. [from, to, line]
-const TURN = { still: [['still', 'Cold after midnight, with frost and mist in the low ground.'], ['gusts', 'Clouding over late in the evening.']], windy: [['still', 'The wind drops after dark.'], ['gusts', 'Cloud coming in tonight.']], gusts: [['drizzle', 'Rain before midnight.'], ['windy', 'Clearing, and colder, later on.']], drizzle: [['gusts', 'The rain gives up around ten.'], ['drizzle', 'Wet all night.']] };
+const TURN = { still: [['still', 'Cold after midnight, with frost and mist in the low ground.'], ['gusts', 'Clouding over late in the evening.']], windy: [['still', 'The wind drops after dark.'], ['gusts', 'Cloud coming in tonight.']], clearing: [['still', 'The wind drops after dark.'], ['gusts', 'Cloud coming in tonight.']], gusts: [['drizzle', 'Rain before midnight.'], ['windy', 'Clearing, and colder, later on.']], drizzle: [['gusts', 'The rain gives up around ten.'], ['drizzle', 'Wet all night.']] };
 export function createWeather(ctx = {}, seed = 1) {
   const W = { now: {}, gust: 0, coming: 0, mask: 0 }, state = () => ctx.state ||= {}, wind = () => state().wind ||= { x: .8, z: .55, strength: .5 }; let r, want, from, back = null, gale = 1, over = 0, at = 0, next = 9, long = 5, amp = 1, pushT = 0, shown = {};
-  W.start = (s = seed, hour = 16.33) => {
-    r = stream(s, 'weather'); W.kind = s === 1 ? 'windy' : ORDER[Math.floor(r() * 4)]; const K = W.K = KINDS[W.kind], turn = TURN[W.kind][Math.floor(r() * 2)]; W.name = K.name; W.says = K.says; W.turn = { at: 21 + r() * 2.5, to: turn[0], text: turn[1], done: false }; W.temp0 = K.temp + (r() - .5) * 3;
+  W.start = (s = seed, hour = 16.33, asked = '') => {
+    r = stream(s, 'weather'); W.kind = s === 1 ? 'clearing' : ORDER[Math.floor(r() * 4)]; const own = KINDS[asked] ? asked : '', turn = own ? [own, ''] : TURN[W.kind][Math.floor(r() * 2)]; if (own) { W.kind = own; r(); } const K = W.K = KINDS[W.kind]; W.name = K.name; W.says = K.says; W.turn = { at: 21 + r() * 2.5, to: turn[0], text: turn[1], done: !!own }; W.temp0 = K.temp + (r() - .5) * 3;
     const a = W.bearing = s === 1 ? 5.3 : r() * Math.PI * 2; W.dir = { x: Math.sin(a + Math.PI), z: -Math.cos(a + Math.PI) };        // bearing: where it comes from. dir: where it blows to
     from = {}; want = {}; for (const k of KEYS) W.now[k] = from[k] = want[k] = K[k] || 0; W.gusty = K.gust; at = over = 0; next = 6 + r() * 20; W.gust = W.coming = 0; pushT = 0; back = null; gale = 1; shown = {}; temp(hour); push(true); return W;
   };

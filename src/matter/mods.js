@@ -3,6 +3,7 @@ import { V } from './math.js';
 import { createCheck } from './check.js';
 import { createTrial } from './trial.js';
 import { createHere } from './here.js';
+import { tidy } from './tidy.js';
 import { merge } from './expand.js';
 import { prepare } from './things.js';
 export function createMods(M, opt = {}) {
@@ -10,15 +11,15 @@ export function createMods(M, opt = {}) {
   // "like" on a thing of the very creation this one replaces: written out in full, for the old one is gone the moment this one comes in.
   const whole = mod => { if (!mod || !Array.isArray(mod.items)) return mod; const olds = new Set([mod.id, mod.replace].filter(Boolean)); mod.items = mod.items.map(i => { if (!i || typeof i !== 'object' || !i.like) return i; const r = D.raw(i.like); if (!r || !olds.has(r.from) || i.like !== i.id && mod.items.some(x => x !== i && x?.id === i.like)) return i; try { const { from, kin, ...m } = merge(i, D.raw); void from; void kin; if (i.like !== i.id) m.tags = [...new Set([...(m.tags || []), i.like])]; return m; } catch { return i; } }); return mod; };
   // The check, and what it cannot call an error: words that fit nothing in this world.
-  const check = (raw, o) => { if (raw && typeof raw === 'object') whole(raw); const c = rules(raw, o); for (const e of c.errors) { const m = !e.hint && /^no (tag|kind|place) "#?(\w+)"/.exec(e.problem); if (m) e.hint = here.instead(m[2], m[1]); } if (c.mod && !opt.trial) try { c.warnings.push(...here.warn(c.mod)); } catch (e) { M.warn('here: ' + e.message); } return c; };
+  const check = (raw, o) => { if (raw && typeof raw === 'object' && !Object.isFrozen(raw)) { whole(raw); if (o?.tidy !== false) tidy(raw, M); } const c = rules(raw, o); for (const e of c.errors) { const m = !e.hint && /^no (tag|kind|place) "#?(\w+)"/.exec(e.problem); if (m) e.hint = here.instead(m[2], m[1]); } if (c.mod && !opt.trial) try { c.warnings.push(...here.warn(c.mod)); } catch (e) { M.warn('here: ' + e.message); } return c; };
   const X = { check, whole, here, get: id => all.get(id) || null, last: null }, trial = createTrial(M, { check, get: X.get, opt });
   X.list = () => [...all.values()].map(m => ({ id: m.id, name: m.name, summary: m.raw.summary || '', cheat: !!m.cheat, at: m.at, items: (m.raw.items || []).map(i => i.id), things: [...M.things.things.values()].filter(t => t.mod === m.id).length, trial: m.trial || null }));
   X.install = (raw, o = {}) => {
     if (opt.trial && raw?.replace) D.drop(whole(raw).replace);      // the yard knows the old one only as data
-    const c = check(raw, o); if (!c.ok) return { ok: false, errors: c.errors, warnings: c.warnings, report: c.report }; const mod = c.mod, again = []; for (const id of new Set([mod.id, mod.replace])) if (id && all.has(id)) { for (const t of M.things.things.values()) if (t.mod === id && !t.debris && !t.held && !t.host && (mod.items || []).some(i => i.id === t.id) && t.parts.length === t.bp.parts.length) { const p = t.place(V(), V()); again.push({ id: t.id, x: p.x, z: p.z, y: t.anchored ? p.y : undefined, up: Math.max(0, p.y - M.height(p.x, p.z)), yaw: L.yaw(t), t }); } X.remove(id, { quiet: true }); }
+    const c = check(raw, o); if (!c.ok) return { ok: false, errors: c.errors, warnings: c.warnings, report: c.report }; const mod = c.mod, again = []; for (const id of new Set([mod.id, mod.replace, o.over])) if (id && all.has(id)) { /* over: takes the place of that one, for undo: what stands there turns back, the rest of it goes */ for (const t of M.things.things.values()) if (t.mod === id && !t.debris && !t.held && !t.host && (mod.items || []).some(i => i.id === t.id) && t.parts.length === t.bp.parts.length) { const p = t.place(V(), V()); again.push({ id: t.id, x: p.x, z: p.z, y: t.anchored ? p.y : undefined, up: Math.max(0, p.y - M.height(p.x, p.z)), yaw: L.yaw(t), t }); } X.remove(id, { quiet: true, things: id === o.over }); }
     const m = { id: mod.id, name: mod.name, summary: mod.summary, cheat: !!mod.cheat, raw: mod, at: M.time.text(), vars: { isVars: true, data: { ...(mod.vars || {}) } }, wrote: [], told: new Set(), sky: null, trial: o.trial || null, before: o.snapshot === false || opt.trial ? null : point() }; all.set(m.id, m); D.add(mod, m.id); M.verbs?.forget();
     try { R.addGlobal(R.compile(mod.rules || [], { mod: m }), m); if (mod.do && o.run !== false) R.run(R.list(mod.do, { mod: m }), R.env(m), { mod: m }); } catch (e) { X.remove(m.id); return { ok: false, errors: [{ path: '', problem: e.message, hint: '' }], warnings: [], report: {} }; }
-    for (const a of again) { M.things.remove(a.t, true); const n = M.things.spawn(a.id, a); if (n) n.mod = m.id; } if (!opt.trial) M.ctx.events?.emit?.('matter:mod', { id: m.id, name: m.name, on: true }); return { ok: true, errors: [], warnings: c.warnings, report: c.report, id: m.id };
+    for (const a of again) { if (!a.t.gone) M.things.remove(a.t, true); const n = M.things.spawn(a.id, a); if (n) n.mod = m.id; } if (!opt.trial) M.ctx.events?.emit?.('matter:mod', { id: m.id, name: m.name, on: true }); return { ok: true, errors: [], warnings: c.warnings, report: c.report, id: m.id };
   };
   X.remove = (id, o = {}) => {
     const m = all.get(id); if (!m) return false; all.delete(id); R.forgetMod(m); D.drop(id); M.verbs?.forget(); M.hide(s => s.mod === m);

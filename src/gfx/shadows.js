@@ -7,6 +7,7 @@ const SIZES = [ // width, height of maps 0, 1, 2 and the far one, by quality
   { near: [[1024, 1024], [1024, 1024], [1024, 512]], far: [2048, 1024] },
   { near: [[2048, 2048], [2048, 2048], [2048, 1024]], far: [4096, 2048] },
   { near: [[2048, 2048], [2048, 2048], [4096, 2048]], far: [4096, 2048] },
+  /* CONSOLE: finer where it is coarse (map 1: 2 cm, map 2: 8 cm, the valley: 40 cm); 205 MB */ { near: [[2048, 2048], [3072, 3072], [6144, 3072]], far: [6144, 3072], soft: 1.5 /* maps 2 and 3 only: their edges stay as wide in metres as at Full. Maps 0 and 1 reckon in metres (sunTaps in gfx.glsl.js) */ },
 ];
 const REACH2 = 240;                                                               // metres round the player in map 2
 
@@ -31,15 +32,16 @@ export function createSun({ renderer, scene, camera, sunDir, sunCol, REV, fast }
   const box = [0, 1, 2].map(i => new Box(i));
 
   function axes() { ax.set(0, 1, 0).cross(sunDir).normalize(); ay.copy(sunDir).cross(ax).normalize(); const w = 1024 * (Math.abs(ax.x) + Math.abs(ax.z)) + 20, c = f3.shadow.camera, h = 1331 * sunDir.y + 184; f3.target.position.set(0, 380, 0); f3.position.copy(f3.target.position).addScaledVector(sunDir, 2200); c.left = -w; c.right = w; c.top = h; c.bottom = -h; c.near = 10; c.far = 4400; c.updateProjectionMatrix(); }
-  const target = (w, h) => { // a map without the colour layer three.js would add: one byte a pixel instead of four
-    const m = new THREE.WebGLRenderTarget(w, h, { format: THREE.RedFormat, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), d = m.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); d.format = THREE.DepthFormat; d.compareFunction = REV ? THREE.GreaterEqualCompare : THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; return m; };
+  // Maps 2 and 3 need no finer steps than 2 bytes give (3 cm against .39 m of play there, 7 cm against 5 m): 21 MB less at Medium, 34 at Full, 75 at Console.
+  const target = (w, h, i = 0) => { // a map without the colour layer three.js would add: one byte a pixel instead of four
+    const m = new THREE.WebGLRenderTarget(w, h, { format: THREE.RedFormat, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), d = m.depthTexture = new THREE.DepthTexture(w, h, i > 1 ? THREE.UnsignedShortType : THREE.UnsignedIntType); d.format = THREE.DepthFormat; d.compareFunction = REV ? THREE.GreaterEqualCompare : THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; return m; };
   // SPEED: the colour layer goes altogether once three.js has set the map up: depth only, the chip need not run a pixel shader for solid things nor store anything but depth. (Called while the map is bound.)
   const gl = renderer.getContext(), props = renderer.properties;
   function bare(map) { if (!gl.framebufferTexture2D || !gl.checkFramebufferStatus) return; const F = gl.FRAMEBUFFER, C = gl.COLOR_ATTACHMENT0, c = props.get(map.texture).__webglTexture; if (!c) return; gl.framebufferTexture2D(F, C, gl.TEXTURE_2D, null, 0); gl.drawBuffers([gl.NONE]); const ok = gl.checkFramebufferStatus(F); if (ok !== undefined && ok !== gl.FRAMEBUFFER_COMPLETE) { gl.framebufferTexture2D(F, C, gl.TEXTURE_2D, c, 0); gl.drawBuffers([C]); return; } renderer.clear(); gl.deleteTexture(c); }
   // SPEED: the ball round a piece of view is wide, the view itself is a wedge in it: about half of maps 0 and 1 can never be seen. Only the wedge's own box is drawn; its place goes to every shader.
   const rects = [new THREE.Vector4(0, 0, 1, 1), new THREE.Vector4(0, 0, 1, 1)];
   function setMaps(level) {
-    sizes = SIZES[level]; for (let i = 0; i < 4; i++) { const s = suns[i].shadow; let [w, h] = i < 3 ? sizes.near[i] : sizes.far; if (fast) { w = Math.min(w, 1024) * (i === 3 ? 2 : 1); h = i > 1 ? w / 2 : w; } if (s.map) { s.map.depthTexture?.dispose(); s.map.dispose(); } s.mapSize.set(w, h); s.map = target(w, h); s.camera.updateProjectionMatrix(); s.needsUpdate = i < 3; const k = box[i]; if (k) k.r = 0; }
+    sizes = SIZES[level]; for (let i = 0; i < 4; i++) { const s = suns[i].shadow; let [w, h] = i < 3 ? sizes.near[i] : sizes.far; if (fast) { w = Math.min(w, 1024) * (i === 3 ? 2 : 1); h = i > 1 ? w / 2 : w; } if (s.map) { s.map.depthTexture?.dispose(); s.map.dispose(); } s.mapSize.set(w, h); s.map = target(w, h, i); s.camera.updateProjectionMatrix(); s.needsUpdate = i < 3; const k = box[i]; if (k) k.r = 0; }
     const rt = renderer.getRenderTarget(); renderer.setClearColor(0, 1); for (const l of suns) { renderer.setRenderTarget(l.shadow.map); renderer.clear(); bare(l.shadow.map); } renderer.setRenderTarget(rt); farDirty = true; all = 4;      // empty = all sun. Every map must exist before anything is drawn: a map never drawn into is no shadow picture yet, and WebGL throws away each draw that reads it (the far one stays empty until its scene arrives)
   }
 
@@ -50,7 +52,7 @@ export function createSun({ renderer, scene, camera, sunDir, sunCol, REV, fast }
     if (k.r !== R || k.vr !== vR) { k.r = R; k.vr = vR; c.left = -R; c.right = R; c.bottom = -vR; c.top = vR; c.near = 1; c.far = BACK + R * 2; c.updateProjectionMatrix(); }
     const x = Math.round(cc.dot(ax) / tx) * tx, y = Math.round(cc.dot(ay) / ty) * ty, z = Math.round(cc.dot(sunDir)), t = Math.max(tx, ty);
     k.c.set(0, 0, 0).addScaledVector(ax, x).addScaledVector(ay, y).addScaledVector(sunDir, z); k.texel = t; k.at.copy(camera.position); l.target.position.copy(k.c); l.position.copy(k.c).addScaledVector(sunDir, BACK);
-    s.bias = (t * 1.6 + .012) / range(s); s.normalBias = t * 1.1 + .004; s.intensity = 1 / range(s); if (i) s.radius = i === 1 ? 2.2 : 1.9; s.needsUpdate = true;
+    s.bias = (t * 1.6 + .012) / range(s); s.normalBias = t * 1.1 + .004; /* sunTaps reads the metres a texel from this */ s.intensity = 1 / range(s); if (i) s.radius = (i === 1 ? 2.2 : 1.9) * (sizes.soft || 1); s.needsUpdate = true;
     if (i === 2) { k.u0 = -R; k.u1 = R; k.v0 = -vR; k.v1 = vR; k.d0 = -R * 1.1; }
     else { // the corners of the piece of view this map serves, a little wider because the map may be a frame old
       const tn = Math.tan(camera.fov * Math.PI / 360), pad = R * .06 + .3; k.u0 = k.v0 = k.d0 = 1e9; k.u1 = k.v1 = -1e9;
@@ -60,7 +62,7 @@ export function createSun({ renderer, scene, camera, sunDir, sunCol, REV, fast }
     }
     stats.redraws[i]++; if (!api.quiet) for (const f of fills) f(i, k);
   }
-  const api = { off: false, quiet: false };                                                                                      // off: for the speed test, the maps stay as they are. quiet: the lists are left alone (warm-up)
+  const api = { off: false, quiet: false, every: false };                                                                                      // off: for the speed test, the maps stay as they are. quiet: the lists are left alone (warm-up). every: nothing is left out, wherever it stands (warm-up)
   function update(frame) {
     if (api.off) return;
     const t = Math.tan(camera.fov * Math.PI / 360), zoom = Math.min(5, Math.max(1, .62 / t)), h2 = 1 + t * t * (1 + camera.aspect * camera.aspect), ends = [11 * zoom, 44 * zoom]; right.setFromMatrixColumn(camera.matrixWorld, 0); top.setFromMatrixColumn(camera.matrixWorld, 1); camera.getWorldDirection(fwd);
@@ -72,7 +74,7 @@ export function createSun({ renderer, scene, camera, sunDir, sunCol, REV, fast }
     if (all || !k.r || moved > 60 || (frame % 2 && (since2 > 3 && (dirty2 || moved > 12) || slow2 && since2 > 24))) { dirty2 = slow2 = false; since2 = 0; cc.copy(camera.position); cc.y -= 6; place(2, 0, REACH2, REACH2, 0, REACH2 * sunDir.y + 62); }
     if (all) all--;
     suns[0].shadow.radius = frame % 64;                                                                               // carries the frame number to every material's shadow noise
-    f3.shadow.bias = 5 / 4390; f3.shadow.normalBias = .6; f3.shadow.intensity = 1 / 4390; f3.shadow.radius = 1.3;
+    f3.shadow.bias = 5 / 4390; f3.shadow.normalBias = .6; f3.shadow.intensity = 1 / 4390; f3.shadow.radius = 1.3 * (sizes.soft || 1);
   }
 
   // ---- drawing: one walk over the scene for all maps that are due, then a flat list for each ----
@@ -87,7 +89,7 @@ export function createSun({ renderer, scene, camera, sunDir, sunCol, REV, fast }
   }
   function fill(i, cam) {
     const k = box[i], out = root.children; out.length = 0; const least = k.texel * 2.5;
-    for (let q = 0; q < n; q++) { const e = list[q]; if (e.mask && !e.mask[i]) continue; if (e.r >= 0 && (e.r < least || !k.hits(e.x, e.y, e.z, e.r))) continue; out.push(e.o); }
+    for (let q = 0; q < n; q++) { const e = list[q]; if (e.mask && !e.mask[i]) continue; if (!api.every && e.r >= 0 && (e.r < least || !k.hits(e.x, e.y, e.z, e.r))) continue; out.push(e.o); }
     for (const o of sets[i].children) if (o.visible && !(o.isInstancedMesh && !o.count)) out.push(o);
     stats.casters[i] = out.length;
   }
@@ -103,14 +105,18 @@ export function createSun({ renderer, scene, camera, sunDir, sunCol, REV, fast }
     for (let i = 0; i < 3; i++) { if (!suns[i].shadow.needsUpdate) continue; fill(i, cam); drawList(suns[i], cam, i); }
     root.children.length = 0;
   };
-  function bakeFar() { if (!farDirty || !farScene) return; farDirty = false; f3.updateMatrixWorld(); f3.target.updateMatrixWorld(); farScene.updateMatrixWorld(); f3.shadow.needsUpdate = true; const k = sm.needsUpdate; sm.needsUpdate = true; base.call(sm, [f3], farScene, camera); sm.needsUpdate = k; }
+  function bakeFar() { if (!farDirty || !farScene) return; farDirty = false; f3.updateMatrixWorld(); f3.target.updateMatrixWorld(); farScene.updateMatrixWorld(); f3.shadow.needsUpdate = true; const k = sm.needsUpdate; sm.needsUpdate = true; base.call(sm, [f3], farScene, camera); sm.needsUpdate = k; empty(farScene); }
+  // SPEED: the far meshes are drawn once an hour or so: their 10 MB on the chip go again and are sent anew then
+  const empty = s => s?.traverse(o => o.geometry?.dispose());
 
   axes();
   return Object.assign(api, {
     rects, suns, sun: suns[0], sets, box, ax, ay, stats, setMaps, update, bakeFar,
     casters(i, mesh) { mesh.castShadow = true; sets[i].add(mesh); return mesh; }, onCascade(f) { fills.push(f); all = Math.max(all, 1); return f; },
     touch(ball) { if (!ball || box[2].r === 0 || box[2].hits(ball.center.x, ball.center.y, ball.center.z, Math.max(ball.radius, 1))) dirty2 = true; }, refresh(k = 2) { all = Math.max(all, k); },
-    setFar(s) { farScene = s; farDirty = true; }, addFar(o) { if (farScene) { o.castShadow = true; farScene.add(o); farDirty = true; } }, rebakeFar() { farDirty = true; },
+    setFar(s) { if (farScene !== s) empty(farScene); farScene = s; farDirty = true; }, addFar(o) { if (farScene) { o.castShadow = true; farScene.add(o); farDirty = true; } }, rebakeFar() { farDirty = true; },
+    // SPEED: does a map that is drawn in this picture need what is in this ball? (every fourth picture map 2 looks for what has moved)
+    wants(b) { const c = b.center; for (let i = 0; i < 3; i++) if ((suns[i].shadow.needsUpdate || i === 2 && (watch + 1) % 4 === 0) && box[i].hits(c.x, c.y, c.z, b.radius)) return true; return false; },
     turned() { axes(); all = Math.max(all, 1); farDirty = true; },
   });
 }

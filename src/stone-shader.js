@@ -47,7 +47,7 @@ const FRAG = `
       vec2 g3n = textureGrad(uSn, vec3(kind > .5 ? u3 : u5, kind > .5 ? 3. : 5.), kind > .5 ? qx / 1.6 : qx / 2., kind > .5 ? qy / 1.6 : qy / 2.).rg * 2. - 1.; add += bend(N, dpx, dpy, qx, qy, g3n) * m * .8;
       // the grain of the granite itself, at arm's length
       if (near > .01) { vec2 u2 = q / .8; vec4 r = textureGrad(uSt, vec3(u2, 2.), qx / .8, qy / .8); vec2 rn = textureGrad(uSn, vec3(u2, 2.), qx / .8, qy / .8).rg * 2. - 1.; float k = near * (1. - m * .55); col *= mix(vec3(1.), r.rgb / vec3(.223, .217, .202), .88 * k); add += bend(N, dpx, dpy, qx, qy, rn) * 1.0 * k; cav = mix(cav, cav * (.55 + .75 * r.a), .6 * k); col *= 1. + (r.a - .5) * .7 * k; }
-      col *= tone * (.80 + .4 * n1.b); col = mix(col, col * vec3(1.10, .97, .80), smoothstep(.5, .8, n2.b) * .5);                      // a little iron
+      col *= tone * (1.12 + .56 * n1.b); col = mix(col, col * vec3(1.10, .97, .80), smoothstep(.5, .8, n2.b) * .5);                      // a little iron
       // where water runs down after rain black algae live: streaks below every edge
       float st = texture(uNoise, vec2((P.x * .8 + P.z * .6) * .37 + n2.r * .05, P.y * .05 + n1.r * .1)).g * .6 + texture(uNoise, vec2((P.x * .8 + P.z * .6) * 1.9, P.y * .06)).b * .4; col *= mix(vec3(1.), vec3(.40, .41, .42), smoothstep(.50, .70, st) * smoothstep(.75, .25, abs(N.y)) * smoothstep(.40, .62, n1.b) * .62);
       col *= .60;                                                                                    // weathered granite in a wood is no brighter than the bark beside it
@@ -63,7 +63,7 @@ const FRAG = `
       float e = clamp((lie * 1.7 - .7 + (ln.b - .45) * 1.5) * 3., 0., 1.); e = mix(lie, e, smoothstep(40., 12., D)); vec3 lcol = lc.rgb * (.66 + .42 * n1.b) * (.5 + .6 * ln.b); col = mix(col * (1. - .45 * smoothstep(.05, .5, lie) * (1. - e)), lcol, e); Nb = normalize(mix(Nb, normalize(mix(N, vec3(0., 1., 0.), .5) + vec3(ln.r * 2. - 1., 0., 1. - ln.g * 2.) * 1.0), e)); rough = mix(rough, .92, e); cav = mix(cav, .6, e); moss *= 1. - e; }
     // the dark line where rock meets ground, and the brook's own dark skin
     float gap = K == 1 ? 1. : mix(1., .42, smoothstep(.10, -.02, vG.x) * smoothstep(.9, .3, N.y)); ao *= gap;
-    float w = max(wetS, uWetS * smoothstep(-.2, .6, N.y)); vec3 slime = vec3(.030, .032, .016); col = mix(col, mix(col * .60, slime * (.6 + cav), under * .65), w); rough = mix(rough, mix(.36 + .22 * n3.g, .62, moss), w * .9); Nb = normalize(mix(Nb, N, w * .12 * (1. - moss)));
+    float w = max(wetS, uWetS * smoothstep(-.2, .6, N.y)); vec3 slime = vec3(.030, .032, .016); col = mix(col, mix(col * .68, slime * (.6 + cav), under * .65), w); rough = mix(rough, mix(.36 + .22 * n3.g, .62, moss), w * .9); Nb = normalize(mix(Nb, N, w * .12 * (1. - moss)));
     diffuseColor.rgb = clamp(col, 0., .85); sN = Nb; sW = w; sR = rough; sA = ao * mix(1., smoothstep(-.15, .75, cav), .8 * near + .15);
   }
 }

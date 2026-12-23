@@ -1,10 +1,10 @@
 // The instruments of a digital player, and glass: tags, hacks, the round map, reticle, field glasses, the picture of the quad. Drawn on the HUD's canvas.
 const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), TAU = Math.PI * 2, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
-const PALE = '#efe9dc', DIM = 'rgba(239,233,220,.6)', DIM2 = 'rgba(239,233,220,.78)', KINDS = { guard: 'guard', officer: 'officer', sentry: 'sentry', hunter: 'drone', uav: 'big drone', camera: 'camera', scout: 'scout', soldier: 'robot', robot: 'robot', operator: 'rider' };
+const PALE = '#efe9dc', DIM = 'rgba(239,233,220,.6)', DIM2 = 'rgba(239,233,220,.78)', KINDS = { guard: 'guard', officer: 'officer', sentry: 'sentry', hunter: 'drone', uav: 'big drone', camera: 'camera', scout: 'scout', soldier: 'robot', robot: 'robot', operator: 'rider', humanoid: 'hand', dog: 'dog', mule: 'mule', fibre: 'on a thread' };
 export function createInstruments(ctx, H, g, cv, on) {
   const { THREE } = ctx, M = H.mode; let W = 1, Hh = 1, R = 1, visor = null, BLAZE = '#ee7a3c';
   const v = THREE ? new THREE.Vector3() : null, P = { x: 0, y: 0, on: false, d: 0 };
-  function project(x, y, z) { const c = ctx.camera; if (!c || !v) { P.on = false; return P; } v.set(x, y, z); const e = c.matrixWorldInverse.elements, zz = e[2] * x + e[6] * y + e[10] * z + e[14]; P.d = Math.hypot(x - c.matrixWorld.elements[12], y - c.matrixWorld.elements[13], z - c.matrixWorld.elements[14]); v.project(c); P.x = (v.x + 1) / 2 * W; P.y = (1 - v.y) / 2 * Hh; P.on = zz < 0; return P; }
+  function project(x, y, z) { const c = ctx.camera; if (!c || !v) { P.on = false; return P; } v.set(x, y, z); const e = c.matrixWorldInverse.elements, zz = e[2] * x + e[6] * y + e[10] * z + e[14]; P.d = Math.hypot(x - c.matrixWorld.elements[12], y - c.matrixWorld.elements[13], z - c.matrixWorld.elements[14]); v.project(c); ctx.gfx?.toScreen?.(v); /* EYES: the picture is bent at the edge */ P.x = (v.x + 1) / 2 * W; P.y = (1 - v.y) / 2 * Hh; P.on = zz < 0; return P; }
   const u = () => Math.max(.8, Math.min(1.5, Hh / 820)), font = (px, w = 400) => g.font = `${w} ${px * u()}px B612, sans-serif`;
   const text = (s, x, y, col = PALE, al = 'left', a = 1) => { g.globalAlpha = a; g.textAlign = al; g.fillStyle = 'rgba(10,11,9,.55)'; g.fillText(s, x, y + 1); g.fillStyle = col; g.fillText(s, x, y); g.globalAlpha = 1; };
   // A label on a small dark plate. Plates step upward rather than sit on each other.

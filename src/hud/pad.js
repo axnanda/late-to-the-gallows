@@ -6,7 +6,7 @@ export function seen() { const c = document.documentElement?.classList; if (!c |
 export function padMenu(root, o = {}) {
   let run = false, old = -1, armed = 0, wait = 0, last = 0; const P = {};
   P.step = (p, now) => {
-    const el = root(); if (!el) { run = false; return false; } if (!p) return true; const dt = Math.min(.1, (now - last) / 1000 || 0); last = now;
+    const el = root(); if (!el) { run = false; return false; } if (!p) return true; /* CONSOLE: a card laid over everything (the speed test) has the pad to itself */ { const t = document.querySelector?.('[data-over]'); if (t && t !== el) { old = -1; armed = 0; return true; } } const dt = Math.min(.1, (now - last) / 1000 || 0); last = now;
     let down = 0; for (const i of [0, 1, 9, 12, 13, 14, 15]) if (p.buttons[i]?.pressed) down |= 1 << i; if (old < 0) old = down; armed |= down & ~old; const up = old & ~down & armed; armed &= down; old = down;
     const c = i => down >> i & 1, ax = p.axes[0] || 0, ay = p.axes[1] || 0, x = c(15) - c(14) || (Math.abs(ax) > .5 && Math.abs(ax) > Math.abs(ay) ? Math.sign(ax) : 0), y = c(13) - c(12) || (Math.abs(ay) > .5 && !x ? Math.sign(ay) : 0);
     const L = [...el.querySelectorAll('button,input,select')].filter(b => !b.disabled && b.offsetParent !== null), a = document.activeElement, i = L.indexOf(a); wait = x || y ? wait - dt : 0;

@@ -11,18 +11,25 @@ export function createMachines(B) {
   const ground = {
     where: u => { const s = u.seen && now() - u.seen.t < 6 ? u.seen : u.x !== undefined ? u : null; return s ? talk.place(s.x, s.z).at.split(',')[0] : ''; },
     height: world.height, hour: () => world.hour?.() ?? 16.5, temp: () => world.temp?.() ?? 4, wet: () => (world.rain?.() || 0) > .2, wind: () => { wd.w = .3; world.wind?.(wd); return clamp(wd.w ?? .3); },
-    blocked: (x, z, r) => (nav.room(x, z) ?? 9) < (r || .3) + .15 || (world.depth?.(x, z) || 0) > .15, clear: (x0, z0, x1, z1) => nav.free(x0, z0, x1, z1, 1),
+    place: (x, z) => talk.place(x, z), gate: () => B.site?.gate || B.site?.posts?.find(p => p.id === 'gate'), road: () => B.site?.gate || B.site?.posts?.find(p => p.id === 'gate'), blocked: (x, z, r) => (nav.room(x, z) ?? 9) < (r || .3) + .15 || (world.depth?.(x, z) || 0) > .15, clear: (x0, z0, x1, z1) => nav.free(x0, z0, x1, z1, 1),
   };
   // Everything the machines and their riders say or do goes out through here.
   const bus = { emit(n, d) {
-    if (n === 'say') return speak(d); if (n === 'shout') { B.raise(2); B.senses.know?.(crewOf(d.op) || units[0], d.x, d.z, 5); if (B.net({ jammed: 0 })) B.senses.point?.(d.x, d.z, 6, .9); talk.say(d.op.name, 'Hey! There is a guy in here! In the trailer!', 'chair', 1); return; }
-    if (n === 'hand') B.emit('hand', d); else if (n === 'look') B.emit('rider', { unit: d.unit, who: d.op.name, op: d.op }); else if (n === 'mode') { const u = d.unit; u.modeT = now(); if (d.was === 'ridden') B.emit('empty', d); if (d.now === 'lost' && u.alive) B.emit('lost', d); if (d.now === 'yours') { u.sees = false; u.aware = 0; u.job = null; } }
-    else if (n === 'staff') { for (const u of units) if (u.alive && u.K.person) B.nerve.add(u, .2); B.emit('staff', d); } else if (n === 'gohome') { const u = crewOf(d.op); if (u) leave(u); B.emit('gohome', { ...d, unit: u }); } else if (n === 'dock') { d.unit.docked = d.dock; B.emit('docked', d); } else B.emit('tele:' + n, d);
+    if (n === 'say') return speak(d); if (n === 'shout') { B.raise(2); B.senses.know?.(crewOf(d.op) || units[0], d.x, d.z, 5); if (B.net({ jammed: 0 })) B.senses.point?.(d.x, d.z, 6, .9); talk.say(d.op.name, d.text || 'Hey! There is a guy in here!', 'chair', 1); return; }
+    if (n === 'hand') B.emit('hand', d); else if (n === 'look') { const u = d.unit; u.aware = 0; u.sees = false; u.seen.t = -99; B.emit('rider', { unit: u, who: d.op.name, op: d.op }); } else if (n === 'mode') { const u = d.unit; u.modeT = now(); if (d.was === 'ridden') B.emit('empty', d); if (d.now === 'lost' && u.alive) B.emit('lost', d); if (d.now === 'yours') { u.sees = false; u.aware = 0; u.job = null; } }
+    else if (n === 'staff') { for (const u of units) if (u.alive && u.K.person) B.nerve.add(u, .2); B.emit('staff', d); } else if (n === 'gohome') { const u = crewOf(d.op); if (u) leave(u); B.emit('gohome', { ...d, unit: u }); } else if (n === 'dock') { d.unit.docked = d.dock; B.emit('docked', d); } else {
+      if (n === 'missing') { B.raise(2); B.senses.point?.(d.x, d.z, 25, .6); talk.urgent('WARDEN', `${d.n} machines do not answer. Something is taking them one by one.`, 'missing'); }
+      else if (n === 'relief') relieve(d); else if (n === 'fetch' || n === 'shut' || n === 'gone' && d.n > 1) errand(d.x ?? d.unit?.x, d.z ?? d.unit?.z);
+      B.emit('tele:' + n, d); }
   } };
+  // One man on foot goes and sees to it: picks a thing up, opens a door, presses a button. Only when it is quiet.
+  function errand(x, z) { if (!Number.isFinite(x) || W.alert >= 2) return; const u = units.filter(v => v.alive && v.kind === 'guard' && !v.inside && !v.gone && !v.out_ && !v.tied && !v.pair && (!v.job || ['patrol', 'post', 'look'].includes(v.job.type))).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]; if (u) B.brain.errand?.(u, { x, z, secs: 25, name: 'look' }); }
+  // While you slept other people sat down. Who has gone home is gone, who came sits there.
+  function relieve(d) { for (const p of d.gone) { const u = crewOf(p); if (!u) continue; api.crew.splice(api.crew.indexOf(u), 1); if (u.alive && !u.tied) { const i = units.indexOf(u); if (i >= 0) units.splice(i, 1); if (u.person) { u.person.root.visible = false; u.person.unit = null; } u.alive = false; u.gone = true; } } hire(true); }
   const crewOf = p => api.crew.find(u => u.op === p);
   function speak(d) {
-    const p = d.op, b = p?.on || d.unit, mic = b?.alive ? b : null, me = p && crewOf(p); if (d.key === 'staff') { talk.urgent('WARDEN', d.text, 'staff'); return; }
-    const say = (u, loud, robot) => B.emit('mutter', { unit: u, who: d.who, text: d.text, key: 'tele:' + d.key, loud, robot, op: p, x: u.x, y: u.y + (u.K.eye || .3), z: u.z }); if (mic) say(mic, 30, true); if (me?.alive && me.seated) say(me, 9, false);
+    const p = d.op, b = p?.on || d.unit, mic = b?.alive ? b : null, me = p && crewOf(p); if (d.key === 'staff') { talk.urgent('WARDEN', d.text, 'staff'); return; } if (!p && d.key !== 'loop') { talk.say('WARDEN', d.text, 'tele:' + d.key, 8); return; }
+    const say = (u, loud, robot) => B.emit('mutter', { unit: u, who: d.who, text: d.text, key: 'tele:' + d.key, fact: d.fact, loud, robot, op: p, x: u.x, y: u.y + (u.K.eye || .3), z: u.z }); if (mic) say(mic, 30, true); if (me?.alive && me.seated) say(me, 9, false);
     if (d.key === 'contact' && B.net({ jammed: 0 })) talk.say(d.who, d.text, 'ride' + d.who, 7);
   }
 
@@ -40,7 +47,7 @@ export function createMachines(B) {
     };
     for (const [key, kind] of [['humanoid', 'humanoid'], ['dog', 'dog'], ['mule', 'mule'], ['sentry', 'sentry'], ['quad', 'hunter'], ['fibre', 'fibre']]) if (!o.only || o.only.includes(kind)) for (let i = 0; i < (L[key] || 0); i++) add(kind, i, L[key]);
     for (let i = 0; i < (o.scouts || 0); i++) { const u = add('dog', 0, 9, true); if (u) u.scout = true; }                       // the four-legged one that walks the woods
-    T.staffUp(); hire(true); return api;
+    B.duty?.level(typeof o.level === 'string' ? o.level : D < .35 ? 'easy' : D < .75 ? 'normal' : 'hard'); T.staffUp(); hire(true, true); B.duty?.start(); return api;
   }
   // Places on the rack: the farm's own bays; what has none stands beside them in the same line. Without a farm: side by side along the wall.
   const spotAt = (n, i) => { const B_ = n.places, m = B_?.length || 0; if (i < m) return B_[i]; if (m) { const a = B_[0], z = B_[m - 1], q = m > 1 ? { x: (z.x - a.x) / (m - 1), z: (z.z - a.z) / (m - 1) } : { x: Math.cos(a.yaw) * 1.36, z: -Math.sin(a.yaw) * 1.36 }, j = i - m, end = j % 2 ? a : z, s = (j % 2 ? -1 : 1) * ((j >> 1) + 1); return { x: end.x + q.x * s, z: end.z + q.z * s, yaw: a.yaw }; } const k = i % 9, row = (i / 9) | 0; return { x: n.x + (n.qx ?? 1) * (k - 3) * 1.15 + (n.qz ?? 0) * row * 1.3, z: n.z + (n.qz ?? 0) * (k - 3) * 1.15 - (n.qx ?? 1) * row * 1.3, yaw: Math.atan2(-(n.qz ?? 0), n.qx ?? 1) }; };
@@ -50,24 +57,29 @@ export function createMachines(B) {
     const S = world.seats?.() || [], mine = S.filter(s => (s.seat || s.room || s.id || '').includes(p.seat)), taken = api.crew.filter(u => u.op !== p && u.op.seat === p.seat).map(u => u.chairN); let n = Math.max(0, mine.findIndex((s, i) => s.op === p.name && !taken.includes(i))); while (taken.includes(n)) n++; if (mine[n]) return { ...mine[n], n };
     const N = T.nodes.get(p.seat); if (p.seat === 'trailer') { const q = ab(...CHAIRS[n % 3]); return { x: B.site.x + q[0], z: B.site.z + q[1], yaw: Math.atan2(-.694, -.72) + Math.PI, n }; } return { x: N.x + (n ? .9 : 0), z: N.z, yaw: Math.atan2(-(home.x - N.x), -(home.z - N.z)), n };
   }
-  function hire(first) {
+  function hire(first, start) {          // start: the evening begins, and each rider takes the bed of one guard the level does not need outside (brain/duty.js)
     for (const p of T.ops) {
-      if (p.valley || crewOf(p) || p.state === 'home' || p.state === 'dead') continue; const c = chairAt(p); let u = first && units.filter(v => v.K.person).length >= 10 ? units.find(v => v.alive && v.kind === 'guard' && !v.op && ['Two-Five', 'Two-Six', 'Two-Four', 'Two-Three', 'Three-Two'].includes(v.name)) : null;
+      if (p.valley || crewOf(p) || p.state === 'home' || p.state === 'dead') continue; const c = chairAt(p); let u = start ? B.duty?.spare() : null;
       if (u) { units.splice(units.indexOf(u), 1); for (const v of units) if (v.pair === u) { v.pair = null; v.trail = false; } } else if (units.filter(v => v.K.person && v.alive && !v.gone).length >= 18) continue;
-      const from = first ? c : world.wayOut?.() || { x: home.x - 60, z: home.z }; u = B.brain.addUnit({ name: p.name, who: p.name, kind: 'operator', x: from.x, z: from.z, yaw: c.yaw, nerve: clamp(p.nerve / 100, .2, .9) }); u.x = from.x; u.z = from.z; u.op = p; u.chair = c; u.chairN = c.n; u.seated = !!first; u.style = PLAIN; u.liftT = 30 + R() * 60; p.unit = u; p.x = c.x; p.z = c.z; api.crew.push(u); if (first && c.y !== undefined) u.y = u.y0 = c.y;
+      const N = T.nodes.get(p.seat), gate = B.site?.gate || B.site?.posts?.find(q => q.id === 'gate'), from = first ? c : p.seat === 'trailer' ? { x: gate?.x ?? home.x - 40, z: gate?.z ?? home.z } : { x: N.x + 9, z: N.z + 4 }; u = B.brain.addUnit({ name: p.name, who: p.name, kind: 'operator', x: from.x, z: from.z, yaw: c.yaw, nerve: clamp(p.nerve / 100, .2, .9) }); u.x = from.x; u.z = from.z; u.op = p; u.chair = c; u.chairN = c.n; u.seated = !!first; u.style = PLAIN; u.liftT = 30 + R() * 60; p.unit = u; p.x = c.x; p.z = c.z; api.crew.push(u); if (first && c.y !== undefined) u.y = u.y0 = c.y;
     }
   }
   function leave(u) { if (!u.alive || u.goneHome) return; u.goneHome = true; u.seated = false; B.plan.order(u, { order: 'leave', for: 900 }); talk.mutter(u, 'I am going home. Nobody shoot me.', 'home', 20); }
   function sitter(u, dt) {
     const p = u.op, o = u.out, c = u.chair; if (u.goneHome || u.surrendered || u.out_ || u.tied) return false; if (u.job && ['flee', 'surrender', 'order', 'cower', 'leave'].includes(u.job.type)) { if (u.seated) stand(u, 30); return false; }
-    if (OUT.has(p.state)) { stand(u, 0); if (!u.errandT) { u.errandT = 1; const q = ab(...(p.seat === 'trailer' ? SMOKE : [0, 0])), g = p.seat === 'trailer' ? { x: B.site.x + q[0], z: B.site.z + q[1] } : { x: c.x + 3, z: c.z + 3 }; u.job = { type: 'post', goal: g, start: now(), t: now() }; u.post = { x: g.x, z: g.z, yaw: u.yaw }; u.goal = u.post; u.arrived = false; u.wantPath = true; } if (u.arrived) o.act = p.state === 'break' ? 'smoke' : 'shift'; return false; }
+    if (OUT.has(p.state)) { stand(u, 0); if (!u.errandT) { u.errandT = 1; const q = ab(...(p.seat === 'trailer' ? SMOKE : [0, 0])), g = p.errand ? { x: p.errand.x + (p.unit === u ? .9 : -.9), z: p.errand.z + .8 } : p.seat === 'trailer' ? { x: B.site.x + q[0], z: B.site.z + q[1] } : { x: c.x + 3, z: c.z + 3 }; u.job = { type: 'post', goal: g, start: now(), t: now() }; u.post = { x: g.x, z: g.z, yaw: u.yaw }; u.goal = u.post; u.arrived = false; u.wantPath = true; } if (u.arrived) o.act = p.errand ? 'work' : p.state === 'break' ? 'smoke' : 'shift'; return false; }
     if (u.seated) { // in the headset he hears the room only at his elbow; now and then he lifts one side and listens
       u.liftT -= dt; if (u.liftT < -4) u.liftT = 45 + R() * 45; u.headset = u.liftT > 0; u.ears = u.headset ? .06 : .6; o.act = u.headset ? 'teleop' : 'listen'; o.crouch = 0; o.aim = 0; o.moveX = o.moveZ = 0; u.yaw = c.yaw; o.yaw = u.yaw; u.x = c.x; u.z = c.z; p.x = u.x; p.z = u.z; if (u.fear > .85 && p.state !== 'yard') { T.scare(p, 60); u.fear = .4; } return true;
     }
     // back to the chair; until he sits he drives nothing
-    p.t = Math.max(p.t, 1.5); u.errandT = 0; if (u.post !== c) { u.post = c; u.job = { type: 'post', goal: c, start: now(), t: now() }; u.goal = c; u.arrived = false; u.wantPath = true; } if (u.arrived && dist(u, c) < 2.2 || now() - u.job?.start > 90) { u.seated = true; u.job = u.goal = null; B.emit('seat', { unit: u, on: true }); } return false;
+    p.t = Math.max(p.t, 1.5); u.errandT = 0; u.backT = (u.backT || 0) + dt; const d = dist(u, c), far = Math.hypot(u.x - (B.player?.x ?? 0), u.z - (B.player?.z ?? 0)) > 60;
+    if (u.post !== c || !u.job) { u.post = c; u.job = { type: 'post', goal: c, start: now(), t: now() }; u.goal = c; u.arrived = false; u.wantPath = true; }          // RIDERS: given again when it was taken from him: without it Micah stood beside his desk for the rest of the evening
+    if (u.arrived && d < 2.2 || u.backT > 90 && far) { u.seated = true; u.backT = 0; u.job = u.goal = null; B.emit('seat', { unit: u, on: true }); }
+    // RIDERS: the way ends at the legs of the deer stand, 2.6 m from the chair between them: the last steps he ducks under the braces. (Not in the trailer: 2.6 m from that chair is outside the wall.)
+    else if (u.arrived && d < 4.5 && p.seat !== 'trailer' && !u.vault) { u.vault = { t: 0, x0: u.x, z0: u.z, y0: u.y, x1: c.x, z1: c.z, T: Math.max(1, d / 1.4), h: 0 }; B.emit('unitVault', { unit: u }); }
+    return false;
   }
-  function stand(u, secs) { if (!u.seated) return; u.seated = false; u.ears = undefined; u.headset = false; u.errandT = 0; u.arrived = false; B.emit('seat', { unit: u, on: false }); if (secs) { const p = u.op; T.scare(p, 200); p.t = secs; } }
+  function stand(u, secs) { if (!u.seated) return; u.seated = false; u.backT = 0; u.ears = undefined; u.headset = false; u.errandT = 0; u.arrived = false; B.emit('seat', { unit: u, on: false }); if (secs) { const p = u.op; T.scare(p, 200); p.t = secs; } }
 
   // ---------------------------------------------------------------- one frame of one machine
   const fix = (a, b, k) => a + (b - a) * k;
@@ -82,7 +94,7 @@ export function createMachines(B) {
     if (u.offT > now()) { reel(u, dt); return true; }          // PLAYTEST
     const seen = u.sees && now() - u.seen.t < .6, gun = T.canFire(u); let v = w.v, dx = w.x - u.x, dz = w.z - u.z, d = Math.hypot(dx, dz); u.scan = b.mode === 'loop' || b.mode === 'ridden' ? fix(u.scan || 0, clamp(w.head || 0, -2.6, 2.6), Math.min(1, dt * (b.mode === 'loop' ? 9 : 3.5))) : 0; o.scan = u.scan;
     if (seen && b.mode === 'ridden' && W.alert >= 2 && !b.hand && !K.post && !(gun && !K.hands)) { const e = Math.hypot(u.seen.x - u.x, u.seen.z - u.z) || 1, q = K.hands ? .55 : 2.1; dx = (u.seen.x - u.x) / e * Math.max(0, e - q); dz = (u.seen.z - u.z) / e * Math.max(0, e - q); d = Math.max(0, e - q); w.x = u.x + dx; w.z = u.z + dz; w.v = v = d > .1 ? e < 5 ? Math.max(2, K.run * .6) : K.run : 0; }      // he has you on his own screen
-    if (b.hand && !w.v && b.mode === 'loop') o.act = 'wave'; if (b.mode === 'lost' && !w.v) o.act = 'off';
+    if (b.hand && !w.v && b.mode === 'loop') o.act = 'wave'; else if (w.act) o.act = w.act; else if (w.do === 'road') o.act = 'road'; else if (b.st === 'save') o.act = 'save'; if (b.mode === 'lost' && !w.v) o.act = 'off';
     if (w.hold) { u.path = null; u.goal = null; const m = Math.min(3, d / Math.max(dt, .004)) / (d || 1); o.moveX = dx * m; o.moveZ = dz * m; face(u, w.yaw, dt * (w.v ? 2 : 1), b); return true; }   // the same foot on the same stone, every lap
     if (v > 0 && d > (seen ? .1 : .35)) {
       const wood = world.trees ? 1 - clamp((world.open?.(u.x, u.z) ?? 1)) : 0, top = wood > .5 ? lerp(K.run, K.woods, .8) : K.run; v = Math.min(v * lerp(1, .8, wood), top); if (seen && gun && !K.hands) v = 0;
@@ -91,7 +103,7 @@ export function createMachines(B) {
       const m = Math.hypot(o.moveX, o.moveZ); if (seen && (gun || b.mode === 'warden')) face(u, Math.atan2(-(u.seen.x - u.x), -(u.seen.z - u.z)), dt, b); else if (b.mode === 'lost') face(u, Math.atan2(o.moveX, o.moveZ), dt * .6, b); else if (m > .15) face(u, Math.atan2(-o.moveX, -o.moveZ), dt * 1.6, b);
     } else { u.goal = u.path = null; if (b.mode !== 'lost') face(u, seen ? Math.atan2(-(u.seen.x - u.x), -(u.seen.z - u.z)) : w.yaw ?? u.yaw, dt * 1.3, b); }
     o.yaw = u.yaw; const mv = Math.hypot(o.moveX, o.moveZ); o.aim = clamp(o.aim + (gun && seen ? dt * 4 : -dt * 3)); if (b.mode === 'ridden' && !seen && mv < .2 && b.look) o.act = 'peek';
-    if (gun && seen) { if (!u.warned || now() - u.warned > 40) { u.warned = now(); u.react = T.warn(u); const p = b.op; if (p) speak({ op: p, who: p.name, key: 'warn', text: PEOPLE[p.id]?.slow > 2 ? 'Stand still. Please. I do not want to do this.' : talk.pick(['Last time I ask, bud.', 'Hands. Let me see hands.', 'Do not run. I am in a chair, I do not get tired.']), unit: u }); B.emit('aiming', { unit: u, secs: u.react }); } B.squad.shoot(u, dt, false, mv, true); }
+    if (gun && seen) { if (!u.warned || now() - u.warned > 40) { u.warned = now(); u.react = T.warn(u); const p = b.op; if (p) T.saw(u, u.seen.x, u.seen.z, 3, { gun: true }); B.emit('aiming', { unit: u, secs: u.react }); } B.squad.shoot(u, dt, false, mv, true); }
     grab(u, b); return true;
   }
   // You are in the loft: what has legs like yours, or four, takes the stairs after you, when somebody is in it who knows that you are up there.
@@ -133,13 +145,17 @@ export function createMachines(B) {
     deploy, move, sitter, crewOf, stick, spotAt, BODY, MODE,
     notice: (u, q) => T.notice(u, q), canFire: u => T.canFire(u), canTouch: u => T.canTouch(u), tells: u => T.tells(u),
     flag(u, x, z, r, sure) { T.flag(u, x, z, r, sure, 'shape'); },
-    saw(u) { const s = u.seen; T.saw(u, s.x, s.z, 3); }, warn: u => T.warn(u),
+    saw(u) { const s = u.seen; return T.saw(u, s.x, s.z, 3, { gun: !!u.seen.gunUp }); }, draw: why => T?.draw(why), learn: f => T?.learn(f), knows: f => !!T?.knows(f), talk: u => T?.talk(u?.op || u), worth: (u, d) => T.worth(u, d),
+    // "Follow me": it is yours from now on (the maker's language writes side = mine).
+    own(u, on = true) { if (!T || !u?.tele || !T.own(u, on)) return false; u.sees = false; u.aware = 0; u.ally = on; if (!on) { u.job = null; u.order = null; } return true; },
+    // Game seconds that went by while you slept or sat in their chair.
+    skip(secs) { if (!T) return; T.skip(secs); for (const u of api.bodies) { u.path = null; u.goal = null; u.aware = 0; u.sees = false; const b = u.tele; if (!u.alive) continue; u.y = world.height(u.x, u.z) + (u.K.fly && b.st === 'walk' ? u.K.fly : 0); if (u.why === 'held' && !b.bound) { u.on = true; u.why = null; } } }, warn: u => T.warn(u),
     // It heard something. from: where a thrown thing came from; WARDEN's own eyes follow the arc back.
     heard(u, n) { return T.act(u, 'noise', { x: n.x, z: n.z, kind: n.kind === 'foot' ? 'step' : n.kind, from: n.from }); },
     canSmell: u => u.alive && u.on && !['dock', 'rack', 'broken', 'sat'].includes(u.tele.st) && u.tele.mode !== 'lost' && u.tele.mode !== 'yours' && !(u.tele.hood > T.clock),
     act: (u, what, q) => T ? T.act(u, what, q) : 'nothing',
-    chair(id, what) { const p = typeof id === 'string' ? T?.ops.find(q => q.id === id || q.name === id) : id?.op || id; if (!p) return 'nothing'; const r = T.chair(p, what), u = crewOf(p); if (r === 'sees you' && u) { B.senses.know(u, B.player?.x ?? u.x, B.player?.z ?? u.z, 2); talk.mutter(u, 'What the... HEY!', 'chair', 40); B.raise(1); } return r; },
-    ride(u, q) { if (!T) return false; const r = T.ride(u, q); if (r && u) B.mem.rode = (B.mem.rode || 0) + 1; Object.assign(stick, { x: 0, z: 0, yaw: u ? u.yaw : null, pitch: 0, run: false, act: null, fire: false, up: 0 }); return r; }, odd: n => T?.odd(n), fake: n => T?.fake(n), swap: s => T?.swap(s),
+    chair(id, what, how) { const p = typeof id === 'string' ? T?.ops.find(q => q.id === id || q.name === id) : id?.op || id; if (!p) return 'nothing'; const r = T.chair(p, what, how), u = crewOf(p); if (p.reply && u && what === 'talk') B.emit('mutter', { unit: u, who: p.name, text: p.reply, key: 'reply', loud: 9, op: p, x: u.x, y: u.y + 1.2, z: u.z }); if (r === 'sees you' && u) { B.senses.know(u, B.player?.x ?? u.x, B.player?.z ?? u.z, 2); talk.mutter(u, 'What the... HEY!', 'chair', 40); B.raise(1); } return r; },
+    ride(u, q) { if (!T) return false; const r = T.ride(u, q); if (r && u) B.mem.rode = (B.mem.rode || 0) + 1; Object.assign(stick, { x: 0, z: 0, yaw: u ? u.yaw : null, pitch: 0, run: false, act: null, fire: false, up: 0 }); return r; }, odd: n => T?.odd(n), fake: n => T?.fake(n) || 0, get why() { return T?.why || ''; }, swap: s => T?.swap(s),
     drop(u) { if (u.op) { const p = u.op; if (p.state !== 'dead' && p.state !== 'home') T.chair(p, u.asleep || u.tied ? 'sleep' : 'kill'); u.seated = false; } else if (u.tele) T.drop(u); },
     // Jam gun, jam box: a hole in the radio around one body. A thread does not care. They learn: after two they change channels, so it takes longer.
     jam(u, secs) { if (!u.tele || u.tele.via === 'fibre') return; const k = 'jam' + u.id; if (u.jamT === undefined || u.jamT < now() - 3) { jams++; u.jamHop = jams > 4 ? 6 : jams > 2 ? 3 : 0; if (jams === 3) talk.adapt('hop', 'Somebody jams us. Machines change channel now. It will not hold them long.'); } u.jamT = now() + secs; u.jamHop -= secs; if (u.jamHop <= 0) { T.jam(k, u.x, u.z, 8); u.tele.jammedT = now() + Math.max(1.2, secs);
@@ -147,12 +163,12 @@ export function createMachines(B) {
     set(id, on) { if (!T) return; if (id === 'mast' || id === 'core') T.set(id, { alive: on }); else T.set(id, { on }); },
     cut(u) { if (u.tele?.line) { u.tele.line.ok = false; talk.say('WARDEN', 'Thread is cut. That one is on its own.', 'thread', 20); B.emit('threadCut', { unit: u }); } },
     // Services of the farm, as the mission runs them. Without a mission the generator starts by itself after 10 s.
-    poll() { const L = world.layers?.(); if (!L) return; const s = { line: L.power?.line !== false, gen: L.power?.gen === 'running', outside: L.fibre?.on !== false, mast: W.relay && L.mast?.on !== false, core: L.server?.on !== false }; for (const k in s) if (polled[k] !== s[k]) { polled[k] = s[k]; api.set(k, s[k]); } },
+    poll() { const L = world.layers?.(); if (!L) return; const s = { line: L.power?.line !== false, gen: L.power?.gen === 'running', outside: L.fibre?.on !== false, mast: W.relay && L.mast?.on !== false, core: L.server?.on !== false }; for (const [id, name] of [['trailer', 'trailer'], ['barn', 'dockbarn'], ['shed', 'dockshed']]) { const t = world.ctx?.site?.farm?.things?.[name]; if (!t) continue; const alive = !t.gone && (!(t.whole > 0) || t.parts.length > t.whole * .5), on = t.state?.powered !== false, k = id + alive + on; if (polled['n' + id] !== k) { polled['n' + id] = k; T.set(id, { alive, on }); } if (id === 'trailer') { const ok = t.state?.linked !== false; if (polled.wire !== ok) { polled.wire = ok; T.set('core>trailer', { ok }); } } } for (const k in s) if (polled[k] !== s[k]) { polled[k] = s[k]; api.set(k, s[k]); } },
     update(dt) {
       if (!T) return; T.update(dt); planT -= dt; if (planT > 0) return; planT += .5; api.poll(); if (!world.layers?.() && T.nodes.get('mast').alive !== W.relay) api.set('mast', W.relay);
       let t = null; const age = now() - Math.max(W.contactAt, W.clueAt); if (W.alert >= 1 && W.relay && age < 90) t = { x: W.target.x, z: W.target.z, r: W.target.r, t: T.clock - age }; else if (!W.relay) for (const p of T.ops) if (p.mem && (!t || p.mem.t > t.t)) t = p.mem;
       let s = null; for (const u of units) if (u.sees && u.alive && (W.relay ? B.net(u) : u.tele) && (!s || u.seen.t > s.t)) s = u.seen; if (s && W.alert >= 1) t = { x: s.x, z: s.z, r: 1.5, t: T.clock - (now() - s.t) };        // somebody has him in sight: that place, not the map's square
-      const long = !!t && B.mem.sniper && W.relay && now() - (B.mem.longT ?? -99) < 150 && now() - (B.mem.long0 ?? 0) > 14 - 10 * B.difficulty && Math.hypot(t.x - home.x, t.z - home.z) > 140; T.assign({ T: t, alert: W.alert, long }); hire(false);
+      const long = !!t && B.mem.sniper && W.relay && now() - (B.mem.longT ?? -99) < 150 && now() - (B.mem.long0 ?? 0) > 14 - 10 * B.difficulty && Math.hypot(t.x - home.x, t.z - home.z) > 140; T.assign({ T: t, alert: W.alert, long, men: units.filter(u => u.alive && u.K.person && !u.op && !u.gone && !u.asleep && !u.tied && !u.out_ && !u.surrendered).length }); hire(false);
       // A rifle far out: nobody walks into that, so the ones who do not bleed go. It says so once.
       if (long && now() - (sentT ?? -99) > 60) { const L = units.filter(u => u.alive && u.tele?.mode === 'warden' && !u.tele.K.post && Math.hypot(u.x - t.x, u.z - t.z) > 60); if (L.length && talk.say('WARDEN', `${talk.list(L)}, go out to him. ${(s => s[0].toUpperCase() + s.slice(1))(talk.place(t.x, t.z).at)}.`, 'sendout', 60)) sentT = now(); }
       for (const u of api.bodies) { const b = u.tele; if (!u.alive) continue; if (b.jammedT && now() > b.jammedT) { b.jammedT = 0; T.jam('jam' + u.id, 0, 0, 0); } if (b.bound && u.on) { u.on = false; u.why = 'held'; } else if (!u.on && b.bound === false && u.why === 'held') { u.on = true; u.why = null; } else if (u.on === false && b.bound && u.fixedBy) { u.fixedBy = null; } }
@@ -163,7 +179,10 @@ export function createMachines(B) {
     // Round shapes for whoever walks: the bodies are real.
     solids(x, z, r, out) { for (const u of units) if (u.alive && u.K.machine && u.K.ground && Math.hypot(u.x - x, u.z - z) < r + u.K.r) out.push({ x: u.x, z: u.z, r: u.K.r, y: u.y, top: u.y + (u.kind === 'dog' ? .75 : u.kind === 'mule' ? 1.2 : 1.8), unit: u }); return out; },
     save: () => T ? { T: T.save(), jams, crew: api.crew.map(u => ({ id: u.op.id, seated: u.seated, home: u.goneHome })) } : null,
-    load(s) { if (!s || !T) return; T.load(s.T); jams = s.jams; for (const u of api.crew) { const p = T.ops.find(q => q.id === u.op.id), c = s.crew.find(q => q.id === u.op.id); if (p) { u.op = p; p.unit = u; p.x = u.chair.x; p.z = u.chair.z; } u.seated = !!c?.seated && u.alive; u.goneHome = !!c?.home; } },
+    load(s) { if (!s || !T) return; T.load(s.T); jams = s.jams; for (const u of api.crew) { const p = T.ops.find(q => q.id === u.op.id), c = s.crew.find(q => q.id === u.op.id); if (p) { u.op = p; p.unit = u; p.x = u.chair.x; p.z = u.chair.z; } u.seated = !!c?.seated && u.alive; u.goneHome = !!c?.home; }
+      // Somebody who came on after the evening began: his person stands in the units already (brain.load), only his chair does not know him.
+      for (const p of T.ops) { if (p.valley || p.state === 'home' || p.state === 'dead' || crewOf(p)) continue; const u = units.find(v => v.kind === 'operator' && !v.op && v.name === p.name && v.alive); if (!u) continue; const k = s.crew.find(q => q.id === p.id); u.op = p; u.chair = chairAt(p); u.chairN = u.chair.n; u.style = PLAIN; u.liftT = 45; p.unit = u; p.x = u.chair.x; p.z = u.chair.z; u.seated = !!k?.seated; api.crew.push(u); }
+      for (const u of api.crew) if (u.goneHome && u.alive) B.plan.order(u, { order: 'leave', for: 900 }); },
   });
   return api;
 }

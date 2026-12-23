@@ -2,7 +2,7 @@
 import sys; sys.path.insert(0,__file__.rsplit("/",1)[0])
 from kit import *; from kit import _grid; from lowpoly import *; import pickle, json, os, time
 from PIL import Image; import stickers
-OUT='assets/models/robots/'; N=int(os.environ.get('BAKE','2048'))
+OUT='/home/user/late-to-the-gallows/assets/models/robots/'; N=int(os.environ.get('BAKE','2048'))
 J=dict(f0a=(.211,.723,.004),f1a=(.218,.72,.022),f2a=(.223,.722,.042),f3a=(.226,.729,.061),f0b=(.207,.685,.003),f1b=(.214,.681,.023),f2b=(.219,.684,.045),f3b=(.223,.69,.064),ta=(.216,.788,.006),tb=(.21,.77,-.019))
 def two(l): 
     o=[]

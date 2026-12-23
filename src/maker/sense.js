@@ -39,7 +39,7 @@ const STOPS = ['change', 'only', 'why', 'count', 'howlong', 'real', 'recipeword'
 export function match(text, wishes) {
   const r = typeof text === 'string' ? read(text) : text, sum = r.parts.reduce((s, p) => s + p.w, 0) || 1, list = [];
   for (const wish of wishes) { const q = query(wish.when); if (!holds(q, r.has)) continue; const K = wish._k ||= named(q, new Set()), N = wish._n ||= new Set([...K, ...String(wish.ok || '').split(/\s+/).filter(Boolean)]), of = p => p.c.some(c => N.has(c)), cover = r.parts.reduce((s, p) => s + (of(p) ? p.w : 0), 0) / sum, core = r.parts.reduce((s, p) => s + (p.c.some(c => K.has(c)) ? p.w : 0), 0) / sum, stop = r.parts.some(p => p.w && !of(p) && p.c.some(c => STOPS.includes(c))); list.push({ wish, cover, stop, score: wish.always ? 9 : cover + core * .2 + depth(q, r.has) * .12 }); }
-  list.sort((a, b) => b.score - a.score); const best = list[0] || null; return { best, sure: !!best && (!!best.wish.always || best.cover >= .68 && !best.stop), list, read: r };
+  list.sort((a, b) => b.score - a.score); const best = list[0] || null; return { best, sure: !!best && (!!best.wish.always || best.cover >= .68 && !best.stop), /* MENDER: a word that means something and that nothing in the answer deals with ("over the van", "on the hood") */ open: best && !best.wish.always ? r.parts.filter(p => p.w >= 1 && !p.c.some(c => best.wish._n.has(c))).map(p => p.text) : [], list, read: r };
 }
 
 // "put it back how it was", "that did nothing, get rid of it": the last thing. "get rid of the swinging log": that one. -> null | { what: '' or its name as he says it }

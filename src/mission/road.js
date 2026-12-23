@@ -4,7 +4,7 @@
 //   layers.road = { x, z, how } once it is cut       R.breach(by)     R.offers() for the hands
 const D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export const ROADS = { flood: { x: -408, z: 356, walk: 330 }, narrows: { x: -505, z: 347, r: 6.5, power: 1.4, walk: 430, news: 'You shut the Narrows' }, bridge: { x: -808, z: 420, r: 9, power: 1.8, walk: 730, news: 'You dropped the covered bridge' } }, DAM = [[-350, 240], [-338, 268], [-327, 296]];
-const PRY = 40;                                                           // seconds at each of three places
+const PRY = 22;                                                           // seconds at each of three places (PLAYTEST: it was 40: two minutes of holding one key, in the open, under the big bird)
 export function createRoad(ctx, M) {
   const R = { pry: [0, 0, 0], hits: 0, dam: true, flood: -1 }, ev = ctx.events, L = M.layers, play = () => M.phase === 'play' && !M.loading, mine = b => b === 'you' || b === 'player' || b === ctx.player;
   const line = () => { const m = ctx.land?.plan?.pond?.dam; return m?.length > 2 ? [m[Math.floor(m.length * .2)], m[m.length >> 1], m[Math.floor(m.length * .8)]] : DAM; }, spots = () => line().map(p => ({ x: p[0], z: p[1] }));
@@ -16,7 +16,7 @@ export function createRoad(ctx, M) {
     const p = spots()[1], s = ctx.audio?.source?.('dam', 'dam', { x: p.x, y: ctx.terrain.height(p.x, p.z), z: p.z }, { r: 320, gain: 1 }); R.sound = s || null; });
   ev.on('road:washed', () => { R.flood = 0; R.cut('flood'); });
   ev.on('explosion', e => { if (!play()) return; const p = e.power || 0; if (R.dam && p >= 1 && toDam(e) < 4 + p) R.breach(e.by); for (const k of ['narrows', 'bridge']) if (p >= ROADS[k].power && D(e, ROADS[k]) < ROADS[k].r) R.cut(k, e.by); });
-  ev.on('impact', e => { if (play() && R.dam && e.id === 'at20' && e.pos && toDam(e.pos) < 3.2 && ++R.hits >= 3) R.breach(e.by); });
+  ev.on('impact', e => { if (play() && R.dam && (e.id === 'at20' || e.id === 'fifty') && e.pos && toDam(e.pos) < 3.2 && (R.hits += e.id === 'at20' ? 1 : .6) >= 3) R.breach(e.by); });
   // A tree across the road at the Narrows does it too: the forest says where one came to lie.
   ev.on('tree:down', e => { const q = ROADS.narrows; if (play() && !L.road && (e.r || .1) > .11 && D(e, q) < 14) R.cut('narrows', e.by); });
   R.offers = () => { if (!R.dam || !play()) return null; const P = ctx.player.pos, S = spots(); for (const [i, q] of S.entries()) { if (R.pry[i] >= 1 || D(q, P) > 3.4) continue; const left = Math.ceil((1 - R.pry[i]) * PRY); return { id: 'pry' + i, name: R.pry[i] > 0 ? 'Pull more sticks out of the dam' : 'Pull the dam apart', hold: left, rank: 5, at: q, noise: 9, pose: 'pull', tick(k, dt) { R.pry[i] = Math.min(1, R.pry[i] + dt / PRY); }, run() { R.pry[i] = 1; const n = R.pry.filter(v => v >= 1).length; if (n >= 3) R.breach('you'); else ctx.hud?.note?.(`Water runs through. ${n === 1 ? 'Two more places' : 'One more place'} like this and it goes.`, 5); } }; } return null; };

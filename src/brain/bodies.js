@@ -1,6 +1,7 @@
 // The shapes of WARDEN's machines: takes what brain/machines.js decided and shows it with ROBOTS' models (src/robots.js), so that you can
 // tell from forty metres, without any label, whether a loop, WARDEN or a person is in that body. Also: being shot, and what your hands may do to them.
 import * as THREE from 'three'; import { MODE } from '../teleop.js'; import { lampGlow } from './lights.js';
+import { G as FALL } from '../fall.js';          // BODY: an evening may have another gravity
 const TYPE = { humanoid: 'biped', dog: 'hound', mule: 'mule', sentry: 'sentry', fibre: 'fibre' }, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const LAMP = { green: null, white: null, blue: null, amber: [1, .55, .05], red: [1, .05, .03], off: null }, HANDS = { wave: 'raise', grab: 'grab', peek: 'peek' }, PAWS = { wave: 'paw', peek: 'sniff', grab: null };
 
@@ -32,7 +33,7 @@ export function createBodies(ctx, fx, light) {
     R.external = true; R.pos.set(u.x, u.y, u.z); R.yaw = u.yaw; const v = Math.hypot(o.moveX, o.moveZ), still = o.act === 'off' || !u.on || b.bound;
     R.link = still || mode === 'lost' && v < .05 ? 'lost' : person ? 'ridden' : mode === 'warden' ? 'warden' : 'idle'; R.lampOff = (mode === 'lost' || still) ? 1 : 0; R.lamp = LAMP[o.lampColor] || null; R.lights = mode === 'warden' || (ctx.clock?.light?.() ?? 1) < .35; R.power = b.batt > .005 ? 1 : 0; d.style = person ? 1 : 0; d.speed = v; R.shaky = Math.max(R.shaky || 0, o.stutter ? .4 : 0);
     const s = u.sees ? u.seen : null; let yaw = u.scan || 0, pitch = person ? Math.sin(t * .9 + u.num) * .12 - .06 : 0; if (s) { yaw = clamp(wrap(Math.atan2(-(s.x - u.x), -(s.z - u.z)) - u.yaw), -1.2, 1.2); pitch = clamp(Math.atan2((s.y ?? u.y + 1) - (u.y + u.K.eye), Math.hypot(s.x - u.x, s.z - u.z)), -.8, .6); } if (mode === 'lost') pitch = -.5; d.look.yaw = yaw; d.look.pitch = pitch; d.aim = b.armed && o.aim > .3 ? o.aim : 0;
-    d.stance = o.act === 'dock' ? 'dock' : 'stand'; const map = u.kind === 'humanoid' ? HANDS : u.kind === 'dog' ? PAWS : null; d.act = map?.[o.act] || null; if (o.hood && u.kind === 'humanoid' && !d.act) d.act = 'hood'; if (b.batt <= 0 && b.bound && !u.packed) { u.packed = true; R.takePack?.(); } if (o.act === 'grab') { const P = ctx.player?.pos; if (P) d.at = [P.x, P.y + 1.15, P.z]; }
+    d.stance = o.act === 'dock' ? 'dock' : o.act === 'save' || b.st === 'sat' ? 'sit' : 'stand'; const map = u.kind === 'humanoid' ? HANDS : u.kind === 'dog' ? PAWS : null; d.act = map?.[o.act] || null; if (o.hood && u.kind === 'humanoid' && !d.act) d.act = 'hood'; if (b.batt <= 0 && b.bound && !u.packed) { u.packed = true; R.takePack?.(); } if (o.act === 'grab') { const P = ctx.player?.pos; if (P) d.at = [P.x, P.y + 1.15, P.z]; }
     if (o.act === 'fallen') { if (!u.fell) { u.fell = true; R.fall(-Math.sin(u.yaw), -Math.cos(u.yaw), 1.6); } } else if (u.fell && R.state === 'down') { u.fell = false; R.rise(); } else if (u.fell && R.state === 'up') u.fell = false;
     if (o.act === 'dock' && u.docked?.shown && u.bay !== undefined) { const D = u.docked.shown[u.bay]; if (D && R.docked !== D && !D.guest) R.dock(D); } else if (R.docked) R.dock(null);
     if (u.kind === 'fibre') { d.fly = Math.max(.02, u.y - H(u.x, u.z)); if (b.line?.ok === false && !R.line?.cut) R.cutLine(); }
@@ -40,7 +41,7 @@ export function createBodies(ctx, fx, light) {
   }
   // A thread that is hit does not glide: it drops, turning, and stays where it falls. The thread still leads back to the chair.
   function tumble(u, R, dt) {
-    const v = u.body?.vel, f = u.drop ||= { x: v?.x || 0, y: Math.min(0, v?.y || 0), z: v?.z || 0, w: 9 + (u.num % 5) }, g = H(R.pos.x, R.pos.z) + .06; if (f.done) return; f.y -= 9.8 * dt; R.pos.x += f.x * dt; R.pos.y += f.y * dt; R.pos.z += f.z * dt; R.yaw += f.w * dt; R.external = true;
+    const v = u.body?.vel, f = u.drop ||= { x: v?.x || 0, y: Math.min(0, v?.y || 0), z: v?.z || 0, w: 9 + (u.num % 5) }, g = H(R.pos.x, R.pos.z) + .06; if (f.done) return; f.y -= FALL * dt; R.pos.x += f.x * dt; R.pos.y += f.y * dt; R.pos.z += f.z * dt; R.yaw += f.w * dt; R.external = true;
     if (R.pos.y <= g) { R.pos.y = g; ctx.events?.emit('machineCrash', { kind: 'fibre', unit: u, x: R.pos.x, y: g, z: R.pos.z, pos: { x: R.pos.x, y: g, z: R.pos.z } }); fx?.sparks?.(R.pos.x, g + .1, R.pos.z, 10, 0, .5, 0, 3); f.done = true; } u.x = R.pos.x; u.y = R.pos.y; u.z = R.pos.z;
   }
   function glow(u, R, day) {
@@ -63,7 +64,6 @@ export function createBodies(ctx, fx, light) {
       if (u.kind === 'humanoid') { ctx.terrain.normal?.(u.x, u.z, up); if (down) list.push({ id: 'tie' + u.id, name: 'Tie it up', hold: 3, rank: 7, ok: true, at, run: () => said(u, W.robotAct(u, 'bind')) }); else if (b.st !== 'dock' && b.st !== 'rack') list.push({ id: 'push' + u.id, name: 'Push it over', hold: .35, rank: 4, ok: true, at, noise: 18, run: () => said(u, W.robotAct(u, 'push', { slope: up.y < .96 })) }); }
       if (!behind && !b.op?.spoke && b.mode !== 'lost' && b.st !== 'dock' && b.st !== 'rack') list.push({ id: 'say' + u.id, name: 'Talk to it', hold: 0, rank: 2, ok: true, at, noise: 6, run: () => said(u, W.robotAct(u, 'speak')) });
     }
-    for (const u of M.crew) { if (!u.alive || !u.seated) continue; const d = Math.hypot(p.x - u.x, p.z - u.z); if (d > 1.9) continue; const at = { x: u.x, y: u.y + 1.1, z: u.z }; list.push({ id: 'plug' + u.id, name: 'Pull his plug', hold: 1, rank: 5, ok: true, at, noise: 5, run: () => W.chair(u.op, 'unplug') }, { id: 'talk' + u.id, name: `Talk to ${u.name}`, hold: 4, rank: 4, ok: !(P.aim > .3), why: 'Not with a gun in his face', at, noise: 5, run: () => W.chair(u.op, 'talk') }); }
     for (const R of made) { const l = R.line; if (!l || l.cut) continue; for (let i = l.length - 1; i > 0; i -= 2) if (Math.abs(l[i].x - p.x) < 1.1 && Math.abs(l[i].z - p.z) < 1.1 && l[i].y - p.y < 1.8) { list.push({ id: 'thread' + R.unit.id, name: 'Cut the thread', hold: .5, rank: 6, ok: true, at: { x: l[i].x, y: l[i].y, z: l[i].z }, run: () => W.machines.cut(R.unit) }); break; } }
     return list;
   }

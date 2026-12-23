@@ -19,7 +19,7 @@ export function createLamps(scene, camera, { points = 4, spots = 2, shadows = 0 
     }
     free() { all.delete(this); this.power = 0; }
     // candela now: what the caller asked for, faded over its life and made to dance when it is fire
-    now(t) { let p = this.on ? this.power : 0; if (this.time > 0) p *= Math.max(0, this.left / this.time) ** 1.5; if (this.flicker && p) { const s = this.x * 7.1 + this.z * 3.3; p *= 1 + this.flicker * (.5 * Math.sin(t * 11.3 + s) + .3 * Math.sin(t * 23.7 + s * 2.1) + .2 * Math.sin(t * 41.1 + s * .7)); } return p; }
+    now(t) { let p = this.on ? this.power : 0; if (this.time > 0 && !this.once) p *= Math.max(0, this.left / this.time) ** 1.5; if (this.flicker && p) { const s = this.x * 7.1 + this.z * 3.3; p *= 1 + this.flicker * (.5 * Math.sin(t * 11.3 + s) + .3 * Math.sin(t * 23.7 + s * 2.1) + .2 * Math.sin(t * 41.1 + s * .7)); } return p; }
   }
   // Lamps other modules still make themselves: keep them out of the shaders and mirror them.
   function adopt(l) {
@@ -34,8 +34,11 @@ export function createLamps(scene, camera, { points = 4, spots = 2, shadows = 0 
     l.updateWorldMatrix(true, false); v.setFromMatrixPosition(l.matrixWorld); h.x = v.x; h.y = v.y; h.z = v.z; h.colour.copy(l.color); h.power = l.intensity; h.reach = l.distance || 200; h.decay = l.decay;
     if (l.isSpotLight) { l.target.updateWorldMatrix(true, false); w.setFromMatrixPosition(l.target.matrixWorld).sub(v).normalize(); h.dir.copy(w); h.angle = l.angle; h.soft = l.penumbra; h.shadow = l.userData.shadow ?? true; }
   }
+  // FILM: at night a lamp stands far above its true strength against the moon, because the picture's eye opens only so far. By day that made a torch three times as strong as the sun and burnt white patches into the grass. So a beam keeps its place among the light round it:
+  // full strength in the dark (.045 and less on the scale of light.js: sun and sky at ten in the morning 2.9, sunset .5, a barn by day .08), and above that weaker by as much as it is lighter there. Looked up four times a second, where the beam falls.
+  const beamK = h => { if (h.once || h.reach < 12 || !api.around) return 1; /* the small lamp in the van stays as it is */ if (!(h.look-- > 0)) { h.look = 14; const k = Math.min(1, .045 / Math.max(api.around(h.x + h.dir.x * 4, h.y + h.dir.y * 4 + .3, h.z + h.dir.z * 4), 1e-3)); h.dim = h.dim === undefined ? k : h.dim + (k - h.dim) * .5; } return h.dim; };
   const bright = (h, t) => { // how much this lamp adds to what the camera sees
-    h.cd = h.now(t); if (h.cd <= 0) return h.rank = 0; const d = Math.hypot(h.x - camera.position.x, h.y - camera.position.y, h.z - camera.position.z); sph.center.set(h.x, h.y, h.z); sph.radius = h.reach; if (!fr.intersectsSphere(sph)) return h.rank = 0;
+    h.cd = h.now(t); if (h.cd > 0 && h.kind === 'spot') h.cd *= beamK(h); if (h.cd <= 0) return h.rank = 0; const d = Math.hypot(h.x - camera.position.x, h.y - camera.position.y, h.z - camera.position.z); sph.center.set(h.x, h.y, h.z); sph.radius = h.reach; if (!fr.intersectsSphere(sph)) return h.rank = 0;
     return h.rank = h.cd * (h.kind === 'spot' ? 1.6 : 1) * (.3 * h.colour.r + .6 * h.colour.g + .1 * h.colour.b + .15) / (1 + (Math.max(0, d - h.reach * .35)) ** 2 * .06) * (h.real ? 1.35 : 1); };
   const best = { point: [], spot: [] }, byRank = (a, b) => b.rank - a.rank;
   function give(slots, list) {
@@ -48,7 +51,7 @@ export function createLamps(scene, camera, { points = 4, spots = 2, shadows = 0 
     light(o) { const h = new Lamp(o); all.add(h); return h; },
     update(dt, t) {
       if (!all.size && !lit) return; /* one more round after the last lamp has gone: it empties the slots */ camera.updateMatrixWorld(); pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); fr.setFromProjectionMatrix(pm, camera.coordinateSystem, camera.reversedDepth); best.point.length = best.spot.length = 0; lit = 0;
-      for (const h of all) { if (h.src) mirror(h); if (api.off) continue; if (h.time > 0 && (h.left -= dt) <= 0) { h.free(); continue; } if (bright(h, t) > 0) (h.kind === 'spot' ? best.spot : best.point).push(h); }
+      for (const h of all) { if (h.src) mirror(h); if (api.off) continue; if (h.once) { /* EFFECTS: a flash: whole in one picture, then gone */ if (h.shown && (h.left -= dt) <= 0) { h.free(); continue; } h.shown = true; } else if (h.time > 0 && (h.left -= dt) <= 0) { h.free(); continue; } if (bright(h, t) > 0) (h.kind === 'spot' ? best.spot : best.point).push(h); }
       give(P, best.point); give(S, best.spot);
     },
     // How brightly the lamps light one place, in the same units as the sun (which is about 10): for eyes and cameras.

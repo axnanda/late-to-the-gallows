@@ -39,11 +39,18 @@ export function createMap(ctx, M) {
   }
   // Where you reckon you are. Fair: about here, and which way. Hard: about here. Above: the last place that has a name.
   function self() { const d = M.difficulty ?? 1, p = P.vehicle?.pos || P.pos; if (d === 0) return { x: Math.round(p.x / 10) * 10, z: Math.round(p.z / 10) * 10, yaw: Math.round(P.yaw * 6) / 6 }; if (d === 1) return { x: Math.round(p.x / 24) * 24 + 6, z: Math.round(p.z / 24) * 24 - 5 }; return known ? { x: known.x, z: known.z } : null; }
-  const lines = () => ({ ctx, player: self() || undefined, rings: M.jobs?.rings?.() || [], marks: [...S.marks, ...(ctx.maker?.marks?.() || [])], onReady: () => key = '' });
+  // MAP: discovered places appear as small italic names on the paper map, so the player builds a picture of the hill as they explore
+  const visited = new Set(); let look = 0;
+  const placeNotes = () => {
+    const P2 = ctx.places?.list || []; const out = [];
+    for (const p of P2) { if (visited.has(p.id) && p.name && !p.line) out.push({ x: p.x, z: p.z, text: p.name, kind: 'note' }); }
+    return out;
+  };
+  const lines = () => ({ ctx, player: self() || undefined, rings: M.jobs?.rings?.() || [], marks: [...S.marks, ...(ctx.maker?.marks?.() || []), ...placeNotes()], onReady: () => key = '' });
   function draw() { if (!S.ready) return; const o = lines(), k = JSON.stringify([o.player, o.rings.map(r => [r.x, r.done]), o.marks.map(m => [m.x, m.z, m.text])]); if (k === key) return; if (drawMap(cv, o)) { key = k; tex.needsUpdate = true; } }
   S.lines = lines; S.build = build;
   // The place where your eyes rest: metres of the hill, or null beside the sheet
-  S.at = () => { if (!S.group) return null; const c = ctx.camera; c.getWorldPosition(v); c.getWorldDirection(f); S.group.updateWorldMatrix(true, false); const m = S.group.matrixWorld.clone().invert(); v.applyMatrix4(m); f.transformDirection(m); if (Math.abs(f.z) < 1e-4) return null; const s = -v.z / f.z, x = v.x + f.x * s, y = v.y + f.y * s; if (s < 0 || Math.abs(x) > SIZE / 2 || Math.abs(y) > SIZE / 2) return null; const p = fromSheet(x / SIZE + .5, .5 - y / SIZE); return Math.abs(p.x) < 1024 && Math.abs(p.z) < 1024 ? p : null; };
+  S.at = () => { if (!S.group) return null; const c = ctx.eyes || ctx.camera; c.getWorldPosition(v); c.getWorldDirection(f); S.group.updateWorldMatrix(true, false); const m = S.group.matrixWorld.clone().invert(); v.applyMatrix4(m); f.transformDirection(m); if (Math.abs(f.z) < 1e-4) return null; const s = -v.z / f.z, x = v.x + f.x * s, y = v.y + f.y * s; if (s < 0 || Math.abs(x) > SIZE / 2 || Math.abs(y) > SIZE / 2) return null; const p = fromSheet(x / SIZE + .5, .5 - y / SIZE); return Math.abs(p.x) < 1024 && Math.abs(p.z) < 1024 ? p : null; };
   // A cross on the sheet; on an old one: rubbed out. The first cross is where you want to go, and devices that know the way point to it.
   S.mark = (x, z, text = '') => { const i = S.marks.findIndex(m => Math.hypot(m.x - x, m.z - z) < 26); if (i >= 0) { S.marks.splice(i, 1); ctx.audio?.play?.('paper', { gain: .4 }); } else { S.marks.push({ x: Math.round(x), z: Math.round(z), text, kind: 'way' }); if (S.marks.length > 12) S.marks.shift(); ctx.audio?.play?.('pencil', { gain: .5 }); } ctx.events?.emit('map:mark', { x, z, on: i < 0, marks: S.marks }); key = ''; };
   // Something you were told about: a small note in pencil, once.
@@ -59,16 +66,17 @@ export function createMap(ctx, M) {
     if (!S.up || flat()) return; S.close = input.is('aim'); input.use?.('aim'); if (S.close) { S.eye.x = clamp(S.eye.x - input.look.x * .5, -.36, .36); S.eye.y = clamp(S.eye.y - input.look.y * .5, -.40, .30); input.look.x = input.look.y = 0; if (input.hit('fire')) { const p = S.at(); if (p) S.mark(p.x, p.z); } } else if (input.hit('fire')) { show(false); return; } input.use?.('fire');
   };
   S.update = dt => {
-    t += dt; const at = ctx.places?.at?.(P.pos.x, P.pos.z), van = M.van; if (at?.name) known = { x: at.x, z: at.z }; else if (van && Math.hypot(van.pos.x - P.pos.x, van.pos.z - P.pos.z) < 12) known = { x: van.pos.x, z: van.pos.z }; else if (!known) known = { x: P.pos.x, z: P.pos.z };
-    const three = S.up && !flat(); if (H) H.held = three; if (three) build(); if (!S.group) return; S.k = damp(S.k, three ? 1 : 0, three ? 7 : 11, dt); if (S.k < .01 && !three) { if (S.group.visible) { S.group.visible = false; spot?.classList.remove('on'); } if (posed) { P.person?.hands?.pose?.('map', 0); posed = false; } S.near = 0; return; }
+    t += dt; if ((look -= dt) < 0) { look = .5; for (const p of ctx.places?.near?.(P.pos.x, P.pos.z, 7) || []) if (p.name && !p.line && !visited.has(p.id)) { visited.add(p.id); key = ''; } }       // MAP: you came within a few steps of it: from now on it has its name on your sheet
+    const at = ctx.places?.at?.(P.pos.x, P.pos.z), van = M.van; if (at?.name) { known = { x: at.x, z: at.z }; } else if (van && Math.hypot(van.pos.x - P.pos.x, van.pos.z - P.pos.z) < 12) known = { x: van.pos.x, z: van.pos.z }; else if (!known) known = { x: P.pos.x, z: P.pos.z };
+    const three = S.up && !flat(); if (H) H.held = three; if (three) build(); if (!S.group) return; S.k = damp(S.k, three ? 1 : 0, three ? 7 : 11, dt); if (S.k < .01 && !three) { if (S.group.visible) { S.group.visible = false; /* SPEED: 13 MB on the chip */ tex?.dispose(); spot?.classList.remove('on'); } if (posed) { P.person?.hands?.pose?.('map', 0); posed = false; } S.near = 0; return; }
     draw(); S.group.visible = S.ready; if (P.person?.hands?.pose) { P.person.hands.pose('map', S.k > .02 && three ? 1 : 0); posed = true; } S.near = damp(S.near, S.close ? 1 : 0, 8, dt);
     // in front of the eyes, a little late behind every turn, breathing with you
-    const c = ctx.camera; c.updateMatrixWorld(); bob = damp(bob, clamp((P.speed || 0) / 3), 4, dt); const low = 1 - S.k; v.set(Math.sin(t * .8) * .0016 + Math.sin(t * 6.1) * .004 * bob, -.012 - low * .5 + Math.sin(t * 1.35) * .002 + Math.abs(Math.sin(t * 6.1)) * -.006 * bob, -.405 + low * .1).applyQuaternion(c.quaternion).add(c.position); S.group.position.copy(v); q.setFromEuler(e.set(-.10 - low * .9 + Math.sin(t * 1.1) * .004, Math.sin(t * .7) * .006, Math.sin(t * .9) * .004 + .012)); S.group.quaternion.copy(c.quaternion).multiply(q); S.group.updateMatrixWorld(true);
+    const c = ctx.eyes || ctx.camera; c.updateMatrixWorld(); bob = damp(bob, clamp((P.speed || 0) / 3), 4, dt); const low = 1 - S.k; v.set(Math.sin(t * .8) * .0016 + Math.sin(t * 6.1) * .004 * bob, -.012 - low * .5 + Math.sin(t * 1.35) * .002 + Math.abs(Math.sin(t * 6.1)) * -.006 * bob, -.405 + low * .1).applyQuaternion(c.quaternion).add(c.position); S.group.position.copy(v); q.setFromEuler(e.set(-.10 - low * .9 + Math.sin(t * 1.1) * .004, Math.sin(t * .7) * .006, Math.sin(t * .9) * .004 + .012)); S.group.quaternion.copy(c.quaternion).multiply(q); S.group.updateMatrixWorld(true);
     // the needle swings before it settles
     const want = -(P.vehicle?.yaw ?? P.yaw), d = Math.atan2(Math.sin(want - turn), Math.cos(want - turn)); spin += (d * 30 - spin * 3.2) * Math.min(dt, .04); turn += spin * Math.min(dt, .04); needle.rotation.z = turn; const h = ctx.clock?.hour ?? 12; hour.rotation.z = -h / 12 * Math.PI * 2; minute.rotation.z = -(h % 1) * Math.PI * 2;
     // eyes close: the head comes down to the sheet, the look wanders over it
-    if (S.near > .01) { c.fov = c.fov + (27 - c.fov) * S.near; c.quaternion.multiply(q.setFromEuler(e.set(S.eye.y * S.near, S.eye.x * S.near, 0, 'YXZ'))); e.order = 'XYZ'; c.updateProjectionMatrix(); c.updateMatrixWorld(); } spot?.classList.toggle('on', S.near > .6);
+    if (S.near > .01) { c.fov = c.fov + (27 - c.fov) * S.near; c.quaternion.multiply(q.setFromEuler(e.set(S.eye.y * S.near, S.eye.x * S.near, 0, 'YXZ'))); e.order = 'XYZ'; c.updateProjectionMatrix(); c.updateMatrixWorld(); P.picture?.(0); } spot?.classList.toggle('on', S.near > .6);
   };
-  S.reset = () => { S.marks.length = 0; known = null; S.up = false; S.k = 0; if (S.group) S.group.visible = false; if (H) H.held = false; key = ''; }; S.save = () => ({ marks: S.marks.map(m => ({ ...m })), known: known && { ...known } }); S.load = d => { if (!d) return; S.marks = d.marks.map(m => ({ ...m })); known = d.known; key = ''; };
+  S.reset = () => { S.marks.length = 0; known = null; visited.clear(); S.up = false; S.k = 0; if (S.group) S.group.visible = false; if (H) H.held = false; key = ''; }; S.save = () => ({ marks: S.marks.map(m => ({ ...m })), known: known && { ...known }, visited: [...visited] }); S.load = d => { if (!d) return; S.marks = d.marks.map(m => ({ ...m })); known = d.known; visited.clear(); for (const v of d.visited || []) visited.add(v); key = ''; };
   return S;
 }

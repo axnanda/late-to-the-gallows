@@ -8,8 +8,10 @@ const OUT = [
   [/\.(md|txt)$/, 'words: they are in licences.txt'],
   [/\/models\/vehicle_\w+\.glb$/, 'the first cars; vehicles/*.glb and van_bay.glb took their place'],
   [/\/models\/site(-props)?\.glb$/, 'the first farm; farm/farm.bin took its place'],
+  [/\/models\/robots\/(robots\.bin|robots\d_[cnm]\.\w+|detail\.jpg)$/, 'the first machines; machines.bin and grain*.webp took their place'],
   [/\/models\/gear_(at20|bolt|m4|pistol)\.glb$/, 'the first guns; guns-*.glb took their place'],
   [/\/sky\/(sky(_4k)?\.jpg|sky\.json)$/, 'the first sky; light-sky.js computes it'],
+  [/\/sky\/clouds\.jpg$/, 'the first clouds; light.js reads evening.jpg'],
   [/\/(tex|models)\/forest-[^/]*$/, 'an older forest: no code names it', true],
 ];
 // 2. Pictures, as AVIF inside a packed file (open.js hands them to fetch and to <img> alike). avif = quality, full = no halving of colour (normals and masks need it), a = how coarse the alpha may be (0 exact, 63 worst).
@@ -19,8 +21,8 @@ const PIC = [
   [/\/tex\/forest-.*-n\.webp$/, { avif: 62, full: true }], [/\/tex\/forest-far\d\.webp$/, { avif: 60, a: 40 }], [/\/tex\/forest-\w+\.webp$/, { avif: 62, a: 30 }], [/\/tex\/land-stone-n\.webp$/, { avif: 62, full: true }], [/\/tex\/land-stone\.webp$/, { avif: 60, a: 42 }],
   [/\/matter\/colour\d\.webp$/, { avif: 63 }], [/\/matter\/(normal|surface)\.webp$/, { avif: 63, full: true }], [/\/matter\/smoke_\w\.webp$/, { avif: 66, full: true, a: 16 }],
   [/\/models\/guns-(detail|use)\.webp$/, { avif: 66, full: true }], [/\/models\/people-\w+_c\.webp$/, { avif: 62 }], [/\/models\/people-\w+_n\.jpg$/, { avif: 64, full: true }], [/\/models\/people-ghillie\.webp$/, { avif: 62, a: 20 }],
-  [/\/robots\/robots\d_c\.webp$/, { avif: 62 }], [/\/robots\/(robots\d_[nm]|detail)\.jpg$/, { avif: 64, full: true }], [/\/vehicles\/detail\.webp$/, { avif: 65, full: true }],
-  [/\/sky\/clouds\.jpg$/, { avif: 66, full: true }], [/\/models\/site-mud(-n)?\.webp$/, { avif: 62, full: true }],
+  [/\/robots\/grain\d\.webp$/, { avif: 66, full: true }], [/\/robots\/labels\.webp$/, { avif: 68, full: true }], [/\/vehicles\/detail\.webp$/, { avif: 65, full: true }],
+  [/\/sky\/evening\.jpg$/, { avif: 66, full: true }], [/\/models\/site-mud(-n)?\.webp$/, { avif: 62, full: true }],
 ];
 // 3. Shapes: grid in metres, nor = bits of a normal
 const GLB = [

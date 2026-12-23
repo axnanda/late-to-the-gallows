@@ -3,7 +3,10 @@
 export const LAND_GLSL = `
 uniform sampler2D uLand;
 // x metres to the edge of the nearest water (below 0: under it; 12 = far), y metres to the middle of the nearest old track (8 = none), z mud and standing water 0..1, w bare granite 0..1
-vec4 landAt(vec2 xz) { vec4 t = texture(uLand, (xz + 1025.) / 2050.); return vec4(t.r * 255. / 16. - 4., t.g * 255. / 32., t.b, t.a); }
+vec4 landAt(vec2 xz) { vec4 t = texture(uLand, (xz + 1025.) * vec2(1. / 2050., .5 / float(textureSize(uLand, 0).y))); return vec4(t.r * 255. / 16. - 4., t.g * 255. / 32., t.b, t.a); }
+// SURFACE: how the yard is used (farm/use.js): x bare and trodden, y mud, z gravel and washed stones, w blown leaves. 0 outside the farm; the picture lies below the 1025 rows of the hill.
+bool inYard(vec2 xz) { vec2 q = xz - vec2(-80., 400.); return abs(q.x * .72 - q.y * .694) < 61.5 && abs(-q.x * .694 - q.y * .72 - 8.) < 53.5; }
+vec4 yardAt(vec2 xz) { vec2 q = xz - vec2(-80., 400.), p = vec2(q.x * .72 - q.y * .694 + 62., -q.x * .694 - q.y * .72 + 46.) * 4., r = clamp(min(p, vec2(496., 432.) - p) * .125, 0., 1.); return textureLod(uLand, (vec2(0., 1025.) + clamp(p, vec2(.5), vec2(495.5, 431.5))) / vec2(textureSize(uLand, 0)), 0.) * min(r.x, r.y); }
 float ldSq(float x) { return x * x; }                                                                                                                                                          // pow() of a negative number is not defined on every chip
 struct Road { float on, rut, wash, loose, grassy, leaves, hole, wet, h; vec2 slope; };   // on: inside the gravel; h metres above the plain surface; slope: d h / d (side, along)
 float lndN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec4 a = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1., 0.), vec2(127.1, 311.7)), dot(i + vec2(0., 1.), vec2(127.1, 311.7)), dot(i + 1., vec2(127.1, 311.7)))) * 43758.5453); return mix(mix(a.x, a.y, f.x), mix(a.z, a.w, f.x), f.y); }

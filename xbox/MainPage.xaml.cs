@@ -222,7 +222,7 @@ namespace LiveFree
             trouble = true; before = (GamepadButtons)uint.MaxValue; Log.Write("trouble: " + what + " " + why);   // a button that is still down from playing is no answer to this screen
             Tell("{\"sleep\":true}"); Quiet(run);                          // whatever still runs behind the words: keep the moment, be silent, then go
             var size = Math.Round(MemoryManager.AppMemoryUsageLimit / 1073741824.0, 1).ToString(CultureInfo.InvariantCulture);
-            Say(what, small ? "This app runs as an App and gets only " + size + " GB of memory and a small share of the graphics unit. In Dev Home: highlight Live Free, press the View button, View details, App type, Game." : "Starting again often helps. If it does not, open the check page and take a photo of it.",
+            Say(what, small ? "This app runs as an App and gets only " + size + " GB of memory and a small share of the graphics unit. In Dev Home: highlight Live Free, press the View button, View details, App type, Game. If the console restarts by itself after that, set it back to App." : /* CONSOLE: the warning of READ-ME-FIRST belongs here too */ "Starting again often helps. If it does not, open the check page and take a photo of it.",
                 "A   start again\nY   check page\nXbox button   leave", why + "\nMemory limit " + size + " GB. More is written in LocalState\\log.txt (Device Portal, File explorer).");
         }
 

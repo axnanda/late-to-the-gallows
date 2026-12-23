@@ -3,7 +3,7 @@
 # Axes while building: +Y to the muzzle, +X right, +Z up, metres, origin in the web of the firing hand. three.js gets muzzle -Z.
 #   NH=.../nh  $NH/rig/heavy.sh $NH/v/bin/python tools/guns/<name>.py [look] [out=dir]
 import sys, os, math, json, struct, time, zlib
-NH = os.environ.get('NH', 'work'); sys.path.insert(1, NH + '/guns/py')
+NH = os.environ.get('NH', '.'); sys.path.insert(1, NH + '/guns/py')
 import numpy as np, bpy, bmesh
 from mathutils import Vector as V, Matrix, Euler
 R = math.radians; T0 = time.time(); OUT = NH + '/guns/out/'; SHOTS = NH + '/guns/shots/'

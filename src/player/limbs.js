@@ -1,0 +1,36 @@
+// What hips, back and legs do when they are not simply walking: on a ladder, on a trunk, over a wall, in deep water, sliding, in the air. Only for a body that is seen from outside (from behind, in the mirror, as a shadow):
+// your own eyes never see it. step(dt) fills pose.deed; people-rig.js lays it over the walk. The hands are told by hands.js as before.
+//   deed {k how much, pel [x,y,z] of the hips, tilt and bend of hips and chest (minus = forward), roll, turn, head, feet [[x,y,z],[x,y,z]] ankles, pole [[..],[..]] where the knees point, toe [a,b] the foot's own pitch} in the space of his root
+const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); }, mix = (a, b, k) => a + (b - a) * k, TAU = Math.PI * 2;
+export function createLimbs(P, ctx) {
+  const mk = () => ({ k: 0, pel: [0, .93, 0], tilt: 0, bend: 0, roll: 0, turn: 0, head: 0, feet: [[-.1, .09, 0], [.1, .09, 0]], pole: [[-.12, .1, -1], [.12, .1, -1]], toe: [0, 0] }), D = mk(), W = mk(); let kind = '', t = 0, fresh = true;
+  const say = (px, py, pz, tilt, bend, head) => { W.pel[0] = px; W.pel[1] = py; W.pel[2] = pz; W.tilt = tilt; W.bend = bend; W.head = head; W.roll = W.turn = 0; W.toe[0] = W.toe[1] = 0; W.pole[0][0] = -.15; W.pole[1][0] = .15; W.pole[0][1] = W.pole[1][1] = .1; W.pole[0][2] = W.pole[1][2] = -1; }, foot = (i, x, y, z, toe = 0) => { const f = W.feet[i]; f[0] = x; f[1] = y; f[2] = z; W.toe[i] = toe; }, knee = (i, x, y, z) => { const f = W.pole[i]; f[0] = x; f[1] = y; f[2] = z; };
+  const DO = {
+    // two rungs at a time, the left foot with the right hand
+    climb() { const S = P.S, c = S.climb, y0 = P.pos.y, tree = c.kind === 'tree', d = Math.hypot(c.x - P.pos.x, c.z - P.pos.z) - (tree ? c.r || .15 : 0), rung = tree ? .36 : .3, p = c.rung / (rung * 2), up = u => { const g = u - Math.floor(u); return (Math.floor(u) + ss(0, .5, g)) * rung * 2; }, free = c.y + .20 - c.rung, base = tree ? free : c.y0 + Math.round((free - c.y0) / rung) * rung, lift = u => { const g = (u - Math.floor(u)) * 2; return g < 1 && Math.abs(c.v || 0) > .05 ? Math.sin(g * Math.PI) : 0; };
+      say(.02 * Math.sin(p * TAU), .86, -(d - (tree ? .36 : .40)), -.05, tree ? -.16 : -.12, .30 + clamp(P.gaze ?? 0, -.7, .4) * .5); W.roll = Math.sin(p * TAU) * .05; for (let i = 0; i < 2; i++) { const u = p + (i ? 0 : .5), y = base + up(u) - (i ? 0 : rung) - y0; foot(i, (i ? 1 : -1) * (tree ? .13 : .10), clamp(y + .05, -.25, .62), -(d - .13) + lift(u) * .07, tree ? .35 : .12); knee(i, (i ? 1 : -1) * (tree ? .95 : .55), .1, -1); } },
+    // over an edge: up with the arms, one knee on it, stand; or a hand on top and both legs over
+    over() { const m = P.S.vault, k = m.k ?? clamp(m.t / m.time), top = m.top - P.pos.y, high = Math.sin(clamp(k) * Math.PI);
+      if (m.hop) { const a = ss(0, .45, k), b = ss(.5, 1, k); say(.10 * high, .90 - .10 * high, -.02, -.42 * high, -.10 * high, .35 * high); W.roll = -.24 * high; W.turn = .22 * high; foot(1, .20, .09 + Math.max(0, top + .04) * a * (1 - b) + .20 * high, -.42 * a + .30 * b, .5 * high); foot(0, .05 + .06 * high, .09 + (.42 + Math.max(0, top)) * high * .75, .38 * (1 - b) * a - .28 * b, 1.1 * high * (1 - b)); knee(1, .45, .3, -1); knee(0, .5, .1, -1); }
+      else { const pull = ss(0, .35, k), on = ss(.22, .5, k), st = ss(.6, .95, k); say(0, .92 - .16 * on * (1 - st), -.06 * pull - .04, -.12 - .62 * on * (1 - st), -.18 * on * (1 - st), .4 * (1 - st)); foot(1, .13, mix(.10 + .30 * pull, Math.max(.09, top + .09), on), mix(-.12, -.34, on) + .30 * st, .25 * (1 - on)); foot(0, -.12, mix(.02, mix(Math.max(-.25, top - .55), .09, st), pull), mix(.10, .34, on) * (1 - st), .95 * (1 - st)); knee(1, .5, .2, -1); } },
+    // breast stroke; still: upright, treading. Never deeper than his head says
+    swim() { const S = P.S, v = clamp((S.speed - .15) / .7), u = (S.stroke || 0) * TAU, e = (S.eye || 1.1), kick = Math.sin(u + 1.2), open = Math.max(0, Math.sin(u - .4)), under = P.headUnder ? 1 : 0; t += .016; const tr = Math.sin(t * 5.2) * (1 - v);
+      say(0, e - mix(.76, .30 - .10 * under, v), mix(.10, .56, v), mix(-.22, -1.28, v), mix(-.06, .22, v), mix(.05, .82 - .5 * under, v) + clamp(P.gaze ?? 0, -.6, .3) * .4); const y = W.pel[1], z = W.pel[2]; for (let i = 0; i < 2; i++) { const s = i ? 1 : -1, w = open * v; foot(i, s * (mix(.16, .10, v) + .24 * w), mix(y - .74 + s * tr * .12, y - .10 + .05 * kick * s, v), mix(z + .02 + s * tr * .16, z + .80 - .30 * w, v), mix(.5, 1.75, v)); knee(i, s * mix(.5, .8 + .6 * w, v), mix(.1, -.5, v), mix(-1, -.35, v)); } },
+    slide() { const g = ctx.terrain ? P.ground(P.pos.x - Math.sin(P.bodyYaw) * .7, P.pos.z - Math.cos(P.bodyYaw) * .7) - P.pos.y : 0; say(-.04, .27, .10, .52, -.10, -.42); W.turn = -.18; foot(1, .10, .10 + clamp(g, -.35, .35), -.74, .55); foot(0, -.04, .12, -.22, 1.0); knee(0, -1, .35, -.5); knee(1, .3, 1, -.4); },
+    // in the air: knees a little up, arms out; long falls: legs look for the ground
+    air() { const S = P.S, down = clamp(-(P.vel.y || 0) / 6), long = clamp((S.air || 0) / 1.2); say(0, .90, 0, -.12 - .10 * long, -.08, .15 - .35 * down); W.roll = Math.sin(t += .06) * .05 * long; foot(1, .13, .24 - .12 * down, -.22, .25); foot(0, -.12, .20 - .10 * down, .24, .8 - .5 * down); },
+  };
+  const L = { deed: D, get kind() { return kind; }, get arm() { return arm; } };
+  // Throwing: the arm goes back as long as he winds up (P.tossing 0..1, or a grenade in the hand), and over and out when it leaves him (P.threw = 1, said by whoever throws). arm = where in the throw he is, 0 = not
+  let arm = 0, armK = 0; const SEEN = { side: 'right', t: 0, rate: 16 }; function throwing(dt, out) {
+    const wind = P.tossing > 0 ? P.tossing : ctx.guns?.carry?.wind || 0; if (P.threw) { P.threw = 0; arm = Math.max(arm, .50); } if (arm >= .5) { arm += dt / .85; if (arm >= 1) arm = 0; } else arm = wind > 0 ? Math.min(.47, Math.max(arm, wind * .47)) : Math.max(0, arm - dt * 2);
+    const h = P.person?.hands; if (!h?.pose) return; const k = out && arm > .01 && P.S.mode !== 'climb' ? 1 : 0; if (!k && !armK) return; SEEN.t = arm || 1; h.pose('throw', k, SEEN); armK = k;
+  }
+  L.step = dt => {
+    const pose = P.person?.pose; if (!pose) return; const S = P.S, out = P.seen === 'behind' && P.alive && !P.vehicle; const now = !out ? '' : S.mode === 'climb' && S.climb ? 'climb' : S.mode === 'mantle' && S.vault ? 'over' : S.mode === 'swim' ? 'swim' : S.mode === 'slide' ? 'slide' : !S.grounded && S.mode === 'walk' && S.air > .16 && S.depth < .5 ? 'air' : '';
+    if (now) { if (!kind && D.k < .05) fresh = true; DO[now](); const q = fresh ? 1 : 1 - Math.exp(-dt / (now === 'climb' ? .03 : .055)); fresh = false; for (const n of ['pel']) for (let i = 0; i < 3; i++) D[n][i] = mix(D[n][i], W[n][i], q); for (const n of ['feet', 'pole']) for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) D[n][i][j] = mix(D[n][i][j], W[n][i][j], q); for (const n of ['tilt', 'bend', 'roll', 'turn', 'head']) D[n] = mix(D[n], W[n], q); for (let i = 0; i < 2; i++) D.toe[i] = mix(D.toe[i], W.toe[i], q); }
+    throwing(dt, out);
+    kind = now; D.k += ((now ? 1 : 0) - D.k) * (1 - Math.exp(-dt / (now ? now === 'swim' ? .16 : .05 : .09))); if (!now && D.k < .004) D.k = 0; pose.deed = out && D.k > 0 ? D : null;
+  };
+  return L;
+}

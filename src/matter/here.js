@@ -41,6 +41,6 @@ export function createHere(M) {
     for (const r of mod.recipes || []) { const p = `recipes.${r.id || r.gives}`; for (const n of r.needs || []) say(n?.what, p + '.needs'); for (const t of r.tools || []) say(t, p + '.tools'); if (r.at) say(r.at, p + '.at'); }
     (mod.rules || []).forEach((r, n) => piece(r, `rules[${n}]`)); for (const v of mod.verbs || []) piece(v, `verbs.${v.id}`); if (mod.do) queriesOf({ do: mod.do }, ACT, (q, at) => say(q, at || 'do')); return out.slice(0, 12);
   };
-  H.tags = () => { const w = look(), m = make(); return { have: LISTS.tag.filter(t => empty() || w.tags.has(t) || m.has(t) || Object.hasOwn(MATERIALS, t)), bare: empty() ? [] : LISTS.tag.filter(t => !w.tags.has(t) && !m.has(t)) }; };
+  H.tags = () => { const w = look(), m = make(); return { have: LISTS.tag.filter(t => empty() || w.tags.has(t) || m.has(t) || Object.hasOwn(MATERIALS, t)), bare: empty() ? [] : LISTS.tag.filter(t => !w.tags.has(t) && !m.has(t) && !Object.hasOwn(MATERIALS, t)) }; };
   H.forget = () => { live = null; makeV = -1; known.clear(); }; return H;
 }

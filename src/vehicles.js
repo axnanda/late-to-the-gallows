@@ -30,11 +30,19 @@ export function createVehicles(ctx) {
     let best = null, d0 = 200; if (ctx.camera) for (const v of list) if (v.lightsOn && v.root.visible && v.damage.comp.battery > .1 && v.K.lamps.length) { const d = v.driver && v.driver === ctx.player ? 0 : ctx.camera.position.distanceTo(v.pos); if (d < d0) { d0 = d; best = v; } }
     if (!best) { beam.intensity = 0; return; } const K = best.K, P = best.damage.parts, l = P.lampL?.state !== 'broken' ? 1 : 0, r = P.lampR?.state !== 'broken' ? 1 : 0, p = K.lamps[0], x = (r - l) * Math.abs(p.x) * .9; beam.intensity = (best.electric ? 520 : K.type === 'tractor' || K.type === 'atv' ? 230 : 420) * (l + r) / 2 * (1 - best.damage.mud * .5) * (best.running || best.electric ? 1 : .8); beam.color.setHex(best.electric ? 0xe8f0ff : 0xffe0b4); beam.position.set(x, p.y, p.z - .15).applyMatrix4(best.root.matrixWorld); beam.target.position.set(x, p.y - 1.1, p.z - 24).applyMatrix4(best.root.matrixWorld);
   }
+  // The dark under the four nearest cars, for the light of everything that stands or lies there (gfx.glsl.js, LIT_PARS)
+  const four = [null, null, null, null], dist = [0, 0, 0, 0];
+  function below() {
+    const G = ctx.gfx?.globals; if (!G?.lCars || !ctx.camera) return; let n = 0; const c = ctx.camera.position, e = ctx.camera.matrixWorldInverse.elements, wide = 1 / ctx.camera.projectionMatrix.elements[0];
+    for (const v of list) { if (!v.root.visible) continue; const p = v.pos, d = Math.hypot(p.x - c.x, p.z - c.z); if (d > 60) continue; const z = -(e[2] * p.x + e[6] * p.y + e[10] * p.z + e[14]); if (z < -6 || Math.abs(e[0] * p.x + e[4] * p.y + e[8] * p.z + e[12]) > Math.max(z, 0) * wide + 8) continue; /* only what is in the picture costs anything */ let i = Math.min(n, 3); if (n === 4 && d >= dist[3]) continue; while (i > 0 && dist[i - 1] > d) { four[i] = four[i - 1]; dist[i] = dist[i - 1]; i--; } four[i] = v; dist[i] = d; if (n < 4) n++; }
+    for (let i = 0; i < n; i++) { const v = four[i], b = v.K.box, s = Math.sin(v.yaw), k = Math.cos(v.yaw), m = (b.z0 + b.z1) / 2; G.lCars.value[i * 2].set(v.pos.x + s * m, v.pos.y + (b.clear || .3) + .16, v.pos.z + k * m, v.type === 'trailer' || v.type === 'atv' || v.type === 'tractor' ? .8 : 1); G.lCars.value[i * 2 + 1].set(b.x * .95, (b.z1 - b.z0) / 2 * .97, k, s); }
+    G.lCarN.value = n;
+  }
   const pool = [], api = host.api = {
     list, TYPES, sim, W, ready: null,
     make(type) { const v = createVehicle(host, type); list.push(v); v.look = looks.make(v, host); v.ready ||= Promise.resolve(v); v.ready.then(() => v.cab?.bind(v.look)); return v; },
     // Sets out what stands about (above). The first update() after the mission is made does it; a restart sends each of them home again (v.home).
-    standing: null, stand() { if (api.standing) return api.standing; const by = {}; api.standing = ROW.map(q => { const v = by[q.type] = api.make(q.type); v.home = { x: q.x, z: q.z, yaw: q.yaw, to: by[q.to] }; v.place(q.x, q.z, q.yaw); return v; }); return api.standing; },
+    standing: null, stand() { if (api.standing) return api.standing; const by = {}; api.standing = ROW.map(q => { const v = by[q.type] = api.make(q.type); v.home = { x: q.x, z: q.z, yaw: q.yaw, to: by[q.to] }; v.reset(); /* SPEED: sets it down at home */ return v; }); return api.standing; },
     // Boxes for people to walk around. They are reused every call; copy what you keep.
     solids(x, z, r, out = [], except) { let n = 0; for (const v of list) { if (v === except || !v.root.visible) continue; const B = v.K.box, mid = (B.z0 + B.z1) / 2, cx = v.pos.x + mid * Math.sin(v.yaw), cz = v.pos.z + mid * Math.cos(v.yaw); if ((cx - x) ** 2 + (cz - z) ** 2 > (r + 3) ** 2) continue; const o = pool[n] ||= {}; n++; o.x = cx; o.z = cz; o.hx = B.x; o.hz = (B.z1 - B.z0) / 2; o.yaw = v.yaw; o.r = B.x; o.top = v.pos.y + B.top; o.kind = 'metal'; o.vehicle = v; out.push(o); } return out; },
     // Nearest vehicle you could climb into from here, or null.
@@ -47,7 +55,7 @@ export function createVehicles(ctx) {
     update(dt) {
       if (!api.standing && ctx.mission) api.stand();
       const M = ctx.matter, w = ctx.weather?.now || ctx.weather || M?.weather || ctx.state || {}; W.wet = +(w.wet ?? 0) || 0; W.frost = +(w.frost ?? 0) || 0; join(); for (const v of list) { v.damage.K = v.K; v.wet = W.wet; v.before(dt); }
-      if (joined) for (const v of list) sim.show(v.S, v.S.asleep ? 1 : M.alpha ?? 1); else if (dt > 0) sim.advance(dt); for (const v of list) v.update(dt); headlights(); debris.update(dt); looks.update?.(dt); },
+      if (joined) for (const v of list) sim.show(v.S, v.S.asleep ? 1 : M.alpha ?? 1); else if (dt > 0) sim.advance(dt); for (const v of list) v.update(dt); headlights(); below(); debris.update(dt); looks.update?.(dt); },
   };
   const end = e => { if (e.v) { const p = typeof e.at === 'string' ? e.v.K.sockets[e.at]?.at : e.at || { x: 0, y: .5, z: 0 }; return { S: e.v.S, x: p.x, y: p.y, z: p.z }; } if (e.thing) { const t = e.thing, b = () => t.main, g = { x: 0, y: 0, z: 0 }; return { pos: () => { const p = t.pos?.() || b()?.p; g.x = p.x; g.y = p.y; g.z = p.z; return g; }, get im() { const m = b(); return !m || m.fixed ? 0 : 1 / Math.max(1, m.mass || 10); }, push(ix, iy, iz) { const m = b(); if (m?.rb && !m.fixed) m.rb.applyImpulseAtPoint({ x: ix, y: iy, z: iz }, g, true); } }; } return e; };
   api.ready = looks.ready.then(() => api); return api;

@@ -5,6 +5,7 @@ const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, lerp = (a, b, t) =
 const HOME = { L: 2.72, R: .42 };                       // where each hand likes to be on the rim (radians, anticlockwise from 3 o'clock, as the driver sees it): a little below ten and two
 export function createCab(v, host, say) {
   const K = v.K, S = v.S, root = v.root, open = !!K.open, bars = !!K.wheelAt?.bars, E = v3().copy(K.eye), I = S.in, dir = v3(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), tmp = v3(), up = v3(), X = v3(), Y = v3(), Z = v3(), m = new THREE.Matrix4(), head = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, roll: 0, vr: 0 };
+  const E0 = v3().copy(E); /* BODY: how you sit in it: rise = your eyes above the usual ones, near = the seat slid forward for short legs (m) */ const sit = (rise = 0, near = 0) => { E.set(E0.x, E0.y + clamp(rise, -.17, open ? .2 : .085), E0.z - clamp(near, -.09, .13)); };
   const pivot = new THREE.Group(); pivot.name = 'cab'; root.add(pivot); const sock = {}, add = (n, x, y, z, to = pivot, o = {}) => { const s = new THREE.Object3D(); s.name = 'hand_' + n; s.position.set(x, y, z); if (o.rx || o.ry || o.rz) s.rotation.set(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ'); to.add(s); sock[n] = s; return s; };
   const seat = K.seat, wa = K.wheelAt || { x: 0, y: .1, z: -.5, r: .19, tilt: -.7 }, rim = new THREE.Group(), side = seat.x < -.1 ? -1 : seat.x > .1 ? 1 : -1, doorX = K.ring.side; rim.position.set(seat.x + wa.x, seat.y + wa.y, seat.z + wa.z); rim.rotation.x = bars ? 0 : wa.tilt; pivot.add(rim);
   if (!K.trailer) {
@@ -21,7 +22,7 @@ export function createCab(v, host, say) {
   }
   // ---------------------------------------------------------------- the head
   const cab = {
-    pas: false, slide: 0, /* JOINS: 1 = you sit beside the wheel */ eye: v3(), quat: new THREE.Quaternion(), motion: 1, sockets: sock, hands, busy: false, lean: 0, rim, wheelAngle: 0, face: null, head, open,
+    sit, pas: false, slide: 0, /* JOINS: 1 = you sit beside the wheel */ eye: v3(), quat: new THREE.Quaternion(), motion: 1, sockets: sock, hands, busy: false, lean: 0, rim, wheelAngle: 0, face: null, head, open,
     get shootArc() { const side = own(), o = open || v.windowOpen > .55 || v.damage.panes[side < 0 ? 'glassL' : 'glassR']?.state === 'gone'; return open ? { yaw: [-2.5, 2.5], pitch: [-.6, 1.0], ok: true } : side < 0 ? { yaw: [.28, 2.7], pitch: [-.45, .7], ok: o } : { yaw: [-2.7, -.28], pitch: [-.45, .7], ok: o }; },
     bind(look) { const n = look.node?.('steer'); if (n) { rim.position.copy(n.position); rim.quaternion.copy(n.quaternion); cab.rest = n.quaternion.clone(); } for (const k in look.hands || {}) if (sock[k]) { sock[k].position.copy(look.hands[k].position); if (look.hands[k].rotation) sock[k].rotation.copy(look.hands[k].rotation); } },
     // Say what a hand is doing for a moment: cab.reach('R', 'shifter', 'grip', .5)

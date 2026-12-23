@@ -7,7 +7,7 @@ Models in `assets/models/site-props.glb` (scaled down and packed), all from Poly
 | Barrel_01 | Barrel_01 | Jorge Camacho | https://polyhaven.com/a/Barrel_01 | CC0 |
 | barrel_03 | Barrel 03 | Serhii Khromov | https://polyhaven.com/a/barrel_03 | CC0 |
 | wooden_military_crate | Wooden Military Crate | Prabhjinder Singh | https://polyhaven.com/a/wooden_military_crate | CC0 |
-| old_military_crate | Old Military Crate | Jack Mava | https://polyhaven.com/a/old_military_crate | CC0 |
+| old_military_crate | Old Military Crate | Jack Mavar | https://polyhaven.com/a/old_military_crate | CC0 |
 | concrete_road_barrier_02 | Concrete Road Barrier 02 | Amal Kumar | https://polyhaven.com/a/concrete_road_barrier_02 | CC0 |
 | old_tyre | Old Tyre | MP | https://polyhaven.com/a/old_tyre | CC0 |
 | flood_lights | Flood Lights | James Ray Cock | https://polyhaven.com/a/flood_lights | CC0 |

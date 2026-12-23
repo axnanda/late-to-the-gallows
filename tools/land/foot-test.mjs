@@ -1,0 +1,11 @@
+// node tools/land/foot-test.mjs [tow gully west notch]: walks the ways to the farm with the player's own body in the whole game without pictures (stones, trunks, walls, water and slopes stop him).
+// He looks six metres ahead along the trail and keeps walking. Where something stops him he goes round it, first to the left, then to the right; ten seconds without a metre gained and he is stuck: said, and set down five metres on.
+import { play } from '../../dev/play/world.mjs'; import { PLAN } from '../../src/land-plan.js'; const W = await play({ real: true }), { ctx, P } = W; W.begin({ seed: 4, difficulty: 1 }); ctx.brain.units.forEach(u => { if (!u.dead) u.blind = true; });
+let bad = 0; const names = process.argv.slice(2).length ? process.argv.slice(2) : ['tow', 'gully', 'west', 'notch'];
+for (const w of names) {
+  const A = [], T = PLAN.trails[w]; let run = 0; for (let i = 0; i + 1 < T.length; i++) { const [ax, az] = T[i], [bx, bz] = T[i + 1], L = Math.hypot(bx - ax, bz - az); for (let s = 0; s < L; s += 1) A.push([ax + (bx - ax) * s / L, az + (bz - az) * s / L]); run += L; }
+  const put = i => { P.vehicle = null; P.pos.set(A[i][0], 0, A[i][1]); P.pos.y = P.ground(...A[i]); P.vel?.set(0, 0, 0); P.S.stand?.(0); P.S.mode = 'walk'; }; put(0); W.go(.3); ctx.input.press('fwd'); let k = 0, best = 0, since = 0, t = 0, stuck = [], fell = 0, h0 = P.health?.hp ?? 0;
+  while (k < A.length - 3 && t < 2400) { for (let j = k; j < Math.min(k + 14, A.length); j++) if (Math.hypot(A[j][0] - P.pos.x, A[j][1] - P.pos.z) < 3.2) k = j; const a = A[Math.min(k + 5, A.length - 1)]; P.yaw = Math.atan2(-(a[0] - P.pos.x), -(a[1] - P.pos.z)) + (since > 5.5 ? -1.15 : since > 1.2 ? 1.15 : 0); W.go(.1); t += .1; since += .1; if (k > best) { best = k; since = 0; } if (P.S.mode === 'fall') fell += .1; if (since > 10) { stuck.push(`${P.pos.x.toFixed(1)},${P.pos.z.toFixed(1)}`); k = best = Math.min(A.length - 1, k + 5); ctx.input.release('fwd'); put(k); W.go(.2); ctx.input.press('fwd'); since = 0; } }
+  ctx.input.release('fwd'); if (stuck.length) bad++; console.log(`${stuck.length ? 'FAIL' : 'ok  '} ${w}: ${run | 0} m on foot in ${(t / 60).toFixed(1)} min, stuck ${stuck.length} times ${stuck.join(' | ')}`);
+}
+console.log(bad ? bad + ' ways FAILED' : 'all ways can be walked'); process.exit(bad ? 1 : 0);

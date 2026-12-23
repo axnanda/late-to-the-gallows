@@ -1,14 +1,16 @@
 # Packs photo-scanned ground materials (Poly Haven, CC0) for the terrain shader, and paints the far forest canopy layer.
 # Usage: python tools/ground.py <folder with id_d.jpg id_n.jpg id_r.jpg id_h.jpg|png>
 # Per layer: gN_c.jpg colour, gN_n.jpg normal x, normal y, height; and rough_K.jpg roughness of three layers each.
-import sys, numpy as np
+import sys, os, numpy as np
 from scipy.ndimage import gaussian_filter
 from PIL import Image
-src, out = sys.argv[1], 'assets/tex/'; only = sys.argv[2:]
+src, out = sys.argv[1], os.environ.get('GROUND_OUT', 'assets/tex/'); only = sys.argv[2:]
+SIDE = int(os.environ.get('GROUND_SIDE', 0))                                        # CONSOLE: colour and normals of every layer at this size (tools/ship/big.py)
 # id, colour size, normal size, gain rgb, saturation, contrast
 L = [('dry_decay_leaves', 1536, 1024, (.92, 1.02, 1.05), .74, 1.18), ('forest_leaves_04', 1536, 1024, (.74, .76, .72), .74, 1.08), ('leaves_forest_ground', 1536, 1024, (.92, .82, .66), .85, 1.),
-     ('withered_grass', 1536, 1024, (.86, .84, .72), .95, 1.1), ('grass_ground', 1024, 1024, (1.02, .97, .8), .8, 1.1), ('rocky_trail_02', 1536, 1024, (.74, .78, .8), .6, 1.05),
+     ('withered_grass', 1536, 1024, (.86, .84, .72), .95, 1.1), ('grass_ground', 1024, 1024, (1.02, .97, .8), .8, 1.1), ('grass_path_3', 1536, 1024, (1, 1, 1), 1, 1),
      ('stony_dirt_path', 1536, 1024, (1.45, 1.5, 1.5), .78, .95), ('brown_mud_03', 1024, 1024, (.72, .66, .58), 1., 1.), ('rock_boulder_dry', 1536, 1024, (.42, .43, .43), .8, 1.1)]
+if SIDE: L = [(i, SIDE, SIDE, *r) for i, _, _, *r in L]
 lin = lambda c: np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4); enc = lambda c: np.where(c <= .0031308, c * 12.92, 1.055 * np.clip(c, 0, 1) ** (1 / 2.4) - .055)
 im = lambda p, s, m='RGB': np.asarray(Image.open(p).convert(m).resize((s, s), Image.LANCZOS), np.float32) / 255
 def hmap(i, s):
@@ -39,3 +41,4 @@ for k, (i, cs, ns, gain, sat, con) in enumerate(L):
 if not only or '9' in only:
     C, N, H = canopy(); save(enc(C), 'g9_c.jpg', 82); sm = lambda a: np.asarray(Image.fromarray(a.astype(np.float32)).resize((1024, 1024), Image.BICUBIC)); save(np.dstack([sm(N[..., 0]) * .5 + .5, sm(N[..., 1]) * .5 + .5, sm(H)]), 'g9_n.jpg', 82, 0); print('canopy', C.mean((0, 1)), H.mean())
 for k in range(0, 9, 3): save(np.dstack(rough[k:k + 3]), f'rough_{k // 3}.jpg', 78, 0)
+if not only or '5' in only: import subprocess; subprocess.run([sys.executable, '-I', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ground-road.py'), src, out], check=True)      # SURFACE: layer 5, the gravel, has its own recipe

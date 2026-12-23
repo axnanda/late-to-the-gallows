@@ -1,0 +1,427 @@
+{
+ "what": "CONSOLE: which scans make up the second, larger set of pictures (tools/ship/big.py). All from Poly Haven, all CC0. metres = side of the scan in nature. A set without \"make\" is planned: \"todo\" says what its script still needs.",
+ "sets": {
+  "ground": {
+   "side": 2048,
+   "folder": "tex",
+   "make": "tools/ground.py",
+   "args": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8"
+   ],
+   "gives": {
+    "tex/g0_c.jpg": "side",
+    "tex/g0_n.jpg": "side",
+    "tex/g1_c.jpg": "side",
+    "tex/g1_n.jpg": "side",
+    "tex/g2_c.jpg": "side",
+    "tex/g2_n.jpg": "side",
+    "tex/g3_c.jpg": "side",
+    "tex/g3_n.jpg": "side",
+    "tex/g4_c.jpg": "side",
+    "tex/g4_n.jpg": "side",
+    "tex/g5_c.jpg": "side",
+    "tex/g5_n.jpg": "side",
+    "tex/g6_c.jpg": "side",
+    "tex/g6_n.jpg": "side",
+    "tex/g7_c.jpg": "side",
+    "tex/g7_n.jpg": "side",
+    "tex/g8_c.jpg": "side",
+    "tex/g8_n.jpg": "side"
+   },
+   "scans": [
+    {
+     "id": "dry_decay_leaves",
+     "name": "Dry Decay Leaves",
+     "by": "Amal Kumar",
+     "metres": 2.0
+    },
+    {
+     "id": "forest_leaves_04",
+     "name": "Forest Leaves 04",
+     "by": "Rob Tuytel",
+     "metres": 1.5
+    },
+    {
+     "id": "leaves_forest_ground",
+     "name": "Leaves Forest Ground",
+     "by": "Dario Barresi, Dimitrios Savva",
+     "metres": 1.26
+    },
+    {
+     "id": "withered_grass",
+     "name": "Withered Grass",
+     "by": "Charlotte Baglioni",
+     "metres": 2.0
+    },
+    {
+     "id": "grass_ground",
+     "name": "Grass Ground",
+     "by": "Charlotte Baglioni",
+     "metres": 2.51
+    },
+    {
+     "id": "grass_path_3",
+     "name": "Grass Path 3",
+     "by": "Rob Tuytel",
+     "metres": 1.0
+    },
+    {
+     "id": "stony_dirt_path",
+     "name": "Stony Dirt Path",
+     "by": "eye-candy.xyz",
+     "metres": 2.17
+    },
+    {
+     "id": "brown_mud_03",
+     "name": "Brown Mud 03",
+     "by": "Rob Tuytel",
+     "metres": 1.3
+    },
+    {
+     "id": "rock_boulder_dry",
+     "name": "Rock Boulder Dry",
+     "by": "Dimitrios Savva, Rico Cilliers",
+     "metres": 1.8
+    }
+   ]
+  },
+  "bark": {
+   "side": 2048,
+   "folder": "tex",
+   "todo": "tools/forest/bark.py works at 1024 and writes one strip of 8 squares; at 2048 the strip is 16384 high, one more than WebP allows: write PNG or two strips",
+   "scans": [
+    {
+     "id": "bark_brown_01",
+     "name": "Bark Brown 01",
+     "by": "Rob Tuytel",
+     "metres": 1.0
+    },
+    {
+     "id": "bark_brown_02",
+     "name": "Bark Brown 02",
+     "by": "Rob Tuytel",
+     "metres": 1.0
+    },
+    {
+     "id": "bark_willow_02",
+     "name": "Bark Willow 02",
+     "by": "Charlotte Baglioni",
+     "metres": 2.15
+    },
+    {
+     "id": "pine_bark",
+     "name": "Pine Bark",
+     "by": "Dimitrios Savva",
+     "metres": 2.0
+    },
+    {
+     "id": "japanese_sycamore",
+     "name": "Japanese Sycamore",
+     "by": "Charlotte Baglioni",
+     "metres": 1.1
+    },
+    {
+     "id": "sakura_bark",
+     "name": "Sakura Bark",
+     "by": "Charlotte Baglioni",
+     "metres": 1.6
+    },
+    {
+     "id": "tree_bark_03",
+     "name": "Tree Bark 03",
+     "by": "Rob Tuytel",
+     "metres": 1.0
+    }
+   ]
+  },
+  "matter": {
+   "side": 2048,
+   "folder": "matter",
+   "todo": "the script that packed assets/matter is not in tools/; strips of 10 squares of 2048 are 20480 high: more than a picture may have, cut them in four",
+   "scans": [
+    {
+     "id": "rough_wood",
+     "name": "Rough Wood",
+     "by": "Rob Tuytel",
+     "metres": 0.5
+    },
+    {
+     "id": "oak_veneer_01",
+     "name": "Oak Veneer 01",
+     "by": "Jenelle van Heerden",
+     "metres": 1.83
+    },
+    {
+     "id": "bark_brown_02",
+     "name": "Bark Brown 02",
+     "by": "Rob Tuytel",
+     "metres": 1.0
+    },
+    {
+     "id": "plywood",
+     "name": "Plywood",
+     "by": "Rob Tuytel",
+     "metres": 0.5
+    },
+    {
+     "id": "rusty_metal_sheet",
+     "name": "Rusty Metal Sheet",
+     "by": "Amal Kumar",
+     "metres": 2.0
+    },
+    {
+     "id": "rusty_metal_05",
+     "name": "Rusty Metal 05",
+     "by": "Amal Kumar",
+     "metres": 1.25
+    },
+    {
+     "id": "wood_peeling_paint_weathered",
+     "name": "Wood Peeling Paint Weathered",
+     "by": "Rob Tuytel, Dimitrios Savva",
+     "metres": 0.76
+    },
+    {
+     "id": "metal_plate_02",
+     "name": "Metal Plate 02",
+     "by": "Rob Tuytel",
+     "metres": 2.0
+    },
+    {
+     "id": "concrete_floor_02",
+     "name": "Concrete Floor 02",
+     "by": "Rob Tuytel",
+     "metres": 2.0
+    },
+    {
+     "id": "rock_face_03",
+     "name": "Rock Face 03",
+     "by": "Dario Barresi, Rico Cilliers",
+     "metres": 2.7
+    },
+    {
+     "id": "excavated_soil_wall",
+     "name": "Excavated Soil Wall",
+     "by": "Amal Kumar",
+     "metres": 2.0
+    },
+    {
+     "id": "cotton_jersey",
+     "name": "Cotton Jersey",
+     "by": "colormass, Rico Cilliers",
+     "metres": 0.26
+    },
+    {
+     "id": "hessian_230",
+     "name": "Hessian 230",
+     "by": "colormass, Rico Cilliers",
+     "metres": 0.27
+    },
+    {
+     "id": "brown_leather",
+     "name": "Brown Leather",
+     "by": "Rob Tuytel",
+     "metres": 0.4
+    },
+    {
+     "id": "dry_decay_leaves",
+     "name": "Dry Decay Leaves",
+     "by": "Amal Kumar",
+     "metres": 2.0
+    },
+    {
+     "id": "thatch_roof_angled",
+     "name": "Thatch Roof Angled",
+     "by": "Rob Tuytel, Dimitrios Savva",
+     "metres": 0.54
+    }
+   ]
+  },
+  "farm": {
+   "side": 2048,
+   "folder": "farm",
+   "todo": "walls and roofs of their own instead of the shared surfaces (asked for by the study of photographs: walls and roofs are striped)",
+   "scans": [
+    {
+     "id": "brown_planks_03",
+     "name": "Brown Planks 03",
+     "by": "Rob Tuytel",
+     "metres": 1.0
+    },
+    {
+     "id": "green_rough_planks",
+     "name": "Green Rough Planks",
+     "by": "Rob Tuytel",
+     "metres": 1.5
+    },
+    {
+     "id": "corrugated_iron_03",
+     "name": "Corrugated Iron 03",
+     "by": "Charlotte Baglioni",
+     "metres": 2.0
+    },
+    {
+     "id": "rusty_corrugated_iron",
+     "name": "Rusty Corrugated Iron",
+     "by": "Charlotte Baglioni",
+     "metres": 2.0
+    },
+    {
+     "id": "rusty_metal_04",
+     "name": "Rusty Metal 04",
+     "by": "Amal Kumar",
+     "metres": 2.0
+    },
+    {
+     "id": "grey_roof_01",
+     "name": "Grey Roof 01",
+     "by": "Rob Tuytel",
+     "metres": 8.0
+    },
+    {
+     "id": "rock_wall_08",
+     "name": "Rock Wall 08",
+     "by": "Amal Kumar",
+     "metres": 1.8
+    },
+    {
+     "id": "rough_wood",
+     "name": "Rough Wood",
+     "by": "Rob Tuytel",
+     "metres": 0.5
+    },
+    {
+     "id": "green_metal_rust",
+     "name": "Green Metal Rust",
+     "by": "Rob Tuytel",
+     "metres": 1.0
+    }
+   ]
+  },
+  "guns": {
+   "side": 2048,
+   "folder": "models",
+   "todo": "tools/guns/textures.py works at 1024 in a strip of 7",
+   "scans": [
+    {
+     "id": "natural_walnut_veneer",
+     "name": "Natural Walnut Veneer",
+     "by": "Jenelle van Heerden",
+     "metres": 1.0
+    },
+    {
+     "id": "american_walnut_veneer",
+     "name": "American Walnut Veneer",
+     "by": "Jenelle van Heerden",
+     "metres": 1.0
+    },
+    {
+     "id": "brown_leather",
+     "name": "Brown Leather",
+     "by": "Rob Tuytel",
+     "metres": 0.4
+    }
+   ]
+  },
+  "stones": {
+   "side": 2048,
+   "folder": "tex",
+   "todo": "tools/land/tex.py works at N = 1024 in a strip of 8",
+   "scans": [
+    {
+     "id": "mossy_rock",
+     "name": "Mossy Rock",
+     "by": "Rob Tuytel",
+     "metres": 3.0
+    },
+    {
+     "id": "rock_08",
+     "name": "Rock 08",
+     "by": "Rob Tuytel",
+     "metres": 1.5
+    },
+    {
+     "id": "rock_boulder_dry",
+     "name": "Rock Boulder Dry",
+     "by": "Dimitrios Savva, Rico Cilliers",
+     "metres": 1.8
+    },
+    {
+     "id": "excavated_soil_wall",
+     "name": "Excavated Soil Wall",
+     "by": "Amal Kumar",
+     "metres": 2.0
+    },
+    {
+     "id": "bark_brown_02",
+     "name": "Bark Brown 02",
+     "by": "Rob Tuytel",
+     "metres": 1.0
+    }
+   ]
+  },
+  "cloth": {
+   "side": 2048,
+   "folder": "models",
+   "todo": "tools/people/outfit lays the scans over the pieces at 512 and less",
+   "scans": [
+    {
+     "id": "bi_stretch",
+     "name": "Bi Stretch",
+     "by": "colormass, Rico Cilliers",
+     "metres": 0.26
+    },
+    {
+     "id": "brown_leather",
+     "name": "Brown Leather",
+     "by": "Rob Tuytel",
+     "metres": 0.4
+    },
+    {
+     "id": "caban",
+     "name": "Caban",
+     "by": "colormass, Rico Cilliers",
+     "metres": 0.27
+    },
+    {
+     "id": "denim_fabric_05",
+     "name": "Denim Fabric 05",
+     "by": "colormass, Rico Cilliers",
+     "metres": 0.27
+    },
+    {
+     "id": "fabric_leather_02",
+     "name": "Fabric Leather 02",
+     "by": "Rob Tuytel",
+     "metres": 0.5
+    },
+    {
+     "id": "hessian_230",
+     "name": "Hessian 230",
+     "by": "colormass, Rico Cilliers",
+     "metres": 0.27
+    },
+    {
+     "id": "polar_fleece",
+     "name": "Polar Fleece",
+     "by": "colormass, Rico Cilliers",
+     "metres": 0.27
+    },
+    {
+     "id": "terlenka",
+     "name": "Terlenka",
+     "by": "colormass, Rico Cilliers",
+     "metres": 0.27
+    }
+   ]
+  }
+ }
+}

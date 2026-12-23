@@ -7,7 +7,7 @@ export function createLamp(P, ctx) {
   L.reset = () => { set(false); L.k = 0; put(); };
   L.step = (dt, pressed) => {
     if (pressed && P.alive) L.set(!L.on); L.k += ((L.on ? 1 : 0) - L.k) * (1 - Math.exp(-30 * dt)); if (L.k < .02) { put(); return; }
-    const c = ctx.camera, torch = P.gun?.userData?.lampAt || P.gun?.userData?.sockets?.torch; L.gun = !!(torch && P.aim > .3 && !P.vehicle); a.copy(P.camDir); if (dir.dot(a) < .3) dir.copy(a); else dir.lerp(a, 1 - Math.exp(-13 * dt)).normalize();            // the beam comes after the eyes
+    const c = ctx.eyes || ctx.camera, torch = P.gun?.userData?.lampAt || P.gun?.userData?.sockets?.torch; L.gun = !!(torch && P.aim > .3 && !P.vehicle); a.copy(P.camDir); if (dir.dot(a) < .3) dir.copy(a); else dir.lerp(a, 1 - Math.exp(-13 * dt)).normalize();            // the beam comes after the eyes
     if (L.gun) torch.getWorldPosition(at); else { at.copy(P.eyeAt || c.position); at.y += .09; at.addScaledVector(dir, .1); }
     const o = { x: at.x, y: at.y, z: at.z, dir, power: 420 * L.k, angle: L.gun ? .3 : .52, soft: .85, reach: 60 }; if (light) light.set(o); else light = ctx.gfx?.light?.({ kind: 'spot', colour: 0xfff0dc, shadow: false, ...o }) || null;
   };

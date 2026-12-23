@@ -68,7 +68,7 @@ export function createAudio(ctx = {}) {
   const S = f => safe(f.name || 'audio', f), api = {
     get context() { return M.ac; }, get ready() { return ready; }, get names() { return bank.families; }, get levels() { return mix.vol; }, load, bind, update, words: synth.words,
     // Call from a click or key press: browsers keep sound off until then.
-    unlock() { build(); if (!M.ac) return; M.on = true; if (M.ac.state === 'suspended') M.ac.resume?.()?.catch?.(() => { }); }, suspend(v) { if (M.ac && M.on) (v ? M.ac.suspend?.() : M.ac.resume?.())?.catch?.(() => { }); }, volume(v) { if (M.ac) mix.volume(v); else Object.assign(mix.vol, v); }, prime: l => bank.prime(l),
+    unlock() { build(); if (!M.ac) return; M.on = true; if (M.ac.state === 'suspended') M.ac.resume?.()?.catch?.(() => { }); }, suspend(v) { if (M.ac && M.on) (v ? M.ac.suspend?.() : M.ac.resume?.())?.catch?.(() => { }); }, lens(k) { mix.lens(k); } /* EYES */, volume(v) { if (M.ac) mix.volume(v); else Object.assign(mix.vol, v); }, prime: l => bank.prime(l),
     play: safe('play', play), loop: (n, o) => loop(n, o), ring: S(a => mix.ring(a)), engine: (v, t) => machines.engine(v, t),
     // guns
     shot: safe('shot', (id, o) => guns.shot(id, o)), reload: (id, o) => safe('reload', guns.reload)(id, o) || { stop() { } }, gun: safe('gun', guns.gun), pass: safe('pass', guns.pass), hit: safe('hit', guns.hit), casing: safe('casing', guns.casing),

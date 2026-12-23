@@ -1,0 +1,9 @@
+<!doctype html><meta charset=utf-8><title>sky</title><canvas id=view></canvas>
+<script type=module>
+import * as THREE from 'three'; import { createGfx } from '../src/gfx.js'; import { createEvents } from '../src/events.js';
+const q = new URLSearchParams(location.search), quality = { level: +(q.get('level') || 1) }, gfx = createGfx(document.getElementById('view'), quality, { fixed: true, pixelRatio: 1 }), ctx = { THREE, gfx, events: createEvents() }; await gfx.ready;
+const g = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5a5040, roughness: 1 })); g.position.y = 330; gfx.scene.add(g);
+window.at = (yaw, pitch = 12, fov = 62) => { const a = yaw * Math.PI / 180, b = pitch * Math.PI / 180, c = Math.cos(b); eye(0, 332, 0, Math.sin(a) * c * 10, 332 + Math.sin(b) * 10, -Math.cos(a) * c * 10, fov); };
+window.sky = (o = {}) => { if (o.hour !== undefined) gfx.setTime(o.hour); gfx.setWeather({ cloud: .2, rain: 0, fog: 0, wet: .1, wind: .3, frost: 0, snow: 0, snowcover: 0, ...o }, 0); const L = gfx.light_; if (o.turn !== undefined) { L.turnTo?.(o.turn); L.shared.lCloud.value.w = o.turn; } L.hurry = true; for (let i = 0; i < 6; i++) L.update(.02); L.hurry = false; gfx.cut(); };
+window.LF = { ctx, gfx, THREE, ready: true }; window.ok = true;
+</script>

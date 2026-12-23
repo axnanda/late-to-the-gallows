@@ -1,0 +1,18 @@
+<!doctype html><meta charset=utf-8><title>machines</title><style>html,body{margin:0;background:#000}canvas{display:block;width:100vw;height:100vh}</style><canvas id=view></canvas>
+<script type=importmap>{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<script type=module>
+// MACHINES' small stand: every machine in the game's own light and picture chain, on a flat yard before a red wall. ?level=0..3. Stands in seconds, under 1 GB.
+// In the page: T.make(type, options), T.go(seconds), T.near(robot, front, right, up, look height, fov), sky({hour, cloud, rain, wet}), LF as in the game.
+import * as THREE from 'three'; import { createGfx } from '../src/gfx.js'; import { createRobots } from '../src/robots.js';
+const quality = { level: +(new URLSearchParams(location.search).get('level') ?? 2) }, gfx = createGfx(document.getElementById('view'), quality, { fixed: true, pixelRatio: 1 }); await gfx.ready;
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, std = (c, o = {}) => new THREE.MeshStandardMaterial({ color: new THREE.Color().setRGB(...c), roughness: .9, ...o }), S = gfx.scene, add = (g, m, x, y, z, f) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; f?.(o); S.add(o); return o; }, M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), E3 = new THREE.Euler(), V = THREE.Vector3;
+const many = (g, m, n, f) => { const o = new THREE.InstancedMesh(g, m, n); for (let i = 0; i < n; i++) { const [x, y, z, rx, ry, rz, a, b, c] = f(i); o.setMatrixAt(i, M4.compose(new V(x, y, z), Q.setFromEuler(E3.set(rx, ry, rz)), new V(a, b, c))); } o.castShadow = o.receiveShadow = true; o.frustumCulled = false; S.add(o); return o; };
+const gt = gfx.texture(new URL('../assets/tex/g1_c.jpg', import.meta.url).href, { kind: 'colour', repeat: true, aniso: 8 }), gm = std([.62, .56, .46], { map: gt, roughness: .95 }); { const g = new THREE.PlaneGeometry(400, 400); g.rotateX(-Math.PI / 2); g.attributes.uv.array.forEach((v, i, a) => { a[i] = v * 160; }); add(g, gm, 0, 0, 0); }
+many(new THREE.PlaneGeometry(.006, .34).translate(0, .17, 0), std([.36, .29, .15], { side: THREE.DoubleSide }), 14000, () => { let x, z; do { x = (rnd() - .5) * 26; z = (rnd() - .5) * 26; } while (Math.abs(x) < 1.6 && Math.abs(z) < 6); return [x, 0, z, (rnd() - .5) * .7, rnd() * 6.3, (rnd() - .5) * .7, 1, .4 + rnd(), 1]; });
+for (let i = 0; i < 44; i++) add(new THREE.BoxGeometry(.24, 5, .03), std([.17 + rnd() * .05, .022, .016]), -9 + i * .245, 2.5, 7 + rnd() * .012);
+for (let i = 0; i < 40; i++) add(new THREE.ConeGeometry(2 + rnd() * 2, 9 + rnd() * 9, 7), std([.03, .045, .02]), (i - 20) * 5 + rnd() * 3, 5, -60 - rnd() * 14, o => { o.castShadow = false; });
+window.sky = (o = {}) => { if (o.hour !== undefined) gfx.setTime(o.hour); gfx.setWeather({ cloud: 0, rain: 0, fog: 0, wet: 0, wind: 0, frost: 0, ...o }, 0); const L = gfx.light_; L.hurry = true; for (let i = 0; i < 6; i++) L.update(.02); L.hurry = false; gfx.cut(); };
+const ctx = { THREE, renderer: gfx.renderer, scene: S, camera: gfx.camera, gfx, quality, terrain: { height: () => 0 } }, A = ctx.robots = createRobots(ctx), T = window.T = { A, ctx, THREE, S, make: (t, o) => A.make(t, o), clear: () => { for (const r of [...A.list]) r.dispose(); }, go: (s, f, dt = 1 / 60) => { for (let t = 0; t < s; t += dt) { f?.(t); A.update(dt); } },
+  near: (R, front, right, up, at = 1, fov = 35) => { const s = Math.sin(R.yaw), c = Math.cos(R.yaw), p = R.pos; eye(p.x - s * front + c * right, p.y + up, p.z - c * front - s * right, p.x, p.y + at, p.z, fov); } }; await A.ready;
+window.LF = { gfx, THREE, ctx, ready: true, step(dt) { A.update(dt); } }; window.ok = true;
+</script>

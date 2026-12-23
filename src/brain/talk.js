@@ -47,13 +47,13 @@ export function createTalk(B) {
 // ---------------------------------------------------------------- why was I noticed: one sentence, from the factor that hurt most
 export const GLYPH = { eyes: 'eye', camera: 'lens', heat: 'flame', radio: 'mast', sound: 'ear', scent: 'nose', dog: 'nose', bird: 'bird', body: 'eye', silent: 'mast', van: 'eye', lamp: 'eye', sign: 'eye', machine: 'lens', told: 'mast' };
 export function whyLine(cause, f = {}, x = {}) {
-  const d = Math.max(1, Math.round(f.d ?? x.d ?? 0)), how = f.stance > .7 ? (f.speed > .4 ? 'crawling' : 'lying') : f.stance > .25 ? (f.speed > .5 ? 'moving, crouched,' : 'crouching') : f.speed > 4 ? 'running' : f.speed > .5 ? 'walking' : 'standing';
+  const d = Math.max(1, Math.round(f.d ?? x.d ?? 0)), how = f.stance > .7 ? (f.speed > .4 ? 'crawling' : 'lying') : f.stance > .25 ? (f.speed > .5 ? 'moving in a crouch' : 'crouching') : f.speed > 4 ? 'running' : f.speed > .5 ? 'walking' : 'standing';
   const car = f.veh && (/atv|quad/.test(f.veh.type) ? 'quad' : /tractor/.test(f.veh.type) ? 'tractor' : /\bvan/.test(f.veh.type) ? 'van' : /truck|pickup|suv/.test(f.veh.type) ? 'truck' : 'car');
   if (car && (cause === 'eyes' || cause === 'machine')) return `${cause === 'machine' ? `${x.name || 'A machine'} saw you` : 'Seen'} from ${d} m. ${f.veh.lamps ? 'Your headlamps gave you away.' : f.speed > 2 ? `A moving ${car} is hard to miss.` : `A ${car} with a man in it is hard to miss.`}`;
   if (cause === 'eyes' || cause === 'machine') {
     const where = x.lampBeam ? 'in his lamp' : f.light > .62 ? 'in the sun' : f.light > .4 ? 'in the open light' : 'in the dusk', R = [[f.move, 'move'], [f.light_, 'light'], [f.size, 'size'], [f.cover, 'cover'], [f.near, 'near']].sort((a, b) => b[0] - a[0])[0][1];
     const seen = cause === 'machine' ? `${x.name || 'A machine'} saw you from ${d} m.` : `Seen from ${d} m.`;
-    return `${seen} ${d < 9 ? 'Too close to his face.' : R === 'cover' ? 'Nothing stood between you.' : R === 'size' ? `You were ${how.replace(',', '')}. Lower is smaller.` : `You were ${how} ${where}.`}`;
+    return `${seen} ${d < 9 ? 'Too close to his face.' : R === 'cover' ? 'Nothing stood between you.' : R === 'size' ? `You were ${how}. Lower is smaller.` : `You were ${how} ${where}.`}`;
   }
   if (cause === 'camera') return x.trail ? `Trail camera on a tree, ${d} m.` : `Camera ${x.at ? x.at + ', ' : ''}${d} m.`;
   if (cause === 'heat') return x.bird ? (f.cover > .7 ? 'The big bird saw you warm. No roof over you.' : 'The big bird saw you warm through thin trees.') : car ? `The warm engine, from ${d} m.` : `Your heat, from ${d} m.`;

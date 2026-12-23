@@ -1,4 +1,4 @@
-// Paper cards over the picture: stopped, the end of a run, a short choice, and the watch while time runs.
+// Sheets over the picture: stopped, the end of a run, a short choice; and the hour while time runs.
 import { el, drawMap } from '../loadout.js';
 import { paperMap } from '../topo.js';
 import { settingsPanel, controlsPanel } from '../title.js';
@@ -29,7 +29,7 @@ export function createCards(ctx, H, dom) {
   // ---- why it went the way it did, in plain sentences
   C.explain = (r = {}) => {
     const log = H.log, out = [], W = (r.why || [])[0]; if (!W && log.alert < 2 && !log.first) { out.push(r.win ? 'Nobody ever knew you were there.' : 'They never knew who it was.'); if (log.near > .6) out.push('It was close once. Somebody was a second from being sure.'); } else if (W) out.push(`They first noticed you at ${clockText(W.hour)}. ${W.text}`); else { const F = log.first; out.push(F ? { radio: 'Your own radio gave you away.', heat: 'A thermal camera saw you as a warm shape.', eyes: `${F.who || 'A guard'} saw you with his own eyes.`, sound: 'They heard you.', dark: 'Somebody stopped answering, and they noticed the silence before they noticed you.' }[F.cause] || 'They knew something was wrong.' : 'They knew something was wrong. They never worked out what.'); }
-    if (log.bestFix) out.push(`Your radios put you inside a circle ${Math.max(20, Math.round(log.bestFix.r / 5) * 10)} metres wide. The orange rings are where they thought you were.`); const K = { flares: 'your flares', lures: 'the noisemaker', loops: 'looped cameras', sniper: 'the long shots', spot: 'the place you kept shooting from' }, k = [...new Set(log.learned)].map(q => K[q]).filter(Boolean); if (k.length) out.push(`By the end they were wise to ${k.length > 1 ? k.slice(0, -1).join(', ') + ' and ' + k[k.length - 1] : k[0]}.`); return out;
+    if (log.bestFix) out.push(`Your radios put you inside a circle ${Math.max(20, Math.round(log.bestFix.r / 5) * 10)} metres wide. The rings are where they thought you were.`); const K = { flares: 'your flares', lures: 'the noisemaker', loops: 'looped cameras', sniper: 'the long shots', spot: 'the place you kept shooting from' }, k = [...new Set(log.learned)].map(q => K[q]).filter(Boolean); if (k.length) out.push(`By the end they were wise to ${k.length > 1 ? k.slice(0, -1).join(', ') + ' and ' + k[k.length - 1] : k[0]}.`); return out;
   };
   // ---- the end: what happened, where, when. result {win, how, time, story, why, saves, seed, wrote, news, items}
   C.end = (r = {}, o = {}) => {
@@ -37,6 +37,7 @@ export function createCards(ctx, H, dom) {
     H.setMode({ scope: null, binos: false, drone: false, map: false, digital: false }); H.prompt(''); const log = H.log, c = sheet('end' + (r.win ? ' won' : ' lost')), l = el('div', 'left', '', c), m = el('canvas', 'track', undefined, c), S = o.saves || []; el('h2', '', r.title || (r.win ? 'You drove home' : r.how === 'left' ? 'You left it standing' : r.how === 'held' ? 'They kept you' : 'They got you'), l); let first = null;
     if (!r.win && S.length) { const B = el('div', 'back', '', l); S.forEach((s, i) => { const b = button(B, s.name, () => { C.close(); o.onBack(s.c); }, i ? 'plain' : 'lo-go', s.note); first ||= b; }); }
     for (const q of r.text ? [r.text, ...C.explain(r)] : C.explain(r)) el('p', '', undefined, l).textContent = q;
+    /* BODY: an evening bent to your own rules says so */ if (r.rules?.length) { const q = el('p', 'rules', '', l); q.textContent = `Under your own rules. ${r.rules.join('. ')}.`; }
     const story = r.story || [], notes = []; if (story.length) { const u = el('ol', 'told', '', l); story.forEach((e, i) => { const li = el('li', e.big ? 'big' : '', '', u); li.textContent = e.text; const t = el('time', '', undefined, li); t.textContent = clockText(e.hour); notes.push({ x: e.x, z: e.z, n: i + 1 }); }); }
     if (r.news) { const B = el('div', 'wrote', '', l); el('h3', '', r.pending ? 'What they will write down, unless you go back' : 'What they wrote down', B); if (!r.wrote) el('p', '', undefined, B).textContent = r.newsWhy || 'Nothing.'; else if (!r.news.length) el('p', '', 'Nothing new.', B); else for (const n of r.news) el('p', '', undefined, B).textContent = n.text; }
     const T = el('dl', '', '', l); for (const [a, b] of [['On the hill', mins(r.time ?? log.t)], ['Shots', r.shots ?? log.shots], ['Men down', r.kills ?? log.kills], ['Machines down', r.machines ?? log.machines], ...(r.seed ? [['Evening number', r.seed]] : [])]) { el('dt', '', a, T); el('dd', '', String(b), T); }
@@ -52,8 +53,8 @@ export function createCards(ctx, H, dom) {
     listen(e => { const n = /^Digit(\d)$/.exec(e.code), i = B.indexOf(document.activeElement); if (n && B[n[1] - 1]) B[n[1] - 1].click(); else if (e.code === 'Escape') out.click(); else if (/^(ArrowDown|KeyS)$/.test(e.code)) B[(i + 1) % B.length].focus(); else if (/^(ArrowUp|KeyW)$/.test(e.code)) B[(i + B.length - 1) % B.length].focus(); else if (e.code !== 'Enter' && e.code !== 'Space' && e.code !== 'Tab') return; else return; e.preventDefault(); e.stopPropagation(); });
   };
 
-  // ---- time runs: a watch, the hour in words, nothing else over the moving light
-  let hands = null; C.leap = d => { if (!hands) return; const h = d.hour; hands.h.style.transform = `rotate(${h * 30}deg)`; hands.m.style.transform = `rotate(${h * 360}deg)`; const w = spoken(Math.round(h * 4) / 4); if (hands.w !== w) { hands.w = w; hands.t.textContent = w[0].toUpperCase() + w.slice(1); } };
-  C.skip = d => { const b = dom.skip; if (d.on) { b.innerHTML = '<svg viewBox="-50 -50 100 100" aria-hidden="true"><circle r="46"/>' + Array.from({ length: 12 }, (_, i) => `<line y1="-42" y2="${i % 3 ? -37 : -32}" transform="rotate(${i * 30})"/>`).join('') + '<g class="hh"><line y1="6" y2="-24"/></g><g class="mh"><line y1="8" y2="-36"/></g><circle r="2.6" class="pin"/></svg><p></p>'; hands = { h: b.querySelector('.hh'), m: b.querySelector('.mh'), t: b.querySelector('p') }; C.leap({ hour: ctx.clock?.hour ?? 0 }); b.classList.add('on'); } else { hands = null; b.classList.remove('on'); const w = { near: 'Somebody is close', seen: 'They have seen you', hurt: 'The pain wakes you', cold: 'The cold wakes you. The van is warm.' }[d.woke]; if (w) H.note(w, 4); } };
+  // ---- time runs: the hour in words, nothing else over the moving light
+  let run = null; C.leap = d => { if (!run) return; const w = spoken(Math.round(d.hour * 4) / 4); if (run.w !== w) { run.w = w; run.t.textContent = w[0].toUpperCase() + w.slice(1); } };
+  C.skip = d => { const b = dom.skip; if (d.on) { b.innerHTML = '<p></p>'; run = { t: b.firstChild }; C.leap({ hour: ctx.clock?.hour ?? 0 }); b.classList.add('on'); } else { run = null; b.classList.remove('on'); const w = { near: 'Somebody is close', seen: 'They have seen you', hurt: 'The pain wakes you', cold: 'The cold wakes you. The van is warm.' }[d.woke]; if (w) H.note(w, 4); } };
   return C;
 }

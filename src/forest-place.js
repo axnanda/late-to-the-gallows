@@ -2,7 +2,7 @@
 // October, who leans; then, cell by cell when somebody comes near, the middle storey and the dead wood. No three.js: also runs in node.
 import { BIOMES, BENCH, THICKET, hash, noise, segDist } from './biome.js';
 import { VARIANTS, treeSpec, rng } from './forest-trees.js';
-import { tint } from './forest-grow.js';
+import { tint } from './forest-grow.js'; import { PLACES } from './places/plan.js';
 
 export const HALF = 1024, CELL = 32, GN = 64, STRIDE = 12;            // trees: x y z scale | yaw girth tint lean dir... see F below
 const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, sm = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
@@ -13,7 +13,7 @@ const lin = c => c.map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .
 const SHEET = { maple: 0xC48B45, birch: 0xB59447, oak: 0x774829, beech: 0xAF8459, striped: 0xB4A562, hobble: 0x784C32, berry: 0x7D4330, larch: 0xAF8643, green: 0x445335, pine: 0x546040, laurel: 0x4A5432, bare: 0x625850, witch: 0xB3974F };
 const LOOK = {
   sugarmaple: [.20, 0xB97434, 0xC89A50, 'maple'], redmaple: [.07, 0x88503C, 0xA0643E, 'maple'], birch: [.16, 0xCBA850, 0xB8944A, 'birch'], graybirch: [.15, 0xD6B050, 0xBF9A4C, 'birch'], yellowbirch: [.20, 0xCFA83F, 0xC29A48, 'birch'], aspen: [.38, 0xDDB545, 0xCDB458, 'birch'],
-  beech: [.32, 0xB9803F, 0xC08E50, 'beech'], youngbeech: [.95, 0xB8925F, 0xC4A070, 'beech'], oak: [.84, 0x805036, 0x72503C, 'oak'], ash: [0, 0x8A6A4A, 0x8A6A4A, 'maple'], striped: [.55, 0xDDD07A, 0xCDBE74, 'striped'], hobble: [.45, 0x70443A, 0x9C7446, 'hobble'], witch: [.55, 0xC4AA50, 0xB4924E, 'witch'],
+  beech: [.32, 0xB9803F, 0xC08E50, 'beech'], youngbeech: [.95, 0xA8744C, 0xB88A5C, 'beech'], oak: [.84, 0x805036, 0x72503C, 'oak'], ash: [0, 0x8A6A4A, 0x8A6A4A, 'maple'], striped: [.55, 0xDDD07A, 0xCDBE74, 'striped'], hobble: [.45, 0x70443A, 0x9C7446, 'hobble'], witch: [.55, 0xC4AA50, 0xB4924E, 'witch'],
   larch: [.85, 0xD3A23A, 0xC08E3E, 'larch'], apple: [.25, 0xB89A4C, 0x9A8444, 'birch'], maplesap: [.20, 0xB07E42, 0x9A6444, 'maple'], alder: [.18, 0x8E7A44, 0x7E6E44, 'birch'], berry: [.8, 0x82402F, 0x73423A, 'berry'], winterberry: [1, 0x7C6A5C, 0x7C6A5C, 'bare'],
   hemlock: [1, 0x3C4E34, 0x465A3C, 'green'], spruce: [1, 0x3E5138, 0x4A5E42, 'green'], fir: [1, 0x3A5238, 0x46603F, 'green'], pine: [1, 0x4C6344, 0x5C7450, 'pine'], juniper: [1, 0x46563F, 0x545A40, 'green'], laurel: [1, 0x42582E, 0x566A38, 'laurel'], snag: [0, 0x6A5E56, 0x7A7068, 'bare'], whip: [0, 0x6A5E56, 0x8A7E74, 'bare'],
 };
@@ -85,6 +85,7 @@ export function plantTrees(ctx, bio) {
   // planted by people: two huge maples at the burying ground, an old orchard round the cellar hole
   const set = (x, z, sp, d, H, v) => { if (!clear(x, z, .5) || terrain.roadDist(x, z) < 3 || (land?.free && !land.free(x, z, .5))) return; const bi = coarse[clamp((z + HALF) / 8 | 0, 0, 255) * 256 + clamp((x + HALF) / 8 | 0, 0, 255)]; grow(x, z, sp, d, bi || 6, .8, 0, H); if (v !== undefined) { const t = out[out.length - 1]; t.v = v; t.s = H / spec[v].H; t.g = clamp(d / 200 / (spec[v].r * t.s), .3, 2.2); t.H = H; t.R = spec[v].R * t.s; t.lean *= .3; } };
   set(125.5, 352.6, 'sugarmaple', 96, 24, ID.mapleC); set(142.4, 367.6, 'sugarmaple', 84, 22.5, ID.mapleC);
+  { const p = PLACES.find(q => q.id === 'lonepine'); if (p) set(p.x, p.z, 'pine', 104, 27.5, ID.pineB); }                    // MAP: the lone pine of the north field: it grew in the open and kept its limbs
   for (let a = 0; a < 7; a++) for (let b = 0; b < 6; b++) { const x = 44 + a * 9 * .97 + b * 2.1 + (hash(a, b, 61) - .5) * 1.2, z = 446 + b * 9 - a * 1.4 + (hash(a, b, 62) - .5) * 1.2; if (Math.hypot(x - 74, z - 464) < 9 || Math.hypot(x - 96, z - 452) < 3 || bio.trail(x, z) < 1 || hash(a, b, 63) < .16) continue; set(x, z, 'apple', 22 + hash(a, b, 64) * 16, 4 + hash(a, b, 65) * 2, ID.apple); }
   const cellOf = t => clamp((t.x + HALF) / CELL | 0, 0, GN - 1) + GN * clamp((t.z + HALF) / CELL | 0, 0, GN - 1); for (const t of out) t.c = cellOf(t); out.sort((a, b) => a.c - b.c || b.H * b.R - a.H * a.R);
   C.trees = out; C.near = near; C.clear = clear; return C;

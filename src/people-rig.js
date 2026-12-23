@@ -1,6 +1,7 @@
 // The moving skeleton of one person. No three.js objects in here, just numbers.
 // Space: the person's own frame in metres, x right, y up, -z ahead, origin between the feet (or at the hip when sitting).
 // Every bone's rotation is stored as its change from the standing bind pose, so a bone at rest has the identity rotation.
+import { G as FALL } from './fall.js';          // BODY: an evening may have another gravity
 export const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const PI = Math.PI, damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), ease = t => t * t * (3 - 2 * t), seg = (t, a, b) => ease(clamp((t - a) / (b - a), 0, 1));
 
@@ -72,7 +73,7 @@ export const HAND_POSES = {
   pickup: { per: 1.4, side: 1, look: -.6, bow: .45, v: (m, t) => { const d = hump(t, 0, .4, .5, 1); return V([.13 - .03 * d, -.13 - .08 * d, -.44 - .16 * d], [-.15, -.55 - .4 * d, -.75], [-.45, -.75, .1], t > .42 ? 'can' : 'open'); } },
   climb: { per: 1.6, v: (m, t) => { const u = clamp(t / .75, 0, 1), e = u * u * (3 - 2 * u); return V([m * (.20 - .02 * e), .10 - .56 * e, -.40 + .13 * e], [-m * .12 * (1 + e * 3), .25 - .5 * e, -1], [0, -1, -.15], e < .55 ? 'claw' : 'press'); } },
   haul: { v: (m, t, T) => V([m * .20, -.19 + Math.sin(T * 1.6) * .005, -.43], [-m * .35, .15, -.95], [-m * .75, .62, 0], 'can') },
-  drag: { level: 1, look: -.75, bow: .35, v: m => V([m * .11, -.52, -.36], [-m * .15, -.85, -.5], [-m * .8, 0, .5], 'fist') },
+  drag: { level: 1, look: -.75, bow: .62, v: m => V([m * .11, -.52, -.36], [-m * .15, -.85, -.5], [-m * .8, 0, .5], 'fist') },
   drink: { per: 3, side: 1, v: (m, t) => { const u = hump(t, 0, .22, .78, 1); return V([.10 - .055 * u, -.21 + .135 * u, -.33 + .165 * u], [-.78, .25 + .1 * u, -.4], [-.45, .1, .75], 'can', { roll: u * .75 }); } },
   eat: { per: 1.5, side: 1, v: (m, t) => { const u = hump(t, .1, .4, .6, .9); return V([.09 - .05 * u, -.15 + .08 * u, -.34 + .17 * u], [-.65, .5, .1 * u - .5], [-.3, .1, .85], 'pinch'); } },
   teeth: { per: 1.3, v: (m, t) => { const u = clamp((t - .25) / .3, 0, 1); return m > 0 ? V([.035 + .05 * u, -.075 - .09 * u, -.15 - .10 * u], [-.7, .55, -.1], [-.35, .1, .85], 'pinch') : V([-.10, -.24, -.33], [.6, .2, -.7], [.3, .5, .7], 'pinch'); } },
@@ -109,18 +110,30 @@ const CAPS = [[HEAD, -1, .115, 'head'], [PELVIS, SPINE2, .165, 'body'], [SPINE2,
 
 // Things that are the same for everybody, worked out once from the pack.
 export function rigData(pack) {
-  const n = pack.bones.length, off = pack.bind.map((b, i) => pack.parents[i] < 0 ? b.slice() : sub(v3(), b, pack.bind[pack.parents[i]])), D = { n, bind: pack.bind, par: pack.parents, off, clips: pack.clips, hip: pack.hip, limb: [], hand: [] };
+  const n = pack.bones.length, off = pack.bind.map((b, i) => pack.parents[i] < 0 ? b.slice() : sub(v3(), b, pack.bind[pack.parents[i]])), D = { n, bind: pack.bind.map(b => b.slice()), par: pack.parents, off, clips: pack.clips, hip: pack.hip, limb: [], hand: [] };
   for (let s = 0; s < 2; s++) {
     const m = s ? 1 : -1, B = pack.bind, leg = { u: unit(sub(v3(), B[CALF[s]], B[THIGH[s]])), l: unit(sub(v3(), B[FOOT[s]], B[CALF[s]])), h: [1, 0, 0], lu: 0, ll: 0 }; leg.lu = len(off[CALF[s]]); leg.ll = len(off[FOOT[s]]); leg.hu = ortho([1, 0, 0], leg.u); leg.hl = ortho([1, 0, 0], leg.l);
     const arm = { u: unit(sub(v3(), B[FORE[s]], B[ARM[s]])), l: unit(sub(v3(), B[HAND[s]], B[FORE[s]])) }; arm.lu = len(off[FORE[s]]); arm.ll = len(off[HAND[s]]); arm.hu = unit(cross(v3(), arm.u, arm.l)); arm.hl = arm.hu.slice(); D.limb[s] = { leg, arm };
     const F = FINGER[s], dir = unit(sub(v3(), B[F + 6], B[HAND[s]])), ac = unit(sub(v3(), B[F + 3], B[F + 12])), palm = cross(v3(), dir, ac); if (s) { palm[0] *= -1; palm[1] *= -1; palm[2] *= -1; } ortho(palm, dir); const curl = unit(cross(v3(), dir, palm)), t = unit(sub(v3(), B[F + 2], B[F])), tc = unit(cross(v3(), t, palm));
     D.hand[s] = { dir, palm, curl, thumb: tc, side: m };
   }
-  return D;
+  // sizes against the middle man: k legs (the clips' hips and steps), fat of trunk, limbs and head for what bullets meet
+  D.k = pack.k || 1; D.fat = pack.fat || { body: 1, limb: 1, head: 1 }; return D;
 }
+// Another body for a skeleton that is already moving: everything is written into the same arrays. bones = 57 heads of the bind pose, one after the other.
+export function reshape(D, pack, bones, k = 1, fat) {
+  const N = rigData({ ...pack, bind: pack.bind.map((b, i) => [bones[i * 3], bones[i * 3 + 1], bones[i * 3 + 2]]), k, fat }), into = (o, n) => { for (const q in n) { if (Array.isArray(n[q]) && Array.isArray(o[q])) into(o[q], n[q]); else if (n[q] && typeof n[q] === 'object') into(o[q], n[q]); else o[q] = n[q]; } };
+  for (const q of ['bind', 'off', 'limb', 'hand']) into(D[q], N[q]); D.k = N.k; D.fat = N.fat;
+}
+// How somebody walks. stride: length of his steps, sway: hips from side to side, bounce, toe: feet turned out (radians), wide: feet apart (metres), slump: rounded back, arms: how far they swing, chin: head down, limp 0..1
+export const GAITS = {
+  plain: { stride: 1, sway: 0, bounce: 0, toe: 0, wide: 0, slump: 0, arms: 1, chin: 0, limp: 0 }, soldier: { stride: 1.04, sway: 0, bounce: -.004, toe: .03, wide: .01, slump: -.05, arms: .8, chin: -.03, limp: 0 }, heavy: { stride: .90, sway: .045, bounce: .004, toe: .2, wide: .035, slump: -.03, arms: .8, chin: 0, limp: 0 },
+  old: { stride: .84, sway: .02, bounce: -.006, toe: .12, wide: .02, slump: .17, arms: .55, chin: .06, limp: .08 }, young: { stride: 1.06, sway: .012, bounce: .012, toe: .02, wide: -.005, slump: .06, arms: 1.25, chin: .04, limp: 0 }, woman: { stride: .97, sway: .035, bounce: .002, toe: .02, wide: -.022, slump: -.02, arms: .9, chin: 0, limp: 0 },
+  farmer: { stride: .95, sway: .03, bounce: 0, toe: .14, wide: .03, slump: .10, arms: .8, chin: .03, limp: 0 }, knee: { stride: .9, sway: .03, bounce: 0, toe: .1, wide: .015, slump: .06, arms: .9, chin: .02, limp: .3 }, slouch: { stride: .93, sway: .015, bounce: 0, toe: .06, wide: .005, slump: .14, arms: .7, chin: .12, limp: 0 }, brisk: { stride: .98, sway: .01, bounce: .006, toe: .03, wide: 0, slump: 0, arms: 1.15, chin: 0, limp: 0 },
+};
 
 export const newPose = () => ({ moveX: 0, moveZ: 0, crouch: 0, prone: 0, aim: 0, pitch: 0, yaw: 0, lean: 0, reload: 0, sit: 0, wheel: 0, look: 0, lookPitch: 0, scan: 0, relax: 0, hurt: 0, seat: 0, floor: 0, recline: .5, hang: 0 });
-export function createRig(D, env, pose = newPose()) {
+export function createRig(D, env, pose = newPose(), style = { ...GAITS.plain }) {
   const { n, bind, par, off, clips } = D, hip = D.hip, lq = [], wq = [], wp = [], aq = [];
   for (let i = 0; i < n; i++) { lq.push(q4()); wq.push(q4()); wp.push(bind[i].slice()); aq.push(q4()); }
   const S = { crouch: 0, prone: 0, aim: 0, sit: 0, vx: 0, vz: 0, run: 0, relax: 0, phase: Math.random(), hipYaw: 0, stride: 0, back: false, gait: 0, t: Math.random() * 100, idleT: Math.random() * 15, pel: 0, tilt: 0, bank: 0, yawRate: 0, lastYaw: null, breath: Math.random() * 6, blink: 2, blinkT: 0, sacX: 0, sacY: 0, sacT: 0, pitch: 0, yaw: 0, hold: 0, ledge: 0, floor: 0, recline: .5, bent: 0, tend: 0, bow: 0, view: false };
@@ -132,6 +145,7 @@ export function createRig(D, env, pose = newPose()) {
   const wheel = { x: 0, y: .34, z: -.44, r: .185, tilt: .5, on: true }; let dead = null;
   const T = v3(), U = v3(), W = v3(), X = v3(), Y = v3(), Z = v3(), E = v3(), G = q4(), H = q4(), K = q4(), L = q4(), M = q4(), pelvisP = v3(), eye = v3(), clipP = v3();
 
+  const REST = [q4(), q4()];
   // ---- clips ----
   const acc = Array.from({ length: 22 }, q4); let accW = 0;
   function clear() { for (const a of acc) setq(a, 0, 0, 0, 0); set(clipP, 0, 0, 0); accW = 0; }
@@ -163,9 +177,9 @@ export function createRig(D, env, pose = newPose()) {
     // where the clip wants each foot, measured under an unturned pelvis
     set(wp[PELVIS], clipP[0], clipP[1], clipP[2]); for (let k = 0; k < 4; k++) wq[PELVIS][k] = lq[PELVIS][k]; const kneel = S.crouch * idle * (1 - S.prone);
     for (let i = 0; i < 2; i++) { fk(THIGH[i]); fk(CALF[i]); fk(FOOT[i]); const f = wp[FOOT[i]], o = feet[i], m = i ? 1 : -1; let x = f[0], z = f[2] * (1 - .24 * S.crouch * (1 - idle)), y = f[1];
-      const ready = idle * (gun.on ? 1 - S.relax : .15) * (1 - kneel); x += m * .035 * ready; z += (i ? .11 : -.13) * ready * (gun.pistol ? .5 : 1); x += kneel * (i ? .04 : -.05); z += kneel * (i ? .3 : -.24); y += kneel * (i ? .085 : 0);
+      const ready = idle * (gun.on ? 1 - S.relax : .15) * (1 - kneel); x += m * (.035 * ready + style.wide); z += (i ? .11 : -.13) * ready * (gun.pistol ? .5 : 1); x += kneel * (i ? .04 : -.05); z += kneel * (i ? .3 : -.24); y += kneel * (i ? .085 : 0);
       const hy = S.hipYaw, sy = S.stride, tx = x * Math.cos(hy) + z * Math.sin(sy), tz = -x * Math.sin(hy) + z * Math.cos(sy); fp[i][0] = tx; fp[i][1] = y; fp[i][2] = tz;
-      mul(fq[i], ry(Q1, hy * .35 + sy * .65 + (kneel ? 0 : -m * .06 * ready)), wq[FOOT[i]]); if (kneel > .01 && i) mul(fq[i], rx(Q2, -.75 * kneel), fq[i]);
+      mul(fq[i], ry(Q1, hy * .35 + sy * .65 + (kneel ? 0 : -m * (.06 * ready + style.toe))), wq[FOOT[i]]); if (kneel > .01 && i) mul(fq[i], rx(Q2, -.75 * kneel), fq[i]);
       // plant the ball of the foot in the world, so the heel can roll up off the ground around it
       rot(T, fq[i], off[TOE[i]]); const bx = tx + T[0], bz = tz + T[2], wx = root.x + bx * c + bz * s, wz = root.z - bx * s + bz * c, yaw = root.yaw; if (!o.ready) { o.x = wx; o.z = wz; o.yaw = yaw; o.ready = true; o.locked = false; o.step = 1; }
       let lift = 0; if (S.gait < .5) { // standing: feet stay put until they are too far from home, then take a step
@@ -231,11 +245,11 @@ export function createRig(D, env, pose = newPose()) {
     if (work.stow > .01) { const w = ease(work.stow); rot(T, wq[SPINE2], set(U, .1, -.55, -.12)); for (let k = 0; k < 3; k++) gp[k] += (wp[SPINE2][k] + T[k] - gp[k]) * w * .8; mul(gq, gq, rx(H, -.9 * w)); }
     if (S.prone > .3) gp[1] = Math.max(gp[1], .1); for (let k = 0; k < 3; k++) gun.p[k] = gp[k]; for (let k = 0; k < 4; k++) gun.q[k] = gq[k];
   }
-  const REACH = Math.hypot(...sub(v3(), bind[FORE[0]], bind[ARM[0]])) + Math.hypot(...sub(v3(), bind[HAND[0]], bind[FORE[0]])) + .035;
+  const armLong = () => D.limb[0].arm.lu + D.limb[0].arm.ll + .035;
   function gunHands() {
     const rl = S.reload; rot(T, gun.q, set(U, .002, .022, -.008)); set(X, gun.p[0] + T[0], gun.p[1] + T[1], gun.p[2] + T[2]); handAt(1, gun.q, X, -.1, -.1, -1, -1, 0, .1, .07, .032);
     // left hand: fore-end, or the reload: magazine out, down to the pouch, back in, slap the catch
-    rot(T, gun.q, gun.fore); set(X, gun.p[0] + T[0], gun.p[1] + T[1], gun.p[2] + T[2]); const slide = f => { rot(T, gun.q, set(U, gun.fore[0], gun.fore[1], gun.fore[2] * f)); set(X, gun.p[0] + T[0], gun.p[1] + T[1], gun.p[2] + T[2]); return Math.hypot(X[0] - wp[ARM[0]][0], X[1] - wp[ARM[0]][1], X[2] - wp[ARM[0]][2]) > REACH; };
+    rot(T, gun.q, gun.fore); set(X, gun.p[0] + T[0], gun.p[1] + T[1], gun.p[2] + T[2]); const slide = f => { rot(T, gun.q, set(U, gun.fore[0], gun.fore[1], gun.fore[2] * f)); set(X, gun.p[0] + T[0], gun.p[1] + T[1], gun.p[2] + T[2]); return Math.hypot(X[0] - wp[ARM[0]][0], X[1] - wp[ARM[0]][1], X[2] - wp[ARM[0]][2]) > armLong(); };
     const f0 = 1 - .4 * S.prone; if (!gun.pistol && slide(f0)) { let lo = .45, hi = f0; for (let k = 0; k < 7; k++) { const f = (lo + hi) / 2; if (slide(f)) hi = f; else lo = f; } slide(lo); } // a short arm holds nearer the magazine
     if (gun.pistol) { rot(T, gun.q, set(U, -.012, -.02, -.012)); set(X, gun.p[0] + T[0], gun.p[1] + T[1], gun.p[2] + T[2]); }
     if (rl > 0 && rl < 1) { rot(T, gun.q, gun.mag); set(Y, gun.p[0] + T[0], gun.p[1] + T[1], gun.p[2] + T[2]); ry(M, S.hipYaw); rot(T, M, set(U, -.2, .1, -.1)); set(Z, wp[PELVIS][0] + T[0], wp[PELVIS][1] + T[1], wp[PELVIS][2] + T[2]);
@@ -267,7 +281,7 @@ export function createRig(D, env, pose = newPose()) {
   function workHands(dt, base, PRr, PLl) {
     work.base = base; work.at = ht; work.k[0] = work.k[1] = 0; work.kick = 0; work.roll[0] = work.roll[1] = 0; let lead = 1; ry(ly, S.yaw); mul(hv, ly, rx(H, S.pitch)); rot(T, hv, set(U, 0, 0, -.09)); if (api.view) set(cam, vue[0], vue[1], vue[2]); else set(cam, vue[0] + T[0], vue[1] + T[1] + .03, vue[2] + T[2]); if (S.bow > .01) { cam[0] += Math.sin(S.yaw) * S.bow * .35; cam[1] -= S.bow * .36; cam[2] += Math.cos(S.yaw) * S.bow * .35; } for (const e of work.list) { const d = HAND_POSES[e.name]; if (d.lead && e.k > .3) lead = d.lead; e.clock = (e.clock + dt / (d.per || 1)) % 1; }
     for (const s of lead < 0 ? [0, 1] : [1, 0]) { const m = s ? 1 : -1; for (const e of work.list) { const d = HAND_POSES[e.name]; if (e.k < .002 || d.side && d.side !== m && !e.side || e.side && e.side !== m) continue; let h = d.v(e.side && d.side && e.side !== d.side ? d.side : m, e.t ?? e.clock, S.t, onBody); if (e.side && d.side && e.side !== d.side && h.p && h.b === undefined) h = { ...h, p: [-h.p[0], h.p[1], h.p[2]], d: [-h.d[0], h.d[1], h.d[2]], n: [-h.n[0], h.n[1], h.n[2]] }; putHand(s, h, e.k, d.level); }
-      const r = work.far[s]; if (r && r.k > .002) putHand(s, r, r.k);
+      const r = work.far[s]; let off = 0; /* THIRD: who throws lets go of the gun with that hand */ for (const e of work.list) if (e.name === 'throw' && (e.side || 1) === m) off = e.k; if (r && r.k * (1 - off) > .002) putHand(s, r, r.k * (1 - off));
       const w = base[s] ? 1 : work.k[s]; if (w > .001 || !base[s]) { const P0 = s ? PRr : PLl, k = work.k[s]; ry(M, S.chestYaw); rot(PO, M, set(T, m * .8, -1, .25)); for (let j = 0; j < 3; j++) PO[j] = P0[j] * (1 - k) + PO[j] * k; arm(s, w, PO); } }
   }
 
@@ -286,20 +300,24 @@ export function createRig(D, env, pose = newPose()) {
     // ---- gait ----
     S.gait = damp(S.gait, spd > .12 ? 1 : 0, 9, dt); clear(); const mv = clamp(spd / .55, 0, 1) * clamp(S.gait * 1.6, 0, 1), idle = 1 - mv;
     if (spd > .1) { const a = Math.atan2(-S.vx, -S.vz); if (S.back ? Math.abs(a) < 1.65 : Math.abs(a) > 1.95) S.back = !S.back; const b = S.back ? wrap(a + PI) : a; S.stride += wrap(b - S.stride) * (1 - Math.exp(-12 * dt)); } else S.stride = damp(S.stride, 0, 8, dt);
-    S.hipYaw = damp(S.hipYaw, clamp(S.stride * .55, -.8, .8) - (gun.on && !gun.pistol ? .14 * S.aim + .12 * (1 - S.relax) * idle : 0), 12, dt); let i = 0, stride = 0; const v = clamp(spd, GAIT[0][1], GAIT[5][1]); while (i < 4 && GAIT[i + 1][1] < v) i++; const u = clamp((v - GAIT[i][1]) / (GAIT[i + 1][1] - GAIT[i][1]), 0, 1), limp = p.hurt * mv;
-    if (mv > .001) { add(GAIT[i][0], S.phase, mv * (1 - u) * (1 - limp)); add(GAIT[i + 1][0], S.phase, mv * u * (1 - limp)); if (limp > .01) add('hurt', S.phase, limp); stride = (GAIT[i][2] * (1 - u) + GAIT[i + 1][2] * u) * (1 - limp) + clips.hurt.dist * .5 * limp; const big = u > .5 ? GAIT[i + 1][0] : GAIT[i][0]; for (let s = 0; s < 2; s++) S.plant[s] = planted(big, S.phase, s); S.phase += (S.back ? -1 : 1) * spd / Math.max(stride * (1 - .24 * S.crouch) * clamp(spd / GAIT[0][1], .62, 1), .1) * dt; S.phase -= Math.floor(S.phase); }
+    S.hipYaw = damp(S.hipYaw, clamp(S.stride * .55, -.8, .8) - (gun.on && !gun.pistol ? .14 * S.aim + .12 * (1 - S.relax) * idle : 0), 12, dt); let i = 0, stride = 0; const v = clamp(spd, GAIT[0][1], GAIT[5][1]); while (i < 4 && GAIT[i + 1][1] < v) i++; const u = clamp((v - GAIT[i][1]) / (GAIT[i + 1][1] - GAIT[i][1]), 0, 1), limp = Math.max(p.hurt, style.limp * (1 - S.run)) * mv;
+    if (mv > .001) { add(GAIT[i][0], S.phase, mv * (1 - u) * (1 - limp)); add(GAIT[i + 1][0], S.phase, mv * u * (1 - limp)); if (limp > .01) add('hurt', S.phase, limp); stride = ((GAIT[i][2] * (1 - u) + GAIT[i + 1][2] * u) * (1 - limp) + clips.hurt.dist * .5 * limp) * D.k * (1 + (style.stride - 1) * (1 - S.run)); const big = u > .5 ? GAIT[i + 1][0] : GAIT[i][0]; for (let s = 0; s < 2; s++) S.plant[s] = planted(big, S.phase, s); S.phase += (S.back ? -1 : 1) * spd / Math.max(stride * (1 - .24 * S.crouch) * clamp(spd / GAIT[0][1], .62, 1), .1) * dt; if (p.step !== undefined && !S.back && spd > .5) { let e = p.step + .04 - S.phase; e -= Math.round(e); S.phase += e * (1 - Math.exp(-4 * dt)); } /* THIRD: the player's boots land when his steps are heard */ S.phase -= Math.floor(S.phase); }
     if (idle > .001) { S.idleT += dt; add('idle2', S.idleT / 15.5, idle); } const scale = clamp(spd / GAIT[0][1], .62, 1);
-    for (let k = 0; k < 22; k++) { const o = lq[k], q = acc[k]; setq(o, q[0], q[1], q[2], q[3]); nq(o); } if (accW > 0) for (let k = 0; k < 3; k++) clipP[k] /= accW;
-    const sit = S.sit, breath = Math.sin(S.breath) * (.006 + .008 * S.run);
+    for (let k = 0; k < 22; k++) { const o = lq[k], q = acc[k]; setq(o, q[0], q[1], q[2], q[3]); nq(o); } if (accW > 0) for (let k = 0; k < 3; k++) clipP[k] *= D.k / accW; 
+    // his own way of swinging the arms: less or more than the clip, about where they are on average
+    for (let s = 0; s < 2; s++) { mix(REST[s], REST[s], lq[ARM[s]], 1 - Math.exp(-1.5 * dt)); if (style.arms !== 1 && mv > .01) mix(lq[ARM[s]], lq[ARM[s]], REST[s], clamp((1 - style.arms) * .8, -.3, .8) * mv * (1 - S.aim)); }
+
+    const sit = S.sit, worn = S.view ? 0 : S.worn = damp(S.worn || 0, p.tired || 0, 1.2, dt), kilo = S.view ? 0 : S.kilo = damp(S.kilo || 0, p.kilo || 0, 1.5, dt), breath = Math.sin(S.breath) * (.006 + .008 * S.run + .016 * worn); S.breath += worn * dt * 2.2; /* THIRD: out of breath he heaves and bends, a heavy pack pulls him forward, cold draws the shoulders up (p.tired, p.kilo, p.cold: 0..1, seen from outside only) */
     if (sit < .5) legs(dt, spd * (scale > 0 ? 1 : 1), idle, root, near && S.prone < .9);
 
     // ---- hips and back ----
     const lean = clamp((spd - 1.2) * .045, 0, .21) * (S.back ? -.4 : 1), kneel = low * idle, scan = p.scan * Math.sin(S.t * .55) * .7 + p.scan * Math.sin(S.t * .23 + 1) * .35;
-    pelvisP[0] = clipP[0] * Math.cos(S.hipYaw); pelvisP[1] = clipP[1] - low * (.25 + .11 * idle) - S.aim * .025; pelvisP[2] = clipP[2] + low * .06 * mv + kneel * .03; const drop = Math.min(feet[0].gy, feet[1].gy); pelvisP[1] += drop * .75 + (feet[0].gy + feet[1].gy) * .125;
+    pelvisP[0] = clipP[0] * Math.cos(S.hipYaw); pelvisP[1] = clipP[1] - low * (.25 + .11 * idle) * D.k + style.bounce * Math.abs(Math.sin(S.phase * PI * 2)) * mv - S.aim * .025; pelvisP[2] = clipP[2] + low * .06 * mv + kneel * .03; const drop = Math.min(feet[0].gy, feet[1].gy); pelvisP[1] += drop * .75 + (feet[0].gy + feet[1].gy) * .125;
     { let w = 0; if (!S.view) for (const e of work.list) w = Math.max(w, e.k * (HAND_POSES[e.name].bow || 0)); S.bow = damp(S.bow, w, 6, dt); } // others bend over what they do; in first person the camera does that
-    const torsoYaw = S.yaw * (.55 + .35 * S.aim) - (gun.on && !gun.pistol ? .3 * S.aim + .1 * (1 - S.relax) : 0) + (S.aim < .5 ? (p.look + scan) * .25 : 0), back = -S.bow - lean - low * (.30 + .2 * mv) - S.aim * .1 - (gun.heavy ? .05 : 0), up = S.pitch * S.aim * .45 + (1 - S.aim) * clamp(S.pitch, -.6, .5) * .2, side = -S.bank * .8 - p.lean * .3;
-    for (let k = 0; k < 4; k++) wq[PELVIS][k] = lq[PELVIS][k]; mul(wq[PELVIS], rz(Q1, S.bank * .6), wq[PELVIS]); mul(wq[PELVIS], rx(Q1, back * .35), wq[PELVIS]); mul(wq[PELVIS], ry(Q1, S.hipYaw), wq[PELVIS]);
-    if (sit > .01) { pelvisP[0] *= 1 - sit; pelvisP[1] += (.015 + (p.seat || 0) - pelvisP[1]) * sit; pelvisP[2] *= 1 - sit; if (p.seat) pelvisP[2] += .14 * sit; mix(wq[PELVIS], wq[PELVIS], rx(Q1, .3), sit); }
+    /* THIRD: lame: over the bad leg the hip gives and the body tips to that side, quickly over to the good one */ const lame = S.view ? 0 : (p.hurt || 0) * mv, badly = p.limpSide === 'L' ? -1 : 1, onBad = lame > .01 ? Math.pow(Math.max(0, Math.sin((S.phase - (badly < 0 ? 0 : .5)) * PI * 2)), .8) : 0; pelvisP[1] -= .055 * lame * onBad; pelvisP[0] += badly * .02 * lame * onBad;
+    const torsoYaw = S.yaw * (.55 + .35 * S.aim) - (gun.on && !gun.pistol ? .3 * S.aim + .1 * (1 - S.relax) : 0) + (S.aim < .5 ? (p.look + scan) * .25 : 0), back = -S.bow - lean - style.slump * (1 - S.aim) * (1 - S.run * .5) - low * (.30 + .2 * mv) - S.aim * .1 - (gun.heavy ? .05 : 0) - lame * (.05 + .07 * onBad) - (worn * .10 * idle + worn * .05 + kilo * .13) * (1 - S.aim * .7), up = S.pitch * S.aim * .45 + (1 - S.aim) * clamp(S.pitch, -.6, .5) * .2, side = -S.bank * .8 - p.lean * .3 - badly * lame * (.17 * onBad - .03);
+    for (let k = 0; k < 4; k++) wq[PELVIS][k] = lq[PELVIS][k]; mul(wq[PELVIS], rz(Q1, S.bank * .6 + style.sway * Math.sin(S.phase * PI * 2) * mv * (1 - S.run * .6)), wq[PELVIS]); mul(wq[PELVIS], rx(Q1, back * .35), wq[PELVIS]); mul(wq[PELVIS], ry(Q1, S.hipYaw), wq[PELVIS]);
+    if (sit > .01) { pelvisP[0] *= 1 - sit; pelvisP[1] += (.015 + (p.seat || 0) - (p.duck || 0) - pelvisP[1]) * sit; /* THIRD: duck = how far he slides down in the seat to fit under a low roof */ pelvisP[2] *= 1 - sit; if (p.seat) pelvisP[2] += .14 * sit; mix(wq[PELVIS], wq[PELVIS], rx(Q1, .3), sit); }
     if (sit < .5) solveLegs(dt); else for (let k = 0; k < 3; k++) wp[PELVIS][k] = pelvisP[k];
     // each vertebra turns a little further from the hips to the chest; the clip's own sway is kept underneath
     setq(M, 0, 0, 0, 1); for (let k = 0; k < 4; k++) M[k] = lq[PELVIS][k];
@@ -307,16 +325,16 @@ export function createRig(D, env, pose = newPose()) {
       mul(wq[b], rz(Q1, side * f + spring.fx * f + S.bank * .5 * (1 - f)), wq[b]); mul(wq[b], rx(Q1, (back + up) * (.35 + .65 * f) + spring.fz * f + (b > 1 ? breath * .6 : 0) + sit * (.3 - .22 * f) - (b === 3 ? spring.kick * -.02 : 0)), wq[b]); mul(wq[b], ry(Q1, S.hipYaw * (1 - f) * (1 - sit) + torsoYaw * f * (1 - sit * .8)), wq[b]); chain(b); }
     S.chestYaw = torsoYaw; S.chestPitch = (back + up) * .8 + spring.fz + sit * .1;
     // head: eyes stay level and on the target, cheek on the stock when aiming
-    const lookYaw = clamp(S.yaw + (S.aim > .5 ? 0 : p.look + scan), -1.45, 1.45), lookPitch = clamp(S.pitch * (S.aim * .75 + .75 * (1 - S.aim)) + p.lookPitch - S.bow * .7, -.95, .8), cheek = gun.pistol ? .25 : 1;
+    const lookYaw = clamp(S.yaw + (S.aim > .5 ? 0 : p.look + scan), -1.45, 1.45), lookPitch = clamp(-style.chin * (1 - S.aim) * (S.view ? 0 : 1) + S.pitch * (S.aim * .75 + .75 * (1 - S.aim)) + p.lookPitch - S.bow * .7, -.95, .8), cheek = gun.pistol ? .25 : 1;
     const nk = (S.aim * .17 * cheek) + low * .05 + S.run * .12; ry(Q1, torsoYaw * .5 + lookYaw * .5); mul(Q1, Q1, rx(Q2, back * .5 + up * .8 - nk + lookPitch * .3 + breath)); mul(Q1, Q1, rz(Q2, -S.aim * .24 * cheek + side * .5)); for (let k = 0; k < 4; k++) wq[NECK][k] = Q1[k]; chain(NECK);
     ry(Q1, lookYaw + S.aim * .1 * cheek); mul(Q1, Q1, rx(Q2, lookPitch - S.aim * .1 * cheek - S.run * .03 + spring.fz * .7)); mul(Q1, Q1, rz(Q2, -S.aim * .4 * cheek + side * .4 + spring.fx * .8)); mul(M, M, lq[NECK]); mul(M, M, lq[HEAD]); mix(wq[HEAD], Q1, mul(Q2, Q1, M), .35 * (1 - S.aim)); chain(HEAD);
     if (S.prone > .001) prone(dt, spd, root); if (sit > .01) seated(dt); else if (S.prone < .999) { if (S.prone < .001) bendLegs(); else { for (let s = 0; s < 2; s++) for (const b of [THIGH[s], CALF[s], FOOT[s], TOE[s]]) for (let k = 0; k < 4; k++) aq[b][k] = wq[b][k]; bendLegs(); for (let s = 0; s < 2; s++) for (const b of [THIGH[s], CALF[s], FOOT[s], TOE[s]]) { mix(wq[b], wq[b], aq[b], ease(S.prone)); chain(b); } } }
-    if (S.floor > .003) onFloor(dt);
+    if (S.floor > .003) onFloor(dt); if (p.deed) deed(p.deed); /* THIRD: climbing, vaulting, swimming, sliding, falling: src/player/limbs.js */
     // eyes sit in the head; the right one does the aiming
     for (let s = 0; s < 2; s++) chain(EYE[s]); const ew = .5 + .5 * clamp(S.aim * (gun.pistol ? .6 : 1), 0, 1); for (let k = 0; k < 3; k++) eye[k] = wp[EYE[0]][k] * (1 - ew) + wp[EYE[1]][k] * ew; rot(T, wq[HEAD], set(U, 0, 0, -.012)); for (let k = 0; k < 3; k++) eye[k] += T[k]; { const v = api.view; for (let k = 0; k < 3; k++) vue[k] = v ? v[k] : eye[k]; }
     // shoulders and arms
     let busy = false; { const l = work.list; for (let i = l.length - 1; i >= 0; i--) { const e = l[i]; e.k = e.rate ? damp(e.k, e.to, e.rate, dt) : e.to; if (e.to <= 0 && e.k < .004) l.splice(i, 1); else busy = true; } let st = 0; for (const e of l) { const d = HAND_POSES[e.name]; if ((e.side || d.side) !== -1) st = Math.max(st, e.k); } for (const r of work.far) if (r) { r.k = r.rate ? damp(r.k, r.to, r.rate, dt) : r.to; if (r.k > .002) busy = true; } if (work.far[1]) st = Math.max(st, work.far[1].k); work.stow = st; }
-    for (let s = 0; s < 2; s++) { const m = s ? 1 : -1, w = gun.on ? (.12 + .2 * S.aim) * (1 - S.sit) : 0; mul(wq[CLAV[s]], wq[SPINE2], lq[CLAV[s]]); if (w) { ry(Q1, S.chestYaw + m * w); mul(Q1, Q1, rz(Q2, m * (.05 + .1 * S.aim) + breath)); mix(wq[CLAV[s]], wq[CLAV[s]], Q1, .8); } chain(CLAV[s]); fk(ARM[s]); }
+    for (let s = 0; s < 2; s++) { const m = s ? 1 : -1, w = gun.on ? (.12 + .2 * S.aim) * (1 - S.sit) : 0; mul(wq[CLAV[s]], wq[SPINE2], lq[CLAV[s]]); if (p.cold > .02 && !S.view) mul(wq[CLAV[s]], wq[CLAV[s]], rz(Q1, m * p.cold * (.16 + .012 * Math.sin(S.t * 61 + s) * Math.max(0, Math.sin(S.t * 1.7))))); if (w) { ry(Q1, S.chestYaw + m * w); mul(Q1, Q1, rz(Q2, m * (.05 + .1 * S.aim) + breath)); mix(wq[CLAV[s]], wq[CLAV[s]], Q1, .8); } chain(CLAV[s]); fk(ARM[s]); }
     if (gun.on && sit < .5) { holdGun(dt); gunHands(); ry(M, S.chestYaw); rot(PR, M, set(T, .75 - .35 * S.prone, -1 + .3 * S.run, .5)); rot(PL, M, set(T, -.55 + .3 * S.prone, -1, .1)); if (busy) workHands(dt, [1, 1], PR, PL); else { arm(1, 1, PR); arm(0, 1, PL); } }
     else if (sit > .5) { if (pose.wheel === null || !wheel.on) lapHands(); else wheelHands(); set(PR, .75, -1, .25); set(PL, -.75, -1, .25); if (busy) workHands(dt, [1, 1], PR, PL); else { arm(1, 1, PR); arm(0, 1, PL); } }
     else { // empty hands keep the clip's swing, turned with the body
@@ -332,7 +350,7 @@ export function createRig(D, env, pose = newPose()) {
   // flat on the ground, up on the elbows, following the slope
   function prone(dt, spd, root) {
     const w = ease(clamp(S.prone, 0, 1)), c = Math.cos(root.yaw), s = Math.sin(root.yaw), g = env.ground, a = g(root.x - s * .8, root.z - c * .8), b = g(root.x + s * .9, root.z + c * .9); S.tilt = damp(S.tilt, clamp(Math.atan2(a - b, 1.7), -.6, .6), 8, dt); const mid = (a + b) / 2 - root.y;
-    rx(L, S.tilt); const crawl = Math.sin(S.phase * PI * 2) * clamp(spd * 1.4, 0, 1); set(T, 0, .118, .42); rot(U, L, T); for (let k = 0; k < 3; k++) wp[PELVIS][k] += (U[k] + (k === 1 ? mid : 0) - wp[PELVIS][k]) * w;
+    rx(L, S.tilt); const crawl = Math.sin(S.phase * PI * 2) * clamp(spd * 1.4, 0, 1); set(T, 0, .118 + (D.fat.body - 1) * .06, .42); rot(U, L, T); for (let k = 0; k < 3; k++) wp[PELVIS][k] += (U[k] + (k === 1 ? mid : 0) - wp[PELVIS][k]) * w;
     const put = (i, pitch, yaw, roll) => { rx(Q1, pitch); mul(Q1, Q1, rz(Q2, yaw)); mul(Q1, Q1, ry(Q3, roll)); mul(Q1, L, Q1); mix(wq[i], wq[i], Q1, w); };
     put(PELVIS, -1.53, crawl * .1, crawl * .12); put(SPINE, -1.42, crawl * .06, crawl * .06); chain(SPINE); put(SPINE1, -1.28, 0, 0); chain(SPINE1); put(SPINE2, -1.13, -crawl * .05, 0); chain(SPINE2); put(NECK, -.55, 0, 0); chain(NECK);
     ry(Q1, S.yaw + pose.look * (1 - S.aim)); mul(Q1, Q1, rx(Q2, S.pitch * .8 - .06)); mul(Q1, Q1, rz(Q2, -S.aim * .16)); mix(wq[HEAD], wq[HEAD], Q1, w); chain(HEAD);
@@ -345,6 +363,14 @@ export function createRig(D, env, pose = newPose()) {
     put(PELVIS, r * .9 + .12); put(SPINE, r * .95 - .02); chain(SPINE); put(SPINE1, r - .10); chain(SPINE1); put(SPINE2, r - .18 + pull); chain(SPINE2); put(NECK, r * .55 - .12); chain(NECK); ry(Q1, pose.look + S.yaw * .5); mul(Q1, Q1, rx(Q2, r * .3 - .12 + pose.lookPitch + S.pitch * .55)); mul(Q1, Q1, rz(Q2, .08)); mix(wq[HEAD], wq[HEAD], Q1, w); chain(HEAD);
     for (let s = 0; s < 2; s++) { const m = s ? 1 : -1, L4 = [THIGH[s], CALF[s], FOOT[s], TOE[s]]; for (const b of L4) for (let k = 0; k < 4; k++) aq[b][k] = wq[b][k]; chain(THIGH[s]); const up = s ? S.bent : 1 - S.bent; set(X, m * (.12 + .08 * up), .075, -.70 + (.28 - r * .16) * up); for (let k = 0; k < 3; k++) fp[s][k] = X[k]; set(POLE, m * .3, 1, -.15); reach(D.limb[s].leg, THIGH[s], CALF[s], FOOT[s], fp[s], POLE, false); rx(wq[FOOT[s]], 1.15 - .9 * up); mul(wq[FOOT[s]], ry(Q1, -m * .5), wq[FOOT[s]]); for (let k = 0; k < 4; k++) wq[TOE[s]][k] = wq[FOOT[s]][k]; for (const b of L4) { mix(wq[b], aq[b], wq[b], w); chain(b); } }
     S.chestYaw *= 1 - w; S.chestPitch += (r - S.chestPitch) * w;
+  }
+  // THIRD: hips, back and legs somewhere else than on the ground, worked out by src/player/limbs.js in the space of his root
+  function deed(d) {
+    const w = clamp(d.k, 0, 1); if (w < .004) return; for (let s = 0; s < 2; s++) for (const b of [THIGH[s], CALF[s], FOOT[s], TOE[s]]) for (let k = 0; k < 4; k++) aq[b][k] = wq[b][k];
+    for (let k = 0; k < 3; k++) wp[PELVIS][k] += (d.pel[k] * (k === 1 ? D.k : 1) - wp[PELVIS][k]) * w; const put = (b, a, f) => { ry(Q1, d.turn * f + S.yaw * .5 * f); mul(Q1, Q1, rx(Q2, a)); mul(Q1, Q1, rz(Q2, d.roll * (1 - f * .6))); mix(wq[b], wq[b], Q1, w); if (b !== PELVIS) chain(b); };
+    if (w > .01) { put(PELVIS, d.tilt, 0); chain(SPINE); put(SPINE, d.tilt + d.bend * .3, .3); chain(SPINE1); put(SPINE1, d.tilt + d.bend * .7, .6); chain(SPINE2); put(SPINE2, d.tilt + d.bend, 1); const a = d.tilt + d.bend; chain(NECK); ry(Q1, (S.yaw + pose.look) * .5); mul(Q1, Q1, rx(Q2, a * .5 + d.head * .3)); mix(wq[NECK], wq[NECK], Q1, w); chain(HEAD); ry(Q1, S.yaw + pose.look); mul(Q1, Q1, rx(Q2, a * .22 + d.head * .5)); mix(wq[HEAD], wq[HEAD], Q1, w); }
+    for (let s = 0; s < 2; s++) { chain(THIGH[s]); set(fp[s], d.feet[s][0], d.feet[s][1], d.feet[s][2]); set(POLE, d.pole[s][0], d.pole[s][1], d.pole[s][2]); reach(D.limb[s].leg, THIGH[s], CALF[s], FOOT[s], fp[s], POLE, false); rx(wq[FOOT[s]], -d.toe[s]); mul(wq[FOOT[s]], ry(Q1, -(s ? 1 : -1) * .12), wq[FOOT[s]]); for (let k = 0; k < 4; k++) wq[TOE[s]][k] = wq[FOOT[s]][k]; for (const b of [THIGH[s], CALF[s], FOOT[s], TOE[s]]) { mix(wq[b], aq[b], wq[b], w); chain(b); } }
+    S.chestYaw += (d.turn + S.yaw * .5 - S.chestYaw) * w; S.chestPitch += (d.tilt + d.bend - S.chestPitch) * w;
   }
   function seated() { for (let s = 0; s < 2; s++) { const m = s ? 1 : -1; chain(THIGH[s]); if (pose.seat) set(X, m * .14, .09, -.27 - (s ? .06 : -.08)); else set(X, m * .15 + (s ? -.03 : 0), -.31, -.68 - (s ? .04 : 0)); for (let k = 0; k < 3; k++) fp[s][k] = X[k]; set(POLE, m * .25, 1, -.5); reach(D.limb[s].leg, THIGH[s], CALF[s], FOOT[s], fp[s], POLE, false); rx(wq[FOOT[s]], pose.seat ? .02 : .55); mul(wq[FOOT[s]], ry(Q1, -m * .1), wq[FOOT[s]]); for (let k = 0; k < 4; k++) wq[TOE[s]][k] = wq[FOOT[s]][k]; chain(TOE[s]); } }
 
@@ -364,7 +390,7 @@ export function createRig(D, env, pose = newPose()) {
   const floorAt = (x, z, root) => { const c = Math.cos(root.yaw), s = Math.sin(root.yaw); return env.ground(root.x + x * c + z * s, root.z - x * s + z * c) - root.y; };
   function ragdoll(dt, root) {
     const d = dead, { P, O, R } = d; d.t += dt; if (!d.sleep) { d.acc = Math.min(d.acc + dt, .06); const h = 1 / 120; let moved = 0;
-      while (d.acc >= h) { d.acc -= h; const tone = Math.max(0, 1 - d.t / .45), g = 9.81 * h * h;
+      while (d.acc >= h) { d.acc -= h; const tone = Math.max(0, 1 - d.t / .45), g = FALL * h * h;
         for (let i = 0; i < 16; i++) { const p = P[i], o = O[i], k = .994; for (let j = 0; j < 3; j++) { const v = (p[j] - o[j]) * k; o[j] = p[j]; p[j] += v; } p[1] -= g; moved = Math.max(moved, Math.abs(p[0] - o[0]) + Math.abs(p[1] - o[1]) + Math.abs(p[2] - o[2])); }
         if (tone > 0) { // the legs give way first: knees forward, the back still holds for a moment
           for (const k of [10, 12]) { P[k][2] -= .0009 * tone; } }
@@ -396,7 +422,7 @@ export function createRig(D, env, pose = newPose()) {
       out[o + 12] = p[0] - a * b[0] - e * b[1] - k * b[2]; out[o + 13] = p[1] - d * b[0] - f * b[1] - l * b[2]; out[o + 14] = p[2] - g * b[0] - h * b[1] - m * b[2]; out[o + 15] = 1; } }
   // ray against the capsules, in the person's own frame
   function hit(o, d, max) {
-    let best = max, part = null; for (const [a, b, r0, name] of CAPS) { const p = wp[a]; let q = b < 0 ? null : wp[b], r = r0; if (b < 0) { rot(T, wq[a], set(U, 0, .11, -.02)); q = set(W, p[0] + T[0], p[1] + T[1], p[2] + T[2]); }
+    let best = max, part = null; for (const [a, b, r0, name] of CAPS) { const p = wp[a]; let q = b < 0 ? null : wp[b], r = r0 * D.fat[name]; if (b < 0) { rot(T, wq[a], set(U, 0, .11, -.02)); q = set(W, p[0] + T[0], p[1] + T[1], p[2] + T[2]); }
       const ux = q[0] - p[0], uy = q[1] - p[1], uz = q[2] - p[2], wx = o[0] - p[0], wy = o[1] - p[1], wz = o[2] - p[2], uu = ux * ux + uy * uy + uz * uz, ud = ux * d[0] + uy * d[1] + uz * d[2], uw = ux * wx + uy * wy + uz * wz, dw = d[0] * wx + d[1] * wy + d[2] * wz, ww = wx * wx + wy * wy + wz * wz, A = uu - ud * ud, B = uu * dw - uw * ud, C = uu * ww - uw * uw - r * r * uu, disc = B * B - A * C; let t = -1;
       if (A > 1e-8 && disc >= 0) { const s = (-B - Math.sqrt(disc)) / A, y = uw + s * ud; if (y > 0 && y < uu) t = s; } if (t < 0) for (const e of [p, q]) { const ex = o[0] - e[0], ey = o[1] - e[1], ez = o[2] - e[2], bb = d[0] * ex + d[1] * ey + d[2] * ez, cc = ex * ex + ey * ey + ez * ez - r * r, di = bb * bb - cc; if (di >= 0) { const s = -bb - Math.sqrt(di); if (s >= 0 && (t < 0 || s < t)) t = s; } }
       if (t >= 0 && t < best) { best = t; part = name; } } return part ? { t: best, part } : null; }
@@ -407,6 +433,6 @@ export function createRig(D, env, pose = newPose()) {
     reach(s, p, k, o = {}, d = o.d, n = o.n) { let r = work.far[s]; if (!r) { if (!p) return; r = work.far[s] = { k: 0, w: [0, 0, 0], d: [0, 0, 0], n: [0, 0, 0] }; } if (p) { const a = wp[ARM[s]]; for (let i = 0; i < 3; i++) { r.w[i] = p[i]; r.d[i] = d ? d[i] : p[i] - a[i]; r.n[i] = n ? n[i] : i ? i > 1 ? -.3 : -.75 : s ? -.35 : .35; } unit(r.d); r.f = o.fingers || 'open'; r.along = o.along; r.out = o.out; r.trig = o.trigger; } r.to = p ? clamp(k ?? 1, 0, 1) : 0; r.rate = o.rate ?? 11; },
     clear(rate = 11) { for (const e of work.list) { e.to = 0; e.rate = rate; } for (const r of work.far) if (r) { r.to = 0; r.rate = rate; } }, get now() { return work.list.filter(e => e.to > 0).map(e => e.name); }, work,
   };
-  return Object.assign(api, { hands, pose, S, gun, wheel, wp, wq, eye, feet, update, write, hit, die, isDead: () => !!dead, asleep: () => !!dead && dead.sleep,
+  return Object.assign(api, { hands, pose, S, style, D, gun, wheel, wp, wq, eye, feet, update, write, hit, die, isDead: () => !!dead, asleep: () => !!dead && dead.sleep,
     kick(k) { spring.kickV += k * 16; }, flinch(x, z, k = 1) { spring.fxV += -x * 1.9 * k; spring.fzV += z * 1.9 * k; }, revive() { dead = null; for (const f of feet) f.ready = false; } });
 }

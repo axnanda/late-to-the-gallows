@@ -11,7 +11,8 @@ uniform highp sampler3D roomTex; uniform float roomOn;
 float roomSky( vec3 P, vec3 N ) {
   if ( roomOn < .5 ) return 1.; vec2 d = P.xz - vec2( ${f(SITE.x)}, ${f(SITE.z)} ); vec3 n = vec3( .72 * N.x - .694 * N.z, -.694 * N.x - .72 * N.z, N.y ), q = vec3( .72 * d.x - .694 * d.y, -.694 * d.x - .72 * d.y, P.y ) + n * .3;
   q = ( q - vec3( ${f(V.a0)}, ${f(V.b0)}, ${f(V.y0)} ) ) / ( ${f(V.s)} * vec3( ${f(V.na)}, ${f(V.nb)}, ${f(V.ny)} ) ); if ( any( lessThan( q, vec3( 0. ) ) ) || any( greaterThan( q, vec3( 1. ) ) ) ) return 1.;
-  vec4 t = textureLod( roomTex, q, 0. ); if ( t.x > .995 ) return 1.; return clamp( t.x * t.x * max( .35, 1. + 2. * dot( t.yzw * 2.008 - 1.008, n ) ), 0., 1. );       // (never less than .35: what faces away from the hole still gets what the floor and the ground throw back)
+  vec4 t = textureLod( roomTex, q, 0. ); if ( t.x > .995 ) return 1.; float v = t.x * t.x; v = v * v * 1.022 / ( v + .022 ) + .003 * min( v * 200., 1. );      // FILM: the baked cells hand too much on from cell to cell: 4 of 100 in the middle of the barn, 14 behind the open door. This makes it 2.6 and 12
+  return clamp( v * max( .35, 1. + 2. * dot( t.yzw * 2.008 - 1.008, n ) ), 0., 1. );       // (never less than .35: what faces away from the hole still gets what the floor and the ground throw back)
 }`;
 // ---- the cells: R = sqrt of openness, G B A = direction (a, b, up) of the opening
 export const cells = new Uint8Array(size * 4); for (let i = 0; i < size; i++) { cells[i * 4] = 255; cells[i * 4 + 1] = cells[i * 4 + 2] = cells[i * 4 + 3] = 128; }

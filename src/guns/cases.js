@@ -1,7 +1,7 @@
 // Empty cases: small turned brass and red hulls that fly, ring, roll a little and stay where they fell (the oldest is taken when the box is full).
 //   cases.throw(kind, pos, muzzleDir, ctx, side?)   kinds rifle short pistol hull big      cases.update(dt)      cases.near(pos, r) -> how many lie there
 import * as THREE from 'three';
-const V3 = THREE.Vector3, G = 9.81, R = Math.random;
+import { G } from './ballistics.js'; const V3 = THREE.Vector3, R = Math.random;
 // profile: radius, height from the head; which part is what: colour (square root of linear), layer, rough, metal
 const BR = [.79, .63, .38], CU = [.74, .48, .34], RED = [.63, .17, .15], KINDS = {
   rifle: { cap: 70, pts: [[0, 0], [.0021, 0], [.0021, .0003], [.0058, .0003], [.0060, .0010], [.0060, .0016], [.0052, .0020], [.0052, .0030], [.0060, .0040], [.0058, .049], [.0042, .0535], [.0042, .063], [.0037, .063], [.0037, .052]], hull: 0, wet: 1 },
@@ -39,6 +39,7 @@ export function createCases(ctx, mats) {
         else if (c.t > 9) c.on = false; s.mesh.setMatrixAt(i, m4.compose(c.p, c.q, one)); lo = Math.min(lo, i); hi = Math.max(hi, i); }
         if (hi >= 0) { const m = s.mesh.instanceMatrix; const r = m.updateRanges[0]; let i = lo * 16, e = (hi + 1) * 16; if (r) { i = Math.min(i, r.start); e = Math.max(e, r.start + r.count); m.clearUpdateRanges(); } m.addUpdateRange(i, e - i); m.needsUpdate = true; } }
     },
+    ready() { set('rifle'); }, /* SPEED: there before the first shot, so that its shader is built while the game loads */
     near(p, r) { let n = 0; for (const k in sets) for (const c of sets[k].list) if (!c.on && (c.p.x - p.x) ** 2 + (c.p.z - p.z) ** 2 < r * r) n++; return n; }, clear() { for (const k in sets) { sets[k].mesh.count = 0; sets[k].list.length = 0; sets[k].i = -1; } void zero; }
   };
 }

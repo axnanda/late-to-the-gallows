@@ -55,7 +55,7 @@ export function createSignal({ rand = Math.random } = {}) {
     update(dt, player, receivers) {
       clock += dt; out.length = 0;
       for (const [id, t] of busy) if (t < clock) { busy.delete(id); if (!WORN.includes(id)) on.delete(id); }
-      if (mud > 0) { const s = player.speed || 0; mud = Math.max(0, mud - dt * (.0035 + (s > 4 ? .028 : s > 2 ? .007 : 0))); if (mud < .04) mud = 0; }
+      if (mud > 0) { const s = player.speed || 0; mud = Math.max(0, mud - dt * (.002 /* PLAYTEST: was .0035, half gone after 70 s of creeping: every hunter had it on at the edge of the wood and was warm again at the mast */ + (s > 4 ? .028 : s > 2 ? .007 : 0))); if (mud < .04) mud = 0; }
       const rf = rfNow(); fix.quiet += dt; fix.live = fix.quiet < 6;
       if (have) { const q = (fix.quiet < 6 ? 2.2 : 3.4) * dt, g = q * 3.2; pxx += g; pzz += g; }        // you may have walked since
       if (rf > 0) for (const r of receivers) {

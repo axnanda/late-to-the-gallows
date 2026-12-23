@@ -11,7 +11,7 @@ function tie(bp) { const pre = prepare(bp), P = pre.P, up = P.map((_, i) => i), 
 // MATTER multiplies a part's colour with the tint of its material, and plastic is nearly black (.078): what should be white plastic gets the colour that ends up white. Drop this if the tint ever changes.
 const PL = [.075, .08, .08], bright = a => a.mat === 'plastic' && typeof a.color === 'string' ? { ...a, color: toLinear(a.color).map((v, i) => Math.round(v / PL[i] * 1e3) / 1e3) } : a;
 const head = { v: 1, places: {} }, blobs = [], far = [], r3 = v => Math.round(v * 1e3) / 1e3; let off = 0, total = 0, bad = 0;
-for (const p of PLACES.concat(BUILD.lines?.() || [])) {
+for (const p of PLACES.filter(p => !p.mark).concat(BUILD.lines?.() || [])) {                       // MAP: the marks are laid from the hill's own stones in src/places/marks.js, there is nothing to pack
   if (only && !only.includes(p.id)) continue; const f = BUILD[p.build || p.id]; if (!f) { console.log('-- no builder for', p.id); continue; }
   const span = land?.spans?.find(s => s.id === (p.id === 'culvert1' ? 'C1' : p.id === 'culvert2' ? 'C2' : p.id === 'bridge' ? 'bridge' : '')) || null, yaw = p.id === 'cellar' && land?.cellar ? land.cellar.yaw * 180 / Math.PI : span && span.id !== 'bridge' ? span.yaw * 180 / Math.PI : p.yaw || 0, q = { ...p, yaw, ...(span && { x: span.x, z: span.z }) }, y0 = span ? span.y ?? span.top : p.id === 'cellar' ? Math.max(bed(p.x - 6, p.z), bed(p.x + 6, p.z)) : height(p.x, p.z) + (p.lift || 0);
   const g = (x, z) => { const [a, b] = world(q, x, z); return bed(a, b) - y0; }; const t0 = Date.now(), B = f({ g, p: q, y0, span, land, height, bed, plan: PLACES });

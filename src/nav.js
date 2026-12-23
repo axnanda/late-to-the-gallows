@@ -92,9 +92,11 @@ export function createNav(world) {
       settle(part, x, z, false, end); S.ox[q] = bx * 254; S.oz[q] = bz * 254; S.clear[q] = bg; if (low && bg < 120) settle(part, x, z, true, end); S.hx[q] = bx * 254; S.hz[q] = bz * 254; S.clearH[q] = bg;
       } st.bits++; yield;
     }
+    // MENDER: an open pit that somebody dug is seen and walked round (one under branches is not in this list).
+    S.pits = world.pits?.(x0, z0, 16) || null; for (const p of S.pits || []) { const R = p.r + .35; for (let b = Math.max(0, Math.floor(p.z - R - z0)); b < Math.min(N, p.z + R - z0); b++) for (let a = Math.max(0, Math.floor(p.x - R - x0)); a < Math.min(N, p.x + R - x0); a++) if (Math.hypot(x0 + a + .5 - p.x, z0 + b + .5 - p.z) < R) S.cost[b * N + a] = 255; }
     // A door is narrow and the walls run across the grid: its cell is stood on in the middle of the doorway, so that both sides meet there.
     for (const d of world.doors?.() || []) { if (d.x < x0 || d.z < z0 || d.x >= x0 + 16 || d.z >= z0 + 16) continue; const g = level(d.x, d.z); if (d.y !== undefined && (d.y > g + 1.2 || d.y < g - .9)) continue; const q = Math.floor(d.z - z0) * N + Math.floor(d.x - x0), r = room(S.obs, d.x, d.z, false); if (r < .28 || S.cost[q] === 255) continue; S.ox[q] = S.hx[q] = clamp((d.x - Math.floor(d.x) - .5) * 254, -127, 127); S.oz[q] = S.hz[q] = clamp((d.z - Math.floor(d.z) - .5) * 254, -127, 127); S.clear[q] = S.clearH[q] = clamp(r * 100, 28, 250); S.cost[q] = Math.max(S.cost[q], Math.min(95, S.cost[q] + 55)); }          // a door costs a few steps: the house is no short cut
-    if (sec[k]) { const O = sec[k]; unlink(O); for (const n of ARR) O[n].set(S[n]); O.obs = S.obs; O.ver++; } else { S.ver++; sec[k] = S; } st.built++;
+    if (sec[k]) { const O = sec[k]; unlink(O); for (const n of ARR) O[n].set(S[n]); O.obs = S.obs; O.pits = S.pits; O.ver++; } else { S.ver++; sec[k] = S; } st.built++;
   }
   const isLow = (S, q) => S.clear[q] < 28 && S.clearH[q] >= 28;
   const px = (S, q, c) => S.x0 + (q & 15) + .5 + (c === 2 && S.clear[q] < 28 ? S.hx[q] : S.ox[q]) / 254, pz = (S, q, c) => S.z0 + (q >> 4) + .5 + (c === 2 && S.clear[q] < 28 ? S.hz[q] : S.oz[q]) / 254;
@@ -209,7 +211,7 @@ export function createNav(world) {
     out.reverse(); out.ok = best === goal; return out;
   }
   // Can a walker go straight? Exact against the solids of every sector on the line. Low walls count: those are hops.
-  function free(x0, z0, x1, z1, c = 0) { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 4); let last = -1; for (let i = 0; i <= n; i++) { const t = i / (n || 1), x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, k = secAt(x, z); if (k < 0) return false; const S = got(k), q = cellAt(x, z); if (S.cost[q] > (c === 1 ? 70 : 100) || S.wet[q] > (c === 2 ? 8 : DRY)) return false; if (k !== last) { last = k; if (!clearLine(S.obs, x0, z0, x1, z1, RADIUS[c] * .98)) return false; } } return true; }
+  function free(x0, z0, x1, z1, c = 0) { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 4); let last = -1; for (let i = 0; i <= n; i++) { const t = i / (n || 1), x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, k = secAt(x, z); if (k < 0) return false; const S = got(k), q = cellAt(x, z); if (S.cost[q] > (c === 1 ? 70 : 100) || S.wet[q] > (c === 2 ? 8 : DRY)) return false; if (k !== last) { last = k; if (!clearLine(S.obs, x0, z0, x1, z1, RADIUS[c] * .98)) return false; if (S.pits?.length) for (const p of S.pits) { const e = Math.max(0, Math.min(1, ((p.x - x0) * (x1 - x0) + (p.z - z0) * (z1 - z0)) / (L * L || 1))); if (Math.hypot(x0 + (x1 - x0) * e - p.x, z0 + (z1 - z0) * e - p.z) < p.r + .3) return false; } } } return true; }
 
   // ---------------------------------------------------------------- ways for walkers
   const AHEAD = 4;                                                       // sectors refined at a time

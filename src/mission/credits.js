@@ -8,6 +8,27 @@ export const CREDITS = [
   ]
  ],
  [
+  "Loud things",
+  [
+   "six-shot launcher, ars-six.glb, \"RG-6 Grenade Launcher\", Sassiska, sketchfab.com/3d-models/rg-6-grenade-launcher-d911c28d568c4dec838d67760f323d98, CC BY 4.0, creativecommons.org/licenses/by/4.0/, changed",
+   "belt gun, ars-belt.glb, \"M60 Light Machine Gun\", Pieter Ferreira, sketchfab.com/3d-models/m60-light-machine-gun-cbf408387dc94a30abe11afb3698ac13, CC BY 4.0, creativecommons.org/licenses/by/4.0/, changed",
+   "automatic shotgun, ars-auto12.glb, \"AA-12 Redesign\", Naudaff3D, sketchfab.com/3d-models/aa-12-redesign-c68a127798084ca7b302d6066bc23a25, CC BY 4.0, creativecommons.org/licenses/by/4.0/, changed",
+   "brush burner, ars-burner.glb, \"Flamethrower\", Willy Decarpentrie (skudgee), sketchfab.com/3d-models/flamethrower-5054829f46a14bf28f70f27424327c71, CC BY 4.0, creativecommons.org/licenses/by/4.0/, changed",
+   "chainsaw, ars-chainsaw.glb, \"Chainsaw\", Lassi Kaukonen, sketchfab.com/3d-models/chainsaw-052d0c1d5e6f48358dc89d6cefe45a38, CC BY 4.0, creativecommons.org/licenses/by/4.0/, changed: small holes in the scan closed, the maker...",
+   "hand grenade, ars-frag.glb, \"RGO Grenade\", miqasasuqasa, sketchfab.com/3d-models/rgo-grenade-c27ef1220eb6463c9fbbbb68b52cf4f6, CC BY 4.0, creativecommons.org/licenses/by/4.0/, changed",
+   "white one, ars-stun.glb, \"Flashbang grenade\", Nikolay Kudrin (knik211), sketchfab.com/3d-models/flashbang-grenade-2799b0b859c74db6ae8752fdc6bb4c04, CC BY 4.0, creativecommons.org/licenses/by/4.0/, changed",
+   "wasp, ars-fpv.glb, \"Combat FPV drone\", Amaranthusretroflexus, sketchfab.com/3d-models/combat-fpv-drone-df640a20c2af49a6af7c371b2d49d51f, CC BY 4.0, creativecommons.org/licenses/by/4.0/, changed",
+   "hill mortar, ars-mortar.glb, \"Mortar 60\", HMD'sculptor (Hmdsculptor), sketchfab.com/3d-models/mortar-60-d1d00ec311f24bafb36380de8e232241, CC BY 4.0, creativecommons.org/licenses/by/4.0/, changed",
+   "long pipe, ars-pipe.glb, \"RL-4\", JedBorseth, github.com/JedBorseth/shooter, CC0 1.0, changed",
+   "heavy rifle, ars-fifty.glb, \"m82\", dmoney25632 and the TGF contributors, github.com/dmoney25632/tgf, MIT, changed",
+   "sledgehammer, ars-sledge.glb, \"sledgehammer01\", Dylan Guzman, polyhaven.com/a/sledgehammer01, CC0 1.0, changed",
+   "felling axe, ars-felling.glb, \"woodenaxe03\", Ulan Cabanilla, polyhaven.com/a/woodenaxe03, CC0 1.0, changed: the haft is his, the plain forged head is ours",
+   "wrecking bar, ars-wreck.glb, \"crowbar01\", Alexander Otterbeck, polyhaven.com/a/crowbar01, CC0 1.0, changed",
+   "cutting torch, ars-torch.glb, \"propanetorch\", Jan W, polyhaven.com/a/propanetorch, CC0 1.0, changed",
+   "throw-away tube, satchel, cutting tape, door strip, line charge, fire bottle, mortar bomb, bed post with its gun ring, pedal box, ars-oneshot, satchel, cutter, doorch, linech, firebottle, bomb, bedgun, sender.glb, nothing:..."
+  ]
+ ],
+ [
   "Sound",
   [
    "bb: github.com/lavenderdotpet/CC0-Public-Domain-Sounds (bb - Fans and Drones (Jul 2021)) (2 recordings)",
@@ -84,7 +105,7 @@ export const CREDITS = [
    "Barrel01, Barrel01, Jorge Camacho, polyhaven.com/a/Barrel01, CC0",
    "barrel03, Barrel 03, Serhii Khromov, polyhaven.com/a/barrel03, CC0",
    "woodenmilitarycrate, Wooden Military Crate, Prabhjinder Singh, polyhaven.com/a/woodenmilitarycrate, CC0",
-   "oldmilitarycrate, Old Military Crate, Jack Mava, polyhaven.com/a/oldmilitarycrate, CC0",
+   "oldmilitarycrate, Old Military Crate, Jack Mavar, polyhaven.com/a/oldmilitarycrate, CC0",
    "concreteroadbarrier02, Concrete Road Barrier 02, Amal Kumar, polyhaven.com/a/concreteroadbarrier02, CC0",
    "oldtyre, Old Tyre, MP, polyhaven.com/a/oldtyre, CC0",
    "floodlights, Flood Lights, James Ray Cock, polyhaven.com/a/floodlights, CC0",
@@ -108,6 +129,28 @@ export const CREDITS = [
    "reedroof04, Reed Roof 04, Rob Tuytel, polyhaven.com/a/reedroof04, CC0",
    "brownmud03, Brown Mud 03, Rob Tuytel, polyhaven.com/a/brownmud03, CC0",
    "greenmetalrust, Green Metal Rust, Rob Tuytel, polyhaven.com/a/greenmetalrust, CC0"
+  ]
+ ],
+ [
+  "The farm",
+  [
+   "barrel03, Barrel 03, Serhii Khromov, polyhaven.com/a/barrel03, CC0",
+   "cementbag, Cement Bag, PierreB3D, polyhaven.com/a/cementbag, CC0",
+   "gardenhosewallmounted01, Garden Hose Wall Mounted 01, Kuutti Siitonen, polyhaven.com/a/gardenhosewallmounted01, CC0",
+   "metaljerrycangreen, Metal Jerrycan Green, Ulan Cabanilla, polyhaven.com/a/metaljerrycangreen, CC0",
+   "metaltrashcan, Metal Trash Can, GurJas Studios, polyhaven.com/a/metaltrashcan, CC0",
+   "oldmilitarycrate, Old Military Crate, Jack Mavar, polyhaven.com/a/oldmilitarycrate, CC0",
+   "oldtyre, Old Tyre, MP, polyhaven.com/a/oldtyre, CC0",
+   "plasticmonoblocchair01, Plastic Monobloc Chair 01, Kuutti Siitonen, polyhaven.com/a/plasticmonoblocchair01, CC0",
+   "propanetank, Propane Tank, Slinc, polyhaven.com/a/propanetank, CC0",
+   "rubberboots, Rubber Boots, L, polyhaven.com/a/rubberboots, CC0",
+   "rustedspade01, Rusted Spade 01, Blemonade, polyhaven.com/a/rustedspade01, CC0",
+   "rustedwheelrim01, Rusted Wheel Rim 01, John Hutcheson, polyhaven.com/a/rustedwheelrim01, CC0",
+   "trashbag, Trashbag, Benny Weimer, polyhaven.com/a/trashbag, CC0",
+   "wateringcanmetal01, Watering Can Metal 01, Charles Nderitu, polyhaven.com/a/wateringcanmetal01, CC0",
+   "woodenaxe03, Wooden Axe 03, Ulan Cabanilla, polyhaven.com/a/woodenaxe03, CC0",
+   "woodenbucket01, Wooden Bucket 01, James Ray Cock, polyhaven.com/a/woodenbucket01, CC0",
+   "Places in the woods (assets/places/places.bin): old camp, sugar house, fire lookout, rope tow and the others, built for this game by the scripts in tools/places; no outside models, drawings or scans were used for them. Their..."
   ]
  ],
  [
@@ -152,7 +195,7 @@ export const CREDITS = [
    "Lubricant Spray, Spray Paint Bottles, James Ray Cock, polyhaven.com/a/lubricantspray, polyhaven.com/a/spraypaintbottles, CC0",
    "Medical Box, Metal Jerrycan Green, Ulan Cabanilla, polyhaven.com/a/medicalbox, polyhaven.com/a/metaljerrycangreen, CC0",
    "Metal Toolbox, Vintage Radio Transceiver, Mateusz Sadek, polyhaven.com/a/metaltoolbox, polyhaven.com/a/vintageradiotransceiver, CC0",
-   "Old Military Crate, Jack Mava, polyhaven.com/a/oldmilitarycrate, CC0",
+   "Old Military Crate, Jack Mavar, polyhaven.com/a/oldmilitarycrate, CC0",
    "Vintage Flashlight, Omar M. El-Safy, polyhaven.com/a/vintageflashlight, CC0",
    "Wooden Military Crate, Prabhjinder Singh, polyhaven.com/a/woodenmilitarycrate, CC0",
    "models/vehicle.glb, models/gearat20.glb, the rest of models/gearkit.glb, Van, pickup, SUV, wheels, the 20 mm rifle, quad, deck, visor, jammer, suit, ghillie, flares, mud jar, shells: modelled and painted by the scripts in...",
@@ -162,9 +205,20 @@ export const CREDITS = [
  [
   "Weapons",
   [
-   "wood grain on stocks, guns-detail.webp, Natural Walnut Veneer, Jenelle van Heerden, polyhaven.com/a/naturalwalnutveneer, CC0",
-   "wood grain on stocks, guns-detail.webp, American Walnut Veneer, Jenelle van Heerden, polyhaven.com/a/americanwalnutveneer, CC0",
-   "leather, guns-detail.webp, Brown Leather, Rob Tuytel, polyhaven.com/a/brownleather, CC0"
+   "bolt rifle, Bolt Action Rifle 7.62, Mateusz Sadek, Poly Haven, polyhaven.com/a/boltactionrifle762, CC0, changed",
+   "pistol, Service Pistol, Mateusz Sadek, Poly Haven, polyhaven.com/a/servicepistol, CC0, changed",
+   "carbine, quiet carbine, smart carbine, long rifle; handle and trigger of the forty, the 20 mm, the crossbow and the jam gun, stock of the forty, HK 416 A7 (free download), r4m,...",
+   "scopes of the long rifle and the 20 mm, Sniper Scope NightForce v2, XarMeX, sketchfab.com/3d-models/sniper-scope-nightforce-v2-907abe0a96e243b3b83b6abe47f681b7, CC BY 4.0, changed",
+   "lever gun, Henry Lever-Action Rifle, Zverev Kirill (Zverev), sketchfab.com/3d-models/henry-lever-action-rifle-98000c9642354a65b3203f76403128db, CC BY 4.0, changed",
+   "revolver, 357 Python Revolver (Rigged), Erai (Khosro3D), sketchfab.com/3d-models/357-python-revolver-rigged-3b81c991e9c84236a5c03895f9ca0aa3, CC BY 4.0, changed",
+   "drone gun, Shotgun BENELLI M4 Super 90 14\", drcrazzie, sketchfab.com/3d-models/shotgun-benelli-m4-super-90-14-a4cb85ebf36c40f9af47dd3e38d340a2, CC BY 4.0, changed",
+   "pump gun: barrel, tube, fore-end, trigger, M870 (weaponm870.py), JedBorseth, github.com/JedBorseth/shooter, CC0, changed",
+   "silencers, suppressor (buildweapons.py), JedBorseth, github.com/JedBorseth/shooter, CC0, changed",
+   "wood grain on stocks, Natural Walnut Veneer, Jenelle van Heerden, polyhaven.com/a/naturalwalnutveneer, CC0",
+   "wood grain on the pump gun, European Walnut Veneer 04, Jenelle van Heerden, polyhaven.com/a/europeanwalnutveneer04, CC0",
+   "bark on the slingshot, Sakura Bark, Charlotte Baglioni, polyhaven.com/a/sakurabark, CC0",
+   "wood grain on stocks, American Walnut Veneer, Jenelle van Heerden, polyhaven.com/a/americanwalnutveneer, CC0",
+   "leather, Brown Leather, Rob Tuytel, polyhaven.com/a/brownleather, CC0"
   ]
  ],
  [
@@ -182,6 +236,8 @@ export const CREDITS = [
  [
   "Materials",
   [
+   "Rapier 3D 0.21 (vendor/rapier/), Dimforge EURL, github.com/dimforge/rapier.js, Apache License 2.0, unchanged build, licence in vendor/rapier/LICENSE",
+   "three.js 0.184 (vendor/three/), the three.js authors, github.com/mrdoob/three.js, MIT License, Copyright 2010-2026, unchanged, licence in vendor/three/LICENSE",
    "meshoptimizer (vendor/three/addons/libs/meshoptdecoder.module.js, meshoptsimplifier.module.js), Arseny Kapoulkine, github.com/zeux/meshoptimizer, MIT License, unchanged",
    "old wood, Rough Wood, Rob Tuytel",
    "new wood, Oak Veneer 01, Jenelle van Heerden",
@@ -209,26 +265,33 @@ export const CREDITS = [
    "models/people-detail.jpg, Cloth weave and mud tile, made for this game by tools/people/encode.py, own work",
    "models/people-ghillie.webp, Burlap strips drawn by tools/people/ghillie.py; the leaf sprays are the forest's rendered branches (see the forest credits), made for this game, own work",
    "models/you/.bin, What the player and the robot operators wear, piece by piece: hands, gloves, jackets, shirts, trousers, boots, belt, chest rig, plate carrier, hats, helmet, headsets, packs. Cut, simulated, modelled and...",
-   "models/you/hands-.bin, face.bin (skull), Shape of the hands and of the skull under the hats: MakeHuman base mesh and one target, changed, The MakeHuman team, github.com/makehumancommunity/makehuman, CC0",
-   "models/you/face.bin, body under the clothes, Face, face picture and body measure: avatar DeliveryMale01, changed, Microsoft (Microsoft Rocketbox Avatar Library), github.com/microsoft/Microsoft-Rocketbox, MIT",
-   "models/you/.bin, weave.avif, Scanned cloth and leather laid over the pieces, recoloured: bistretch, brownleather, caban, denimfabric05, fabricleather02, hessian230, polarfleece, terlenka, Poly Haven, polyhaven.com/textures, CC0"
+   "models/you/hands-.bin, Shape of the hands: MakeHuman base mesh and one target, changed, The MakeHuman team, github.com/makehumancommunity/makehuman, CC0",
+   "the body under the clothes in models/you, Body measure: avatar DeliveryMale01, changed, Microsoft (Microsoft Rocketbox Avatar Library), github.com/microsoft/Microsoft-Rocketbox, MIT",
+   "models/you/.bin, weave.avif, Scanned cloth and leather laid over the pieces, recoloured: bistretch, brownleather, caban, denimfabric05, fabricleather02, hessian230, polarfleece, terlenka, Poly Haven, polyhaven.com/textures, CC0",
+   "models/people-heads/head-.bin, 18 heads (avatars named below), changed: hair taken off the skin, pictures laid out anew, Microsoft (Microsoft Rocketbox Avatar Library), github.com/microsoft/Microsoft-Rocketbox, MIT",
+   "models/people-heads/hair.bin (hair, beards), Hair and beards of these avatars, changed: cut free, made to fit every head, Microsoft (Microsoft Rocketbox Avatar Library), github.com/microsoft/Microsoft-Rocketbox, MIT",
+   "models/people-heads/hair.bin (eyes), Iris and white of the eye, from Vitruvian, changed, Sean Buckley, after Antonia Polygon by Olaf Delgado-Friedrichs, github.com/Upliner/CharMorph-vitruvian, CC0",
+   "models/people-shape.bin, the measures in src/people-shape.js, Body shapes, from its targets, changed: turned to our bones, thinned, The MakeHuman team, github.com/makehumancommunity/mpfb2, CC0",
+   "models/you/under.bin, Undershirt with a knitted collar, made by tools/people/heads/under.py, made for this game, own work"
   ]
  ],
  [
   "Robots",
   [
-   "humanoid (biped), CAD meshes of apptronikapollo in google-deepmind/mujocomenagerie, \"Copyright [2024] [Apptronik]\", Apache License 2.0, assets/models/robots/LICENSE-biped-Apache-2.0.txt, All files were changed. Every part...",
-   "scout (hound), CAD meshes of anyboticsanymalc in the same collection (derived there from ANYbotics' public description), \"Copyright 2020, ANYbotics AG.\", BSD 3-Clause, LICENSE-hound-BSD-3.txt, Thinned, rounded and unwrapped...",
-   "mule (mule), CAD meshes of the Warthog description (github.com/warthog-cpr/warthog), \"Copyright 2021 Clearpath Robotics Inc.\", BSD 3-Clause, LICENSE-mule-BSD-3.txt, Thinned, rounded and unwrapped anew; deck, rails, bull bar,...",
-   "hunter and fibre flyers, dock, operator's seat, nothing: drawn by our own scripts, ours"
+   "humanoid (biped), drives, limb and torso shells of fouriern1 in google-deepmind/mujocomenagerie, made there from the public model of Fourier Intelligence, Apache License 2.0, assets/models/robots/LICENSE-biped-Apache-2.0.txt,...",
+   "scout (hound), CAD meshes of anyboticsanymalc in the same collection (derived there from ANYbotics' public description), \"Copyright 2020, ANYbotics AG.\", BSD 3-Clause, LICENSE-hound-BSD-3.txt, Thinned, badge and remote left...",
+   "mule and sentry gun (mule), CAD meshes of the Warthog description (github.com/warthog-cpr/warthog), \"Copyright 2021 Clearpath Robotics Inc.\", and fenders, lamp and generator of clearpathcommon, \"Copyright (c) 2023,...",
+   "hunter and fibre flyers, gimbal parts and the plate layout of the x500 in PX4-gazebo-models, \"Copyright (c) 2022, PX4 Autopilot for Drones\", BSD 3-Clause, LICENSE-flyers-BSD-3.txt, Gimbal thinned; plates, arms, motors,...",
+   "dock, operator's seat, nothing: drawn by our own scripts, ours"
   ]
  ],
  [
   "Sky",
   [
-   "Kloofendal 48d Partly Cloudy (Pure Sky): heaped clouds, opacity and shading",
-   "Table Mountain 1 (Pure Sky): high thin cloud",
-   "Mud Road (Pure Sky): closed grey sky"
+   "Kloppenheim 06 (Pure Sky) by Greg Zaal, sky edits by Jarod Guest, polyhaven.com/a/kloppenheim06puresky , CC0, changed: heaped clouds",
+   "Evening Road 01 (Pure Sky) by Sergej Majboroda, sky edits by Jarod Guest, polyhaven.com/a/eveningroad01puresky , CC0, changed: broken high cloud",
+   "Rocky Ridge (Pure Sky) by Greg Zaal, sky edits by Jarod Guest, polyhaven.com/a/rockyridgepuresky , CC0, changed: ice cloud",
+   "Mud Road (Pure Sky) by Sergey Rudavin, sky edits by Jarod Guest, polyhaven.com/a/mudroadpuresky , CC0, changed: closed grey sky"
   ]
  ],
  [
@@ -243,8 +306,20 @@ export const CREDITS = [
   "Vehicles",
   [
    "models/vehicles/van.glb, pickup.glb, suv.glb, tractor.glb, atv.glb, trailer.glb, The six vehicles, modelled by the scripts in tools/vehicles (van.py, pickup.py, suv.py, tractor.py, atv.py, trailer.py), made for this game, own work",
-   "models/vehicles/detail.webp, Twelve small surfaces (paint, vinyl, cloth, rubber, rust, mud, wood ...), computed by tools/vehicles/detail.py, no photographs, made for this game, own work",
+   "models/vehicles/surfc.webp, surfn.webp: sheet metal under the paint, cut, levelled and made to repeat by tools/vehicles/surf.py from the scan \"bluemetalplate\", Rob Tuytel, polyhaven.com/a/bluemetalplate, CC0",
+   "models/vehicles/surfc.webp, surfn.webp: vinyl of seats and dash, cut, levelled and made to repeat by tools/vehicles/surf.py from the scan \"leatherwhite\", Rob Tuytel, polyhaven.com/a/leatherwhite, CC0",
+   "models/vehicles/surfc.webp, surfn.webp: moulded plastic, cut, levelled and made to repeat by tools/vehicles/surf.py from the scan \"fabricleather02\", Rob Tuytel, polyhaven.com/a/fabricleather02, CC0",
+   "models/vehicles/surfc.webp, surfn.webp: seat cloth, cut, levelled and made to repeat by tools/vehicles/surf.py from the scan \"terlenka\", colormass, Rico Cilliers, polyhaven.com/a/terlenka, CC0",
+   "models/vehicles/surfc.webp, surfn.webp: carpet, cut, levelled and made to repeat by tools/vehicles/surf.py from the scan \"dirtycarpet\", Rohit Seervi, polyhaven.com/a/dirtycarpet, CC0",
+   "models/vehicles/surfc.webp, surfn.webp: cast iron, cut, levelled and made to repeat by tools/vehicles/surf.py from the scan \"rustymetal04\", Amal Kumar, polyhaven.com/a/rustymetal04, CC0",
+   "models/vehicles/surfc.webp, surfn.webp: rust, cut, levelled and made to repeat by tools/vehicles/surf.py from the scan \"rustcoarse01\", Dimitrios Savva, Rico Cilliers, polyhaven.com/a/rustcoarse01, CC0",
+   "models/vehicles/surfc.webp, surfn.webp: dried mud, cut, levelled and made to repeat by tools/vehicles/surf.py from the scan \"brownmuddry\", Rob Tuytel, polyhaven.com/a/brownmuddry, CC0",
+   "models/vehicles/surfc.webp, surfn.webp: planks of the trailer and the bed, cut, levelled and made to repeat by tools/vehicles/surf.py from the scan \"woodplanksgrey\", Rob Tuytel, polyhaven.com/a/woodplanksgrey, CC0",
+   "models/vehicles/surfc.webp, surfn.webp: tread plate, cut, levelled and made to repeat by tools/vehicles/surf.py from the scan \"metalplate\", Rob Tuytel, polyhaven.com/a/metalplate, CC0",
+   "models/vehicles/surfc.webp, surfn.webp: rubber, steel, weave, worked out from noise by tools/vehicles/surf.py and detail.py, made for this game, own work",
+   "models/vehicles/skinvan.webp, skinpickup.webp, skinsuv.webp, skinsmall.webp, Where each car rusts, stains, peels and keeps its dirt: worked out from its own sheet metal by tools/vehicles/skins.py, made for this game, own work",
    "models/vehicles/decals.webp, Dials, plates, stickers, papers, screens, drawn by tools/vehicles/decals.py, made for this game, own work",
+   "models/vehicles/detail.webp, The surfaces of the first car models, worked out from noise by tools/vehicles/detail.py; the game does not load it any more, made for this game, own work",
    "models/vehicles/vanbay.glb, The armoury in the back of the van, taken over from the first van model (tools/gear/van.py). It contains the CC0 pieces from Poly Haven listed for models/vehiclevan.glb in CREDITS-gear.md, see..."
   ]
  ],
@@ -257,7 +332,7 @@ export const CREDITS = [
    "leavesforestground, Leaves Forest Ground, Dario Barresi, Dimitrios Savva, polyhaven.com/a/leavesforestground, CC0",
    "witheredgrass, Withered Grass, Charlotte Baglioni, polyhaven.com/a/witheredgrass, CC0",
    "grassground, Grass Ground, Charlotte Baglioni, polyhaven.com/a/grassground, CC0",
-   "rockytrail02, Rocky Trail 02, Amal Kumar, polyhaven.com/a/rockytrail02, CC0",
+   "grasspath3 (changed: evened out, recoloured), Grass Path 3, Rob Tuytel, polyhaven.com/a/grasspath3, CC0",
    "stonydirtpath, Stony Dirt Path, eye-candy.xyz, polyhaven.com/a/stonydirtpath, CC0",
    "brownmud03, Brown Mud 03, Rob Tuytel, polyhaven.com/a/brownmud03, CC0",
    "rockboulderdry, Rock Boulder Dry, Dimitrios Savva, Rico Cilliers, polyhaven.com/a/rockboulderdry, CC0"

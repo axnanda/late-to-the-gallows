@@ -8,7 +8,7 @@ uniform vec4 plRoomC[ ${MAX} ], plRoomH[ ${MAX} ], plRoomE[ ${MAX} ], plRoomO[ $
 float placeSky( vec3 P, vec3 N ) {
   float r = 1.; for ( int i = 0; i < ${MAX}; i ++ ) { vec4 H = plRoomH[ i ]; vec3 d = P - plRoomC[ i ].xyz; if ( dot( d, d ) > dot( H.xyz, H.xyz ) ) continue; float c = cos( plRoomC[ i ].w ), s = sin( plRoomC[ i ].w ); vec3 n = vec3( N.x * c - N.z * s, N.y, N.x * s + N.z * c ), q = vec3( d.x * c - d.z * s, d.y, d.x * s + d.z * c ) + n * .12;
     vec2 E = plRoomE[ i ].xy; if ( any( greaterThan( abs( q ), H.xyz ) ) || q.y > mix( E.y, E.x, abs( q.x ) / H.x ) ) continue; float v = H.w; for ( int j = i * ${OPEN}; j < i * ${OPEN} + ${OPEN}; j ++ ) { vec4 o = plRoomO[ j ], m = plRoomN[ j ]; if ( o.w <= 0. ) break; vec3 e = o.xyz - q; float l = dot( e, e ); e *= inversesqrt( max( l, 1e-4 ) ); v += o.w * ( .12 + max( dot( e, m.xyz ), 0. ) ) * clamp( dot( n, e ) * .62 + .38, .05, 1. ) / ( 3.6 * l + o.w ); }
-    r = min( r, sqrt( clamp( v, 0., 1. ) ) ); } return r;
+    r = min( r, pow( clamp( v, 0., 1. ), .72 ) ); } return r;      // FILM: .72 instead of a root: the root made every corner nearly as light as the door
 }`;
 export const withPlaces = glsl => glsl.includes('placeSky(') ? glsl : PLACE_GLSL + '\n' + glsl.replace('float roomSky(', 'float farmSky(') + '\nfloat roomSky( vec3 P, vec3 N ) { return ' + (glsl.includes('float roomSky(') ? 'farmSky( P, N ) * ' : '') + 'placeSky( P, N ); }';
 // Until the ambient light calls it itself: multiply it into every built-in lit material. Only before the first material is built.

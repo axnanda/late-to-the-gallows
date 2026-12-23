@@ -14,7 +14,7 @@ export function createSurface(el, corners, aspect) {
   // layout size: only when it is really different, because everything on the page is laid out again
   sf.fit = (tall, force) => { tall = Math.round(tall); if (tall < 40 || !force && sf.h && Math.abs(tall - sf.h) / sf.h < .04) return false; sf.h = tall; sf.w = Math.round(tall * aspect); el.style.width = sf.w + 'px'; el.style.height = sf.h + 'px'; el.style.setProperty('--h', sf.h + 'px'); last = ''; return true; };
   sf.place = (object, camera, W, H) => {
-    let ok = true; for (let i = 0; i < 4; i++) { const v = S[i].copy(P[i]).applyMatrix4(object.matrixWorld).applyMatrix4(camera.matrixWorldInverse); if (v.z > -.02) ok = false; v.applyMatrix4(camera.projectionMatrix); A[i][0] = (v.x * .5 + .5) * W; A[i][1] = (.5 - v.y * .5) * H; } if (!ok) return show(false), false;
+    let ok = true; for (let i = 0; i < 4; i++) { const v = S[i].copy(P[i]).applyMatrix4(object.matrixWorld).applyMatrix4(camera.matrixWorldInverse); if (v.z > -.02) ok = false; v.applyMatrix4(camera.projectionMatrix); camera.userData.bent?.(v); /* EYES */ A[i][0] = (v.x * .5 + .5) * W; A[i][1] = (.5 - v.y * .5) * H; } if (!ok) return show(false), false;
     const tall = sf.tall = (Math.hypot(A[3][0] - A[0][0], A[3][1] - A[0][1]) + Math.hypot(A[2][0] - A[1][0], A[2][1] - A[1][1])) / 2; if (!sf.h) sf.fit(tall, true); const m = solve(A); if (!m) return show(false), false; const w = sf.w, h = sf.h, f = v => Math.abs(v) < 1e-9 ? '0' : v.toPrecision(9);
     const t = `matrix3d(${f(m[0] / w)},${f(m[3] / w)},0,${f(m[6] / w)},${f(m[1] / h)},${f(m[4] / h)},0,${f(m[7] / h)},0,0,1,0,${m[2].toFixed(2)},${m[5].toFixed(2)},0,1)`; if (t !== last) el.style.transform = last = t; show(true); return true;
   };

@@ -9,7 +9,7 @@ const G = 9.81, STIFF = 100;                                                    
 const REACH = 4.6, LOCAL = 700;                                                  // in bodies of more than LOCAL parts only what lies within REACH metres (seen from above) of the damage moves; the rest is held where it was
 const MOVES = 1, ANCHOR = 0, GONE = 2, HELD = 3, LOOSE = 4;                      // LOOSE: hangs on nothing any more, about to fall
 export function createStress(M) {
-  const S = new Map(), D = V(), rounds = { big: 14 }; let work = [], waiting = [];   // waiting: packed buildings whose tables are made ahead, one at a time, when nothing else is going on
+  const S = new Map(), D = V(), TG = V(), rounds = { big: 14 }; let work = [], waiting = [];   // waiting: packed buildings whose tables are made ahead, one at a time, when nothing else is going on
   const section = p => { const a = p.size[(p.axis + 1) % 3], b = p.size[(p.axis + 2) % 3]; return a * b * Math.max(a, b) / 6 * (p.shape === 'pipe' ? .35 : 1); };
   const weigh = p => (p.mass * (1 + p.wet * p.mat.soak) + (p.load || 0) / G) * G, F64 = n => new Float64Array(n);
 
@@ -22,7 +22,7 @@ export function createStress(M) {
       I: new Int32Array(e * 2), R: new Float32Array(e * 6), K: new Float32Array(e * 2), f: F64(e * 6), N: F64(e * 5), C: F64(e), act: new Int32Array(e), na: 0, pts: [], shown: 0, cuts: [], dead: 0, lost: 0, rebuilt: 0, it: 0, rz: 0, r0: 1, live: false, queued: false, stale: false, raw: false, wait: 0, done: false, age: 0, since: 99 };
   }
   const down = s => qirot(D, s.b.q, { x: 0, y: -1, z: 0 });
-  function weight(s, i, p) { const w = weigh(p); s.W[i * 3] = D.x * w; s.W[i * 3 + 1] = D.y * w; s.W[i * 3 + 2] = D.z * w; s.frail[i] = (p.char > 0 ? Math.pow(1 - p.char * .95, 1.6) : 1) * p.left; }
+  function weight(s, i, p) { const w = weigh(p); s.W[i * 3] = D.x * w; s.W[i * 3 + 1] = D.y * w; s.W[i * 3 + 2] = D.z * w; if (p.tugs) for (const f of p.tugs.values()) { qirot(TG, s.b.q, f); s.W[i * 3] += TG.x; s.W[i * 3 + 1] += TG.y; s.W[i * 3 + 2] += TG.z; } /* MENDER: lines that pull at it */ s.frail[i] = (p.char > 0 ? Math.pow(1 - p.char * .95, 1.6) : 1) * p.left; }
   function node(s, p) { const i = s.n++; p.si = i; s.P[i] = p; s.free[i] = p.anchor ? ANCHOR : MOVES; s.X[i * 3] = p.lp.x; s.X[i * 3 + 1] = p.lp.y; s.X[i * 3 + 2] = p.lp.z; s.bend[i] = p.size[p.axis] > .5 ? p.bend || (p.bend = p.mat.bend * 1e6 * section(p)) : 0; weight(s, i, p); return i; }
   const flip = (s, a) => { s.inv[a] = s.den[a] > 1e-3 ? 1 / s.den[a] : 0; };
   function bond(s, q) {
@@ -106,7 +106,7 @@ export function createStress(M) {
   // First look at a sound structure: every joint and beam bears at least 1.8 times what it already carries, so nothing falls that was not hurt.
   // What the player built himself has its real joints and hardly anything to spare: it stands, but load it or shoot at it and it goes.
   function calibrate(b) {
-    const s = build(b, null), k = b.parts[0].thing?.made ? 1.15 : 1.8; iterate(s, 900); apply(s, s.x, s.q); for (let e = 0; e < s.m; e++) { const q = s.B[e], u = press(s.f, s.N, e) / s.C[e]; if (u * k > 1) { q.S *= u * k; q.hp = Math.max(q.hp, q.S * .014); s.C[e] = q.S; } }
+    const s = build(b, null), k = b.parts[0].thing?.made ? 1.15 : 1.8; iterate(s, 900); apply(s, s.x, s.q); for (let e = 0; e < s.m; e++) { const q = s.B[e], u = press(s.f, s.N, e) / s.C[e]; if (u * k > 1 && !q.firm) { q.S *= u * k; q.hp = Math.max(q.hp, q.S * .014); s.C[e] = q.S; } }
     const m = moments(s); for (let i = 0; i < s.n; i++) { const p = s.P[i]; p.bend = Math.max(p.mat.bend * 1e6 * section(p), m[i] * k); if (s.bend[i]) s.bend[i] = p.bend; } s.x0.set(s.x); S.set(b, s); return s;
   }
   // A packed building brings its answer with it.
@@ -136,7 +136,7 @@ export function createStress(M) {
     if (s.n < 2 || !s.na) return null;
     const big = s.na > 1600; s.age++; const beams = big && s.half && !s.done, judge = !big || s.age % 5 === 0; s.half = false;     // a big one is judged in two helpings: first the joints, a step later the beams (with the same forces)
     if (!big || !judge && !beams) iterate(s, big ? rounds.big : 40, performance.now() + cap); if (!judge && !beams && !s.done) return s;
-    if (!beams) apply(s, s.x, s.q); const lax = s.done ? 1 : s.it > 40 ? 1.25 : 1.7, over = [], { B, C, act, na, f, N, P, an, nn, bend, frail } = s;
+    if (!beams) apply(s, s.x, s.q); const lax = (s.done ? 1 : s.it > 40 ? 1.25 : 1.7) * (M.ctx?.rules?.built ?? 1) / (M.ctx?.rules?.gravity ?? 1), /* BODY: how strong things are built this evening, and what they weigh */ over = [], { B, C, act, na, f, N, P, an, nn, bend, frail } = s;
     if (!beams) { warn.length = 0; for (let t = 0; t < na; t++) { const e = act[t], u = press(f, N, e) / C[e]; if (u > lax * LOUD) keep(u / lax, B[e].a, 0, 0); if (u > lax) over.push([u, B[e], null]); } }
     if (big && !beams && !s.done) s.half = true; else { const m = moments(s); for (let t = 0; t < nn; t++) { const i = an[t], c = bend[i] * frail[i] * lax * 1.3; if (!(c > 0) || m[i] < c * .04) continue; const p = P[i]; if (m[i] < c * .25 && !(p.fire > 0)) continue; const h = c * clamp(p.hp / p.hp0, .25, 1); if (m[i] > h * (p.fire > 0 ? .1 : LOUD)) keep(m[i] / h, p, m[i], bend[i] * 1.3); if (m[i] > h) over.push([m[i] / h * lax, null, p]); } }
     if (warn.length) note(warn);

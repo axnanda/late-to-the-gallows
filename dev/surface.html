@@ -1,0 +1,23 @@
+<!doctype html><meta charset=utf-8><title>surface</title><style>html,body{margin:0;background:#000}canvas{display:block;width:100vw;height:100vh}</style><canvas id=view></canvas>
+<script type=importmap>{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<script type=module>
+// SURFACE: the real ground, farm, stones and wood with the real light, without people, cars and guns: for looking at walls, roofs, roads, grass and clutter.
+// ?level=0..2 &forest=0 &farm=0 &land=0 &places=1.  eye(x, y, z, tx, ty, tz, fov) and pic(name) come from the stand ($NH/light/ngl/stand.mjs) or the rig; view(name) goes to a fixed place, sky({hour, cloud ...}).
+import * as THREE from 'three'; import { createGfx } from '../src/gfx.js'; import { createTerrain } from '../src/terrain.js'; import { createEvents } from '../src/events.js';
+const q = new URLSearchParams(location.search), n = (k, d) => q.has(k) ? +q.get(k) : d, quality = { level: n('level', 1) }, t0 = performance.now(), lap = k => console.log(`${k} ${((performance.now() - t0) / 1000).toFixed(0)} s`);
+const gfx = createGfx(document.getElementById('view'), quality, { fast: !!n('fast', 0), fixed: true, pixelRatio: 1 }), ctx = window.ctx = { THREE, renderer: gfx.renderer, scene: gfx.scene, camera: gfx.camera, sun: gfx.sun, gfx, quality, state: { time: 0, wind: { x: .8, z: .55, strength: .5 } }, events: createEvents(), keepClear: [], targets: [] };
+const T = ctx.terrain = createTerrain(ctx); await Promise.all([gfx.ready, T.ready]); lap('ground');
+if (n('land', 1)) { ctx.water = await (await import('../src/water.js')).createWater(ctx).ready; ctx.stones = await (await import('../src/stones.js')).createStones(ctx).ready; lap('land'); }
+if (n('places', 0)) ctx.places = (await import('../src/places.js')).createPlaces(ctx);
+if (n('farm', 1)) ctx.site = (await import('../src/site.js')).createSite(ctx);
+if (n('forest', 1)) { const { createForest } = await import('../src/forest.js'); ctx.forest = createForest(ctx); await ctx.forest.ready; ctx.forest.instant = true; ctx.stones?.join?.(ctx.forest); lap('forest'); }
+if (n('farm', 1) || n('places', 0)) { const { createMatter } = await import('../src/matter/index.js'); ctx.matter = createMatter(ctx); await ctx.matter.ready; lap('matter'); await ctx.site?.build?.(); await ctx.site?.ready; await ctx.places?.ready; lap('farm'); }
+gfx.world?.(ctx); const M = ctx.matter, S = ctx.site?.farm;
+const settle = () => { const L = gfx.light_; if (L) { L.hurry = true; for (let i = 0; i < 6; i++) L.update(.2); L.hurry = false; gfx.cut?.(); } };
+window.sky = (o = {}) => { if (o.hour !== undefined) { gfx.setTime(o.hour); ctx.clock = { hour: o.hour, light: () => o.hour > 6.8 && o.hour < 17.4 ? 1 : 0 }; } gfx.setWeather({ cloud: .22, rain: 0, fog: 0, wet: .1, wind: .3, frost: 0, ...o }, 0); settle(); };
+const L = await import('../src/farm/layout.js'); window.LAY = L; const H = (x, z) => T.height(x, z), ab = (a, b, up = 0) => { const [x, z] = L.toWorld(a, b); return [x, H(x, z) + up, z]; }; window.ab = ab; window.H = H;
+// place of a point in a building's own frame
+window.inn = (id, p) => { const w = L.place(L.HOUSES.find(h => h.id === id)), c = Math.cos(w.yaw), s = Math.sin(w.yaw); return [w.x + p[0] * c + p[2] * s, w.y + p[1], w.z - p[0] * s + p[2] * c]; };
+let last = [1e9, 0, 0]; const step = dt => { const c = gfx.camera.position; ctx.state.time += dt; T.update(c); if (M) { M.eye.x = c.x; M.eye.y = c.y; M.eye.z = c.z; if (Math.hypot(c.x - last[0], c.y - last[1], c.z - last[2]) > .5) { last = [c.x, c.y, c.z]; for (let i = 0; i < 10; i++) S?.update(1 / 60, gfx.camera); S?.painter?.settle(gfx.camera); if (S) gfx.view.exposure = Math.min(3.2, Math.max(1, Math.pow(.45 / Math.max(S.openAt(c.x, c.y, c.z), .02), .62))); } ctx.site?.update?.(dt); M.render.update(0, 1); M.look?.(0); ctx.places?.update?.(.2, c); } ctx.forest?.update(dt, c, ctx.state.wind); ctx.stones?.update?.(dt); ctx.water?.update?.(dt); };
+window.LF = { ctx, gfx, THREE, terrain: T, forest: ctx.forest, settle, step, ready: true, input: { flush() {}, poll() {} } }; window.ok = true; lap('ready');
+</script>

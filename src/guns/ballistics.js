@@ -1,5 +1,5 @@
 // Arithmetic of bullets, pellets and arrows. No three.js, no game: runs in node (dev/guns-test.mjs).
-export const G = 9.81; const cl = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+export let G = 9.81; export const setGravity = k => { G = 9.81 * k; }; /* BODY: an evening may have another gravity (mission/evening.js) */ const cl = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
 // Height of a level shot below its bore line at a range, and the time it takes. Quadratic drag, small angles.
 export function flight(d, x) { const k = Math.max(1e-6, d.drag), e = Math.exp(k * x), t = (e - 1) / (k * d.speed), y = G / (4 * k * k * d.speed * d.speed) * (e * e - 1 - 2 * k * x); return { t, y }; }
 export const zeroAngle = d => d.zero && d.speed ? flight(d, d.zero).y / d.zero : 0;

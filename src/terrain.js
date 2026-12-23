@@ -1,7 +1,7 @@
 // The ground: real New Hampshire elevation, a ring mesh that is finest at the camera, and a material that lays
 // photo-scanned leaves, grass, dirt, mud and granite where they belong. Beyond the map the same mesh carries the forested hills.
 import * as THREE from 'three';
-import { VERT, FRAG_PARS, FRAG_GROUND } from './terrain.glsl.js';
+import { VERT, FRAG_PARS, FRAG_GROUND } from './terrain.glsl.js'; /* CONSOLE: */ import { bigSize } from './gfx/big.js';
 
 const HALF = 1024, N = 2049, FAR_HALF = 14000, RN = 1025, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 const at = p => new URL('../assets/' + p, import.meta.url).href, bin = p => fetch(at(p)).then(r => { if (!r.ok) throw new Error(p + ' ' + r.status); return r.arrayBuffer(); });
@@ -103,7 +103,8 @@ export function createTerrain(ctx) {
     vertex(s); s.vertexShader = s.vertexShader.replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace('vec3 shadowWorldNormal = vec3( 0.0 )', 'vec3 shadowWorldNormal = vec3( 0., 1., 0. )'));
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + FRAG_PARS).replace('#include <map_fragment>', FRAG_GROUND + '\ndiffuseColor.rgb = gC;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gR;')
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( mat3( viewMatrix ) * gN ); vec3 nonPerturbedNormal = normalize( mat3( viewMatrix ) * gBase );').replace('#include <normal_fragment_maps>', '')
-      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gA; reflectedLight.indirectSpecular *= gA * gA; reflectedLight.directDiffuse *= mix( 1., gA2, .5 ); reflectedLight.directDiffuse += gGlow; reflectedLight.directSpecular *= gSpec; reflectedLight.indirectSpecular *= gSpec;');
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= gA; reflectedLight.indirectSpecular *= gA * gA; reflectedLight.directDiffuse *= mix( 1., gA2, .5 ); reflectedLight.directDiffuse += gGlow; reflectedLight.directSpecular *= gSpec; reflectedLight.indirectSpecular *= gSpec;')
+      .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n#ifdef RICH\nif ( rich > .5 && gPool > .35 ) { gl_FragColor.a = .75; gMir = 0.; }\n#endif\nif ( gMir > .05 ) gl_FragColor.a = 1. - .2 * min( gMir, 1. );');      // FILM: Console: puddles mirror what stands round them
   };
   mat.defines = { ...(mat.defines || {}), LAYER_TWICE: fast ? 0 : 1, CANOPY_STEPS: fast ? 8 : 14 }; mat.customProgramCacheKey = () => 'ground' + (fast ? 'f' : '');
   const depthMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); depthMat.onBeforeCompile = s => { vertex(s); s.vertexShader = s.vertexShader.replace('groundVertex();', 'groundVertex(); if ( iT.z > .6 ) transformed.y -= .03 + .05 * iT.z;'); };      // coarse cells lie a little lower, or the ground would shade itself
@@ -144,7 +145,7 @@ export function createTerrain(ctx) {
 
   // ---- photo textures into two stacks: colour + roughness, and normal + height ----
   async function stacks() {
-    const LAY = 10, CS = fast ? 512 : ctx.quality?.level === 0 ? 1024 : 1536, NS = fast ? 512 : 1024, RS = 512;
+    const LAY = 10, CS = fast ? 512 : ctx.quality?.level === 0 ? 1024 : /* CONSOLE: */ bigSize('tex/g0_c.jpg') || 1536, NS = fast ? 512 : bigSize('tex/g0_n.jpg') || 1024, RS = 512;
     const pic = async (n, s) => { const b = await (await fetch(at('tex/' + n))).blob(), im = await createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(s, s) : Object.assign(document.createElement('canvas'), { width: s, height: s }), g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, s, s); im.close?.(); return g.getImageData(0, 0, s, s).data; };
     const rough = [0, 1, 2].map(k => pic(`rough_${k}.jpg`, RS)), layers = [...Array(LAY).keys()];
     const col = layers.map(k => async () => { const c = await pic(`g${k}_c.jpg`, CS), r = await rough[Math.min(2, k / 3 | 0)], q = k % 3; for (let j = 0; j < CS; j++) { const y = (j * RS / CS | 0) * RS; for (let i = 0; i < CS; i++) c[(j * CS + i) * 4 + 3] = k > 8 ? 235 : r[(y + (i * RS / CS | 0)) * 4 + q]; } return { width: CS, height: CS, data: c }; });
@@ -169,8 +170,8 @@ export function createTerrain(ctx) {
   T.ready = (async () => {
     const [info, h, m, f, sh] = await Promise.all([fetch(at('terrain/terrain.json')).then(r => r.json()), bin('terrain/height.bin'), bin('terrain/mask.bin'), bin('terrain/far.bin'), new THREE.TextureLoader().loadAsync(at('terrain/far.jpg'))]);
     T.files = [info, h, m]; /* SHIP: topo.js reads them once more, then lets go */ J = info; T.start = info.start; T.site = info.site; T.roads = info.roads; mask = new Uint8Array(m); marks = new Uint8Array(RN * RN * 4); bake(new Uint16Array(h), info);
-    try { const [land, farm] = await Promise.all([import('./land.js'), import('./farm/ground.js').catch(() => null)]); T.H = H; T.land = ctx.land = land.landEdits?.(H, { N, half: HALF, info, mask, road: T.road, keep: ctx.keepClear, farm: farm?.farmGround }) || null; } catch (e) { console.warn('no brooks and ledges:', e.message); }      // LAND
-    if (T.land?.map) { const n = T.land.mapN || RN; U.uLand.value = T.landTex = tex(T.land.map, n, n, THREE.RGBAFormat, THREE.UnsignedByteType); T.landTex.magFilter = T.landTex.minFilter = THREE.LinearFilter; }
+    let use = null; try { const [land, farm] = await Promise.all([import('./land.js'), import('./farm/ground.js').catch(() => null), import('./farm/use.js').then(m => { use = m.farmUse; }).catch(e => console.warn('farm use:', e.message))]); T.H = H; T.use = use; T.land = ctx.land = land.landEdits?.(H, { N, half: HALF, info, mask, road: T.road, keep: ctx.keepClear, farm: farm?.farmGround && { box: farm.farmGround.box, at: farm.farmGround.at, use } }) || null; } catch (e) { console.warn('no brooks and ledges:', e.message); }      // LAND
+    if (T.land?.map) { const n = T.land.mapN || RN; U.uLand.value = T.landTex = tex(T.land.map, n, T.land.mapH || n, THREE.RGBAFormat, THREE.UnsignedByteType); T.landTex.magFilter = T.landTex.minFilter = THREE.LinearFilter; }
     for (let k = 0; k < RN * RN; k++) { marks[k * 4] = mask[k * 2]; marks[k * 4 + 1] = mask[k * 2 + 1]; }
     FN = info.far.n; const f16 = new Uint16Array(f), k = (info.far.max - info.far.min) / 65535; F = Float32Array.from(f16, v => info.far.min + v * k); T.max = info.max; T.min = info.min;
     U.uHeight.value = T.heightTex = tex(H, N, N, THREE.RedFormat, THREE.FloatType); U.uMask.value = T.maskTex = tex(marks, RN, RN, THREE.RGBAFormat, THREE.UnsignedByteType, true); U.uRoad.value = T.roadTex = tex(G, RN, RN, THREE.RGFormat, THREE.FloatType);

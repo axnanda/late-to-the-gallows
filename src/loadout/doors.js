@@ -6,7 +6,7 @@ const { PI } = Math;
 export const MIRROR = { w: .42, h: 1.26, u: .31, y: 1.17, d: -.088 }, BOARD = { u: .405, y: 1.355, w: .72, h: .84 };
 // Papers on the board: [distance from the hinge, height, width, height of the sheet]
 export const PAPERS = { job: [.635, 1.545, .235, .349], man: [.405, 1.545, .221, .350], file: [.172, 1.548, .205, .324] };
-export const CARDS = Array.from({ length: 10 }, (_, i) => [.668 - (i % 5) * .131, 1.255 - Math.floor(i / 5) * .115, .118, .0862]);
+export const CARDS = Array.from({ length: 14 }, (_, i) => [.668 - (i % 5) * .131, 1.255 - Math.floor(i / 5) * .115, .118, .0862]);
 
 export function createDoors(ctx, M) {
   const D = { needles: {}, papers: {}, cards: [], tools: {} }; let groups = [], built = false; // built once for a van; closing only takes it off the doors

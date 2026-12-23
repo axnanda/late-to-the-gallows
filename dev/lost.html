@@ -1,0 +1,14 @@
+<!doctype html><meta charset=utf-8><title>The picture is gone</title><link rel=stylesheet href="../css/style.css"><link rel=stylesheet href="../css/phone.css"><style>html,body{margin:0;background:#000}canvas{display:block;width:100vw;height:100vh}</style><canvas id=view></canvas><div id=ui></div>
+<script type=importmap>{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<script type=module>
+// A small stand for src/gfx/lost.js: the real picture machine, two boxes, and a graphics chip that lets go for real. Rig: dev/lost-small.js
+import * as THREE from 'three'; import { createGfx } from '../src/gfx.js'; import { watchLost } from '../src/gfx/lost.js';
+const log = window.log = []; addEventListener('error', e => log.push(e.message)); addEventListener('unhandledrejection', e => log.push('promise ' + e.reason));
+const cv = document.getElementById('view'), gfx = createGfx(cv, { level: 1 }, { fixed: true }); await gfx.ready; localStorage.removeItem('livefree-lost');
+for (const [x, c] of [[-1, 0xc02020], [1, 0x20c020]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ color: c })); m.position.set(x, 0, -3); m.castShadow = m.receiveShadow = true; gfx.scene.add(m); }
+gfx.camera.position.set(0, 0, 0); gfx.camera.lookAt(0, 0, -3); if (gfx.warmUp) await gfx.warmUp(); const gl = gfx.renderer.getContext(), said = window.said = { paused: 0, silent: 0, loaded: 0, kept: null };
+let kept = null; const ctx = { gfx, player: { pos: new THREE.Vector3() }, settings: { quality: -1 }, audio: { suspend: v => { said.silent += v ? 1 : 0; } }, mission: { where: () => 'the stand', saves: { make: (t, k) => { said.kept = k; kept = { hour: 17.4 }; return true; }, kept: () => kept } } };
+const L = window.L = watchLost(ctx, { canvas: cv, playing: () => true, pause: () => { said.paused++; }, again: () => { said.loaded++; } }), x = gl.getExtension('WEBGL_lose_context');
+window.look = n => { let e = ''; try { for (let i = 0; i < n; i++) gfx.render(1 / 60); } catch (q) { e = q.message; } const p = new Uint8Array(4); gl.readPixels(gl.drawingBufferWidth * .36 | 0, gl.drawingBufferHeight >> 1, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p); return { red: [...p.slice(0, 3)].join(), error: e, lost: gl.isContextLost(), stopped: !!gfx.lost, card: L.card?.textContent || '' }; };
+window.lose = () => x.loseContext(); window.give = () => x.restoreContext(); window.ok = true;
+</script>

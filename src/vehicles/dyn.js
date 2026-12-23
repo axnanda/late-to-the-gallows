@@ -2,10 +2,13 @@
 // Pure logic at a fixed 120 Hz (tyres and driveline run four times faster inside a step). No three.js, no physics engine: the world is asked through `W`
 // (see world.js) and the result is a pose and a velocity that any engine can take over.
 import { SURF, TREAD, surfMu, curve } from './specs.js';
-export const H = 1 / 120, G = 9.81; const NI = 4;
+export const H = 1 / 120; export let G = 9.81; export const setGravity = k => { G = 9.81 * k; }; /* BODY: mission/evening.js. Springs and tyres were set for the earth and stay so */ const NI = 4;
 const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, abs = Math.abs, sign = Math.sign, hyp = Math.hypot, sqrt = Math.sqrt, min = Math.min, max = Math.max;
 const CURVE = {}; for (const k in SURF) CURVE[k] = curve(SURF[k].slide);
 const vec = () => ({ x: 0, y: 0, z: 0 });
+
+// SPEED: tells the browser that a field holds a broken number, not a whole one, before it starts to believe otherwise.
+const doubles = (o, whole) => { for (const k in o) if (typeof o[k] === 'number' && !whole.includes(k)) { const v = o[k]; o[k] = .5; o[k] = v; } };
 
 export function createState(K) {
   const S = {
@@ -17,11 +20,15 @@ export function createState(K) {
     // what is broken
     hurt: { power: 1, misfire: 0, bent: 0, brakes: 1, shaft: 0, noShift: 0 }, assist: true,
     ground: 0, slip: 0, bump: 0, squeal: 0, air: 0, rock: 0, gas: 0, g: 0, gx: 0, gy: 0, gz: 0, mu: .7, t: 0, esc: 0, absOn: 0, extra: null, cutT: 0,
+    // SPEED: every field that a drive ever writes stands here from the start. A field that turns up later changes the inner form of the whole vehicle, and the browser then throws its fast version of `forces` away:
+    // it was translated five times in one drive (half a second each), ran slowly in between and made 350 KB of rubbish a step.
+    asleep: false, still: 0, run: false, free: false, frozen: false, quiet: false, belly: false, rolled: false, stuckPlate: false, sh: null, view: null, in: null, at: null, was: null, crash: null, scrape: null, tow: null, trailer: null, pushed: null, auto: null, more: null, close: null, closeT: 0, nearT: 0, lowList: null, solidList: null, escB: null, bent: null, bentT: 0,
+    light: 0, stuckT: 0, startT: 0, foot: 0, next: undefined, from: 0, sinceShift: 0, J: 0, tcK: 1, ratioNow: 0, gap0: 0, plate: 0, spin: 0, yawRate: 0, sideR: 0, gradeF: 0, brush: 0, restY: 0, ab: vec(), al: vec(), rb: null, cols: null, actor: null, mass0: 0, set: null, tied: false, at0: null, fq: null, pend: null, locked: false, goV: null, goW: null, wheels: null, axles: 0, Nr: 0,
   };
-  S.wheels = [];
+  S.wheels = []; doubles(S, ['gear', 'dir', 'ground', 'axles', 'from', 'gas']);
   K.axleZ.forEach((z, ax) => { for (const side of [-1, 1]) { const s = ax ? K.susp.r : K.susp.f, r = K.radii[ax] ?? K.r;
     S.wheels.push({ i: S.wheels.length, axle: ax, front: ax === 0 && !K.trailer, side, x: side * (K.tracks[ax] ?? K.track), z, r, ru: r, tw: K.tws[ax] ?? K.tw, su: s, kt: ax && K.tyre.kr || K.tyre.k, I: K.Iws[ax] ?? K.Iw, N0: 0, pre: 0, c: s.droop, cv: 0, om: 0, ux: 0, uy: 0, N: 0, ang: 0, Fx: 0, Fy: 0, Td: 0, Tb: 0, slipV: 0, ratio: 0, angle: 0, s: 'road', on: true, p: 1, dig: 0, digAt: 0,
-      d: 0, n: vec(), P: vec(), t: vec(), b: vec(), hub: vec(), Vx: 0, Vy: 0, mu: .6, cap: 0, delta: 0, hit: 0, lockT: 0, rho: 0, who: null, gv: null, down: 0, wear: 0 }); } });
+      d: 0, n: vec(), P: vec(), t: vec(), b: vec(), hub: vec(), Vx: 0, Vy: 0, mu: .6, cap: 0, delta: 0, hit: 0, lockT: 0, rho: 0, who: null, gv: null, down: 0, wear: 0, Nl: -1, stiff: 1, rr: 0, res: 0, sFx: 0, sFy: 0, Fx0: 0, hitT: 0, last: 0, ask: 0, rim: 0, kick: 0, dmg: null }); } }); /* SPEED: all fields, see above */ for (const k of S.wheels) doubles(k, ['i', 'axle', 'side', 'ask']);
   S.axles = K.axleZ.length; weigh(S); return S;
 }
 // Weight, balance point and turning inertia from the empty vehicle plus whatever is on it.
@@ -62,7 +69,7 @@ export function pilot(S, I, h) {
   if (thr < 0 && (vf > .7 || S.dir > 0 && vf > .25)) { brk = max(brk, -thr); thr = 0; } else if (thr > 0 && (vf < -.7 || S.dir < 0 && vf < -.25)) { brk = max(brk, thr); thr = 0; }
   if (thr < -.02 && S.dir > 0 && V < .8) { S.dir = -1; S.gear = -1; S.shiftT = max(S.shiftT, .25); } else if (thr > .02 && S.dir < 0 && V < .8) { S.dir = 1; S.gear = 1; S.shiftT = max(S.shiftT, .25); }
   // A foot takes a moment to go down: keys are not switches. The right foot also eases off when wheels spin badly on loose ground (a driver feels it).
-  const up = I.analog ? 14 : 5.2, t = abs(thr) * (bent && bent.top < 1 ? clamp((K.top * bent.top - V) * .6 + .1) : 1);          /* WORLD: a wish that slows it is a governor */ let grip = 1; if (S.assist && !I.analog && t > .5 && !D.tc) { const spun = S.spin || 0; if (spun > .35 && V > 1.5) grip = clamp(1.25 - spun * .75, .45, 1); } if (S.assist && D.diesel) { const f = (S.wheels[0].N + S.wheels[1].N) / S.wheels[0].N0 / 2; S.light = (S.light || 0) + ((f < .12 ? 1 : 0) - (S.light || 0)) * min(1, h * (f < .12 ? 9 : 2)); grip *= 1 - S.light; }   // the front goes light: ease off before it stands up
+  const up = I.analog ? 14 : 5.2, t = abs(thr) * (bent && bent.top < 1 ? clamp((K.top * bent.top - V) * .6 + .1) : 1);          /* WORLD: a wish that slows it is a governor */ let grip = 1; if (S.assist && !I.analog && t > .5 && !D.tc) { const spun = S.spin || 0; if (spun > .35 && V > 1.5) grip = clamp(1.25 - spun * .75, .45, 1); } /* LEAD: a key is all or nothing. When the tail swings out he comes off the gas as a driver does, or every wet bend ends backwards */ if (S.assist && !I.analog && t > .3 && V > 3 && S.dir > 0) grip *= clamp(1.35 - abs(Math.atan2(S.sideR || 0, V)) * 3.2, .12, 1); if (S.assist && D.diesel) { const f = (S.wheels[0].N + S.wheels[1].N) / S.wheels[0].N0 / 2; S.light = (S.light || 0) + ((f < .12 ? 1 : 0) - (S.light || 0)) * min(1, h * (f < .12 ? 9 : 2)); grip *= 1 - S.light; }   // the front goes light: ease off before it stands up
   S.thr += clamp(t * grip - S.thr, -h * 9, h * up); S.brk += clamp(brk - S.brk, -h * 9, h * (I.analog ? 16 : 6)); S.hand = on ? clamp(I.hand || 0) : max(clamp(I.hand ?? 1), S.free ? 0 : 1);
   S.low = !!I.low && !!D.low; S.lock = !!I.lock; S.stuckT = clamp((S.stuckT || 0) + ((S.spin || 0) > .3 && V < 9 ? h : V > 13 ? -h * .5 : 0), 0, 1); S.four = K.awd || !!D.part && (S.low || (I.four ?? (S.four ? S.stuckT > 0 : S.stuckT > .6)));
   S.hold = on && t < .02 && brk < .02 && V < (S.hold ? 1.2 : .55) && !S.free; // pulling away uphill: the brake comes off as the clutch bites
@@ -139,7 +146,7 @@ export function forces(S, W, h) {
     // the hub's own up and down, relative to a body that is itself being thrown about
     const rx = k.hub.x - p.x, ry = k.hub.y - p.y, rz = k.hub.z - p.z, al = S.al || wacc, ab = S.ab || acc, au = (ab.x + al.y * rz - al.z * ry) * u.x + (ab.y + al.z * rx - al.x * rz) * u.y + (ab.z + al.x * ry - al.y * rx) * u.z;
     k.cv += ((N * nu - Fs - k.down) / su.mu - G * u.y - au) * h / (1 + ((v1 > 0 ? su.bump : su.reb) + K.tyre.c) * h / su.mu); k.cv = clamp(k.cv, -9, 9); k.c += k.cv * h; let push = Fs; if (k.c > su.travel + .02) { k.c = su.travel + .02; if (k.cv > 0) { k.hit = max(k.hit, clamp(k.cv / 2.6)); k.cv = 0; } push = max(Fs, N * nu); } if (k.c < 0) { k.c = 0; if (k.cv < 0) k.cv = 0; }
-    force(S, u.x * push, u.y * push, u.z * push, k.hub.x, k.hub.y, k.hub.z); bump += abs(N - (k.Nl ?? N)); k.Nl = N;
+    force(S, u.x * push, u.y * push, u.z * push, k.hub.x, k.hub.y, k.hub.z); bump += k.Nl < 0 ? 0 : abs(N - k.Nl); k.Nl = N;
     if (N <= 0) { k.ux *= .9; k.uy *= .9; k.Fx = k.Fy = 0; k.cap = 0; continue; }
     // what of the ground's push does not go along the strut goes straight into the body (a wheel climbing a rock shoves the van back)
     const bx = N * (n.x - nu * u.x), by = N * (n.y - nu * u.y), bz = N * (n.z - nu * u.z); force(S, bx, by, bz, k.hub.x, k.hub.y, k.hub.z);

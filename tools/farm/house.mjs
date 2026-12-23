@@ -1,11 +1,13 @@
 // The farmhouse: old family furniture pushed aside for a WARDEN platoon's kitchen, office and sleeping quarters. Below it half a cellar.
-import { frame } from './frame.mjs'; import { HOUSE as B } from '../../src/farm/layout.js'; import * as T from './things.mjs';
-export function house() {
-  const C = frame(B, { floor: { w: .15, dirt: .35 }, broken: .01, pipes: [[-4.21, .04, -3.59, .66]], stair: { risers: true, color: '#5d4a38', riser: '#c4bca6' } }), { S, r } = C, g = B.floor, u = B.up;
+import { frame } from './frame.mjs'; import { HOUSE as B } from '../../src/farm/layout.js'; import * as T from './things.mjs'; import { curtain, gutter, service, bottles, porchlamp } from './lived.mjs';
+export function house() { const LATER = [];
+  // curtains: heavy and mostly drawn upstairs where they sleep, thin and short in the kitchen, the officer's half drawn; none in the gable
+  let nw = 0; const COLD = ['#6d6a5c', '#5b6157', '#7a6a55'], cloth = (q, h, d) => { if (h.y0 > 6) return; const up = h.y0 > 3, k = ++nw * .618 % 1, back = q.nz > .5, kit = !up && (back || q.nx < -.5); if (kit) curtain(C, q, h, d, .30 /* RIDERS: whoever stands outside must know the man at the table */, k > .5 ? '#c9c0a4' : '#b9b6a2', { cafe: true }); else curtain(C, q, h, d, up ? .55 + .45 * k : .15 + .45 * k, up ? COLD[nw % 3] : '#b7ab8d'); };
+  const C = frame(B, { cloth: (...a) => LATER.push(a), floor: { w: .15, dirt: .35 }, broken: .01, pipes: [[-4.21, .04, -3.59, .66]], stair: { risers: true, color: '#5d4a38', riser: '#c4bca6' } }), { S, r } = C, g = B.floor, u = B.up;
   // ---- chimney through the kitchen, stove before it
   // (two halves to a layer, crossed, each taller than wide: then the courses of bricks lie flat)
   for (let k = 0; k < 14; k++) { const h = 9.35 / 14, y = -.6 + h * (k + .5), lay = () => { for (const s of [-1, 1]) S.add({ shape: 'beam', size: k & 1 ? [.31, h - .002, .62] : [.62, h - .002, .31], at: k & 1 ? [-3.9 + s * .155, y, .35] : [-3.9, y, .35 + s * .155], mat: 'brick', dirt: k < 9 ? .08 : .4, tags: k ? [] : ['foot'] }); }; if (k < 9) C.in(lay); else lay(); } S.add({ shape: 'beam', size: [.74, .1, .74], at: [-3.9, 8.8, .35], mat: 'concrete', dirt: .5 });
-  C.in(() => {
+  C.in(() => { for (const a of LATER) cloth(...a);
     T.stove(C, -3.0, g, .35, 90, 2.0); T.group(C, -3.45, g + 1.93, .35).pipe(0, 0, 0, .5, .15, .15, { mat: 'iron', color: '#26262a' });
     // kitchen: sink under the back windows, long table, benches, supplies
     T.kitchen(C, -2.65, g, 3.33, 180, 2.6, { sink: 0 }); T.table(C, -2.55, g, -1.75, 90, 2.0, .85); for (const [x, z, a] of [[-3.25, -2.2, -90], [-3.25, -1.4, -96], [-1.85, -2.2, 90], [-1.8, -1.35, 84], [-2.6, -3.0, 0]]) T.chair(C, x, g, z, a);
@@ -30,5 +32,8 @@ export function house() {
     for (const [x, z] of [[-2.2, -.3], [-1.12, -.3]]) S.post(x, z, y0, B.floor - .22, .16, { tags: ['foot'] }); S.beam([-3.4, B.floor - .30, -.3], [-1.03, B.floor - .30, -.3], [.18, .16]);
     T.shelf(C, -2.85, y0, .6, 90, 1.7, 1.6, .3, 3); T.jars(C, 0, -2.85, y0 + .575, .6, 90, 12, 1.5); T.jars(C, 0, -2.85, y0 + 1.08, .6, 90, 10, 1.5); T.crateBox(C, -2.5, y0, -1.95, 0, 1.0, .6, .6); T.sacks(C, -1.3, y0, 1.35, 0, 4); { const G = T.group(C, -2.6, y0, 1.2, 0, { mat: 'iron', rust: .5 }); G.cylinder(0, .65, 0, .55, 1.2, .55); G.pipe(0, 1.5, 0, .14, .6, .14); }
     for (const [x, y, z] of [[-2.6, B.up - .44, -1.5], [2.7, B.up - .44, -1.6], [.4, B.up - .44, -2.4], [-2.6, 5.35, -1.0], [2.8, 5.35, -1.0], [-1.2, .2, .4]]) T.lamp(C, x, y, z);
-  }); return C.finish();
+  });
+  // ---- outside: what a house in use has on it
+  C.out = true; C.dry = false; const yE = B.ridge - (B.ridge - B.eave) * (3.75 + .32) / 3.75 - .02; gutter(C, { s: -1, x0: -4.72, x1: 4.72, z: -4.093, y: yE, to: 4.34, wall: -3.775 }); gutter(C, { s: 1, x0: -4.72, x1: 4.72, z: 4.093, y: yE, to: 4.34, wall: 3.775 });
+  service(C, -4.17, -3.775, 4.56); bottles(C, -.9, 0, 4.07, 0); porchlamp(C, .78, 2.35, -3.80, 180); porchlamp(C, 1.95, 2.35, 3.80, 0); C.out = false; return C.finish();
 }

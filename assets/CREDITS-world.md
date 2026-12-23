@@ -8,7 +8,7 @@
 | leaves_forest_ground | Leaves Forest Ground | Dario Barresi, Dimitrios Savva | https://polyhaven.com/a/leaves_forest_ground | CC0 |
 | withered_grass | Withered Grass | Charlotte Baglioni | https://polyhaven.com/a/withered_grass | CC0 |
 | grass_ground | Grass Ground | Charlotte Baglioni | https://polyhaven.com/a/grass_ground | CC0 |
-| rocky_trail_02 | Rocky Trail 02 | Amal Kumar | https://polyhaven.com/a/rocky_trail_02 | CC0 |
+| grass_path_3 (changed: evened out, recoloured) | Grass Path 3 | Rob Tuytel | https://polyhaven.com/a/grass_path_3 | CC0 |
 | stony_dirt_path | Stony Dirt Path | eye-candy.xyz | https://polyhaven.com/a/stony_dirt_path | CC0 |
 | brown_mud_03 | Brown Mud 03 | Rob Tuytel | https://polyhaven.com/a/brown_mud_03 | CC0 |
 | rock_boulder_dry | Rock Boulder Dry | Dimitrios Savva, Rico Cilliers | https://polyhaven.com/a/rock_boulder_dry | CC0 |

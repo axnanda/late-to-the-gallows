@@ -1,7 +1,7 @@
 # The shared surface library: 14 seamless layers (relief as a normal, height, roughness) and one picture of use (scratches, smears, wear).
 #   python textures.py  ->  assets/models/guns-detail.webp (left half: normal x, normal y, height; right half: roughness) and guns-use.webp
 import numpy as np, cv2, os, sys
-NH = os.environ.get('NH', 'work'); DL = NH + '/guns/dl/'; A = 'assets/models/'; n = 512; rng = np.random.default_rng(7)
+NH = os.environ.get('NH', '.'); DL = NH + '/guns/dl/'; A = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../assets/models/'); n = 512; rng = np.random.default_rng(7)
 fx, fy = np.meshgrid(np.fft.fftfreq(n) * n, np.fft.fftfreq(n) * n)
 def nz(lo, hi, ax=1., ay=1., s=None):          # seamless noise between two frequencies (waves per tile); ax, ay stretch
     f = np.hypot(fx * ax, fy * ay); w = np.exp(-(np.log2(np.maximum(f, 1e-3)) - np.log2((lo * hi) ** .5)) ** 2 / (2 * (np.log2(hi / lo) / 2.2) ** 2)); a = np.fft.ifft2(np.fft.fft2(rng.standard_normal((n, n))) * w).real; return (a - a.mean()) / a.std()

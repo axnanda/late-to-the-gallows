@@ -14,16 +14,20 @@ def pick(a, b, c=2): return (a, b, c)[Cfg.lod]
 
 # ------------------------------------------------------------------ materials: one table for python and the shader (src/vehicles/mats.js is written from it)
 # name: colour (linear), roughness, metalness, detail layer, tiles per metre, bump, clearcoat, rust, dirt, chip (what shows where the edge is worn: 0 nothing, 1 primer+steel, 2 bright metal)
-LAYERS = ['paint', 'grain', 'vinyl', 'cloth', 'carpet', 'rubber', 'steel', 'rust', 'cast', 'mud', 'wood', 'foam']
+LAYERS = ['paint', 'grain', 'vinyl', 'cloth', 'carpet', 'rubber', 'steel', 'rust', 'cast', 'mud', 'wood', 'tread']
 MATS = {}
 def mat(n, col, rough, metal=0, layer='paint', scale=2., bump=1., coat=0, rust=0, dirt=1, chip=0): MATS[n] = dict(i=len(MATS), col=col, rough=rough, metal=metal, layer=LAYERS.index(layer), scale=scale, bump=bump, coat=coat, rust=rust, dirt=dirt, chip=chip)
-mat('paint', (1, 1, 1), .42, 0, 'paint', 1.7, .55, .55, 1, 1, 1); mat('paint2', (1, 1, 1), .5, 0, 'paint', 1.7, .55, .4, 1, 1, 1); mat('inpaint', (1, 1, 1), .5, 0, 'paint', 1.7, .4, .2, .5, .6, 1)
+mat('paint', (1, 1, 1), .42, 0, 'paint', 1.7, .10, .75, 1, 1, 1); mat('paint2', (1, 1, 1), .5, 0, 'paint', 1.7, .10, .5, 1, 1, 1); mat('inpaint', (1, 1, 1), .5, 0, 'paint', 1.7, .10, .2, .5, .5, 1)
 mat('chrome', (.62, .62, .61), .16, 1, 'steel', 3, .25, 0, .55, .8, 0); mat('steel', (.36, .355, .345), .42, 1, 'steel', 2.4, .8, 0, .5, 1, 0); mat('blacksteel', (.022, .022, .022), .55, .2, 'cast', 3, .8, 0, .8, 1, 1); mat('zinc', (.42, .42, .40), .5, .9, 'steel', 2, .8, 0, .25, 1, 0)
 mat('trim', (.018, .018, .019), .62, 0, 'grain', 6, 1.0, 0, 0, 1, 0); mat('trimgrey', (.10, .10, .10), .6, 0, 'grain', 6, 1.0, 0, 0, 1, 0); mat('seal', (.010, .010, .010), .78, 0, 'rubber', 5, .6, 0, 0, 1, 0); mat('tyre', (.017, .0165, .016), .86, 0, 'rubber', 4, 1.0, 0, 0, 1.05, 0); mat('rim', (.30, .30, .30), .45, .85, 'steel', 3, .6, 0, .7, 1.0, 1); mat('rimdark', (.03, .03, .03), .5, .3, 'cast', 3, .6, 0, .5, 1.0, 1)
-mat('under', (.022, .019, .016), .92, 0, 'cast', 2, 1.3, 0, .9, 1.5, 0); mat('cast', (.10, .10, .10), .62, .7, 'cast', 3, 1.2, 0, .8, 1.2, 0); mat('dash', (.036, .031, .026), .58, 0, 'vinyl', 11, .42, 0, 0, .8, 0); mat('dashtop', (.020, .019, .018), .72, 0, 'vinyl', 11, .5, 0, 0, 1, 0); mat('plastic', (.030, .029, .028), .5, 0, 'grain', 11, .55, 0, 0, .8, 0); mat('knob', (.012, .012, .012), .35, 0, 'grain', 9, .4, 0, 0, .6, 0)
-mat('vinyl', (.085, .060, .040), .52, 0, 'vinyl', 9, .55, 0, 0, .8, 0); mat('cloth', (.115, .085, .060), .95, 0, 'cloth', 9, .8, 0, 0, 1, 0); mat('carpet', (.045, .038, .031), .98, 0, 'carpet', 3, 1.6, 0, 0, 1.4, 0); mat('liner', (.36, .33, .28), .95, 0, 'foam', 4, .8, 0, 0, .5, 0); mat('board', (.20, .155, .11), .85, 0, 'wood', 2, .6, 0, 0, .8, 0)
+mat('under', (.016, .0135, .011), .94, 0, 'cast', 2, 1.0, 0, .9, .8, 0); mat('cast', (.10, .10, .10), .62, .7, 'cast', 3, 1.2, 0, .8, 1.2, 0); mat('dash', (.050, .036, .026), .66, 0, 'grain', 9, .55, 0, 0, .45, 0); mat('dashtop', (.026, .021, .017), .70, 0, 'vinyl', 2.2, .55, 0, 0, .7, 0); mat('plastic', (.021, .0205, .020), .58, 0, 'grain', 8, .5, 0, 0, .4, 0); mat('knob', (.010, .010, .010), .30, 0, 'grain', 9, .3, 0, 0, .25, 0)
+mat('vinyl', (.070, .041, .024), .44, 0, 'vinyl', 2.6, .8, 0, 0, .35, 0); mat('cloth', (.165, .128, .088), .95, 0, 'cloth', 7, .9, 0, 0, .5, 0); mat('carpet', (.040, .033, .026), .98, 0, 'carpet', 2.2, 1.2, 0, 0, 1.1, 0); mat('liner', (.36, .33, .28), .95, 0, 'cloth', 7, .8, 0, 0, .5, 0); mat('board', (.20, .155, .11), .85, 0, 'wood', 3, .6, 0, 0, .8, 0)
 mat('dark', (.004, .004, .004), .95, 0, 'grain', 4, .3, 0, 0, .3, 0); mat('white', (.62, .61, .58), .45, 0, 'grain', 5, .4, 0, 0, .6, 0); mat('paper', (.66, .63, .56), .9, 0, 'cloth', 3, .3, 0, 0, .4, 0); mat('orange', (.62, .10, .012), .5, 0, 'grain', 5, .5, 0, 0, .8, 0); mat('red', (.30, .018, .010), .42, 0, 'grain', 5, .4, 0, 0, .7, 0); mat('green', (.035, .10, .048), .4, .1, 'paint', 3, .5, .3, .2, .7, 2); mat('yellow', (.56, .33, .02), .5, 0, 'paint', 3, .5, .2, .6, 1, 1)
-mat('wood', (.27, .165, .085), .8, 0, 'wood', 1.6, 1.2, 0, 0, 1, 0); mat('copper', (.45, .20, .09), .4, 1, 'steel', 3, .6, 0, .2, .8, 0); mat('radiator', (.05, .05, .052), .55, .6, 'steel', 6, 1, 0, .3, 1.2, 0); mat('canvas', (.10, .105, .07), .95, 0, 'cloth', 3, 1.4, 0, 0, 1, 0); mat('battery', (.012, .012, .014), .5, 0, 'grain', 5, .5, 0, 0, .8, 0); mat('lens', (.8, .8, .8), .1, 0, 'grain', 1, 0, 0, 0, .3, 0)
+mat('wood', (.27, .165, .085), .8, 0, 'wood', 3, 1.2, 0, 0, 1, 0); mat('copper', (.45, .20, .09), .4, 1, 'steel', 3, .6, 0, .2, .8, 0); mat('radiator', (.05, .05, .052), .55, .6, 'steel', 6, 1, 0, .3, 1.2, 0); mat('canvas', (.10, .105, .07), .95, 0, 'cloth', 3, 1.4, 0, 0, 1, 0); mat('battery', (.012, .012, .014), .5, 0, 'grain', 5, .5, 0, 0, .8, 0); mat('lens', (.8, .8, .8), .1, 0, 'grain', 1, 0, 0, 0, .3, 0)
+# CARS: stuffs that were missing. Added at the end: the numbers of the others stay
+mat('card', (.205, .148, .094), .62, 0, 'grain', 6, .8, 0, 0, .45, 0); mat('grip', (.013, .011, .0095), .46, 0, 'vinyl', 6, .35, 0, 0, .15, 0); mat('argent', (.27, .27, .262), .40, .55, 'grain', 5, .25, 0, 0, .8, 0); mat('tread', (.30, .30, .29), .45, .8, 'tread', 3.4, 1.1, 0, .6, 1, 0); mat('tape', (.36, .365, .36), .42, .1, 'cloth', 12, .3, 0, 0, .5, 0); mat('primer', (.115, .060, .042), .86, 0, 'paint', 2, .3, 0, .8, 1, 0); mat('greyprimer', (.155, .158, .155), .86, 0, 'paint', 2, .3, 0, .6, 1, 0)
+mat('bareplank', (.225, .195, .160), .88, 0, 'wood', 3, 1.5, 0, 0, 1, 0); mat('newplank', (.46, .315, .175), .72, 0, 'wood', 3, .9, 0, 0, .7, 0); mat('softdash', (.018, .0185, .020), .62, 0, 'grain', 7, .8, 0, 0, .3, 0); mat('seatfab', (.034, .036, .040), .92, 0, 'cloth', 8, 1, 0, 0, .35, 0); mat('seatskin', (.024, .024, .026), .48, 0, 'grain', 5, .9, 0, 0, .3, 0); mat('palecard', (.105, .108, .112), .70, 0, 'grain', 7, .7, 0, 0, .3, 0); mat('satin', (.36, .365, .37), .30, .9, 'steel', 5, .15, 0, 0, .4, 0); mat('gloss', (.0055, .0055, .006), .10, 0, 'grain', 1, 0, .5, 0, .4, 0); mat('moulded', (.032, .033, .034), .66, 0, 'grain', 5, 1.1, 0, 0, .9, 0)
+mat('oily', (.012, .010, .008), .28, .2, 'cast', 3, 1.0, 0, .1, .7, 0); mat('iron', (.075, .070, .064), .62, .65, 'cast', 3, 1.1, 0, 1, 1, 2); mat('white2', (.33, .32, .29), .52, 0, 'paint', 2, .15, .2, .9, 1, 1); mat('shell', (1, 1, 1), .52, 0, 'grain', 4, .5, .15, 0, 1, 0)
 def write_mats():
     r = lambda x: round(x, 4); s = '// Written by tools/vehicles/kit.py: what each material number means. Do not edit here.\n// [r, g, b, roughness, metalness, detail layer, tiles per metre, bump, clearcoat, rust, dirt, chip]\nexport const LAYERS = ' + json.dumps(LAYERS) + ';\nexport const MATS = {\n' + ''.join('  %s: [%s],\n' % (k, ', '.join(str(r(x)) for x in [*m['col'], m['rough'], m['metal'], m['layer'], m['scale'], m['bump'], m['coat'], m['rust'], m['dirt'], m['chip']])) for k, m in MATS.items()) + '};\n'
     open(ROOT + '/src/vehicles/mats.js', 'w').write(s)
@@ -268,7 +272,15 @@ def lathe(prof, m='trim', seg=None, axis='z', angle=35, arc_=360, mats=None):  #
             a, b = i * k + j, i * k + (j + 1) % k; c, d = a + k, b + k
             if p[i][0] > 1e-6: F.append((a, b, c))
             if p[i+1][0] > 1e-6: F.append((b, d, c))
-    F = A(F, int); NP, NN, NF, src = fix(P, F, angle=angle); W = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]); uv = A([(t[v % k] * max(p[v // k][0], .01), W[v // k]) for v in src]); o = Mesh(NP, NN, uv, NF, m)
+    F = A(F, int); NP, NN, NF, src = fix(P, F, angle=angle); W = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]); rm = max(p[:, 0].max() * (.8 if p[:, 0].min() > .4 * p[:, 0].max() else .6), .01); uv = A([(t[v % k] * rm, W[v // k]) for v in src])
+    if full and p[:, 0].max() > .08:  # the seam: the last strip ends at a whole turn and not at nought again
+        fj = A([j for i in range(n - 1) for j in range(seg) for q in ((p[i][0] > 1e-6), (p[i+1][0] > 1e-6)) if q]); last = np.nonzero(fj == seg - 1)[0]; at0 = {}
+        for f in last:
+            for c in range(3):
+                q = int(NF[f, c])
+                if src[q] % k == 0: at0.setdefault(q, len(NP) + len(at0)); NF[f, c] = at0[q]
+        if at0: q = A(list(at0), int); NP = np.concatenate([NP, NP[q]]); NN = np.concatenate([NN, NN[q]]); uv = np.concatenate([uv, uv[q] + [2 * pi * rm, 0]])
+    o = Mesh(NP, NN, uv, NF, m)
     if np.sum(np.sum(np.cross(NP[NF[:, 1]] - NP[NF[:, 0]], NP[NF[:, 2]] - NP[NF[:, 0]]) * NP[NF].mean(1), 1)) < 0 and p[:, 0].max() > 1e-6: o.flip()
     if mats: o.M = A([MATS[mats(p[v // k][0], p[v // k][1])]['i'] for v in src], float)
     return o if axis == 'z' else o.turn({'x': rot('y', 90), 'y': rot('x', -90)}[axis])
@@ -328,7 +340,7 @@ def decal(corners, rect, k='decal', m='white', bend=None):  # a quad (top left, 
 
 # ------------------------------------------------------------------ the whole vehicle: named nodes with a turning point, each holding meshes by kind of material
 class Car:
-    def __init__(s): s.nodes = {}; s.order = []
+    def __init__(s): s.nodes = {}; s.order = []; s.indoors = False
     def node(s, name, pivot=(0, 0, 0), parent=None, R=None, tag=None):
         if name not in s.nodes: s.nodes[name] = dict(name=name, pivot=A(pivot, float), parent=parent, R=R, m={}, tag=tag); s.order.append(name)
         return s.nodes[name]
@@ -337,6 +349,7 @@ class Car:
         for m in ms:
             if isinstance(m, (list, tuple)): s.add(name, *m, k=k); continue
             if m is None or not len(m.F): continue
+            if not k and len(m.M) and MATS_WOOD(int(m.M[0])): grain(m)
             n['m'].setdefault(k or m.k, []).append(m)
     def bake(s, rays=48, reach=1.1):  # contact shade per corner of the mesh, all doors shut (ao.c)
         import subprocess; t0 = time.time(); tmp = os.environ.get('VEH_TMP', '/tmp'); tri = []; pts = []; use = []
@@ -348,11 +361,37 @@ class Car:
                     tri.append(m.P[m.F].reshape(-1, 9)); pts.append(np.column_stack([m.P, m.N])); use.append(m)
         T = np.concatenate(tri).astype('f4'); P = np.concatenate(pts).astype('f4'); exe = tmp + '/ao'
         if not os.path.exists(exe) or os.path.getmtime(exe) < os.path.getmtime(HERE + '/ao.c'): subprocess.check_call(['gcc', '-O3', '-march=native', '-ffast-math', HERE + '/ao.c', '-o', exe, '-lm'])
-        open(tmp + '/ao.in', 'wb').write(struct.pack('<i', len(T)) + T.tobytes() + struct.pack('<i', len(P)) + P.tobytes()); subprocess.check_call([exe, tmp + '/ao.in', tmp + '/ao.out', str(rays), str(reach)]); O = np.fromfile(tmp + '/ao.out', 'f4'); i = 0
+        def run(P, rays, reach):
+            open(tmp + '/ao.in', 'wb').write(struct.pack('<i', len(T)) + T.tobytes() + struct.pack('<i', len(P)) + P.tobytes()); subprocess.check_call([exe, tmp + '/ao.in', tmp + '/ao.out', str(rays), str(reach)]); return np.fromfile(tmp + '/ao.out', 'f4')
+        O = run(P, rays, reach); i = 0
         for m in use: m.C[:, 0] = np.clip(O[i:i + len(m.P)], .02, 1); i += len(m.P)
+        # inside the cab the only light is what comes through the glass, so the rays there run until they are out; what is thrown back by seats and roof is a small even share
+        room = [m for n in s.nodes.values() for k, L in n['m'].items() if k == 'car' for m in L if len(m.P) and (inner(s, n) or n['name'].startswith('door') and np.mean(m.N[:, 0] * np.sign(m.P[:, 0])) < -.25)]
+        if room and s.indoors:
+            pts = np.concatenate([np.column_stack([m.P, m.N]) for m in room]).astype('f4'); O = run(pts, rays * 3, 9.); near = run(pts, rays, .30); i = 0  # near: the light that wanders about in the cab reaches a flat face better than a corner
+            for m in room: q, c = O[i:i + len(m.P)].astype(float), near[i:i + len(m.P)].astype(float); i += len(m.P); m.C[:, 0] = np.clip(.022 + .085 * near_edge(m, c) + .88 * near_edge(m, q), .02, 1)
+        for m in use: calm(m)
         print('  shade: %d points, %.0f s' % (len(P), time.time() - t0))
     def tris(s): return {n['name']: sum(len(m.F) for L in n['m'].values() for m in L) for n in s.nodes.values()}
 
+def near_edge(m, q):  # the rim of a lining is tucked behind the next piece and sees nothing; without this it would drag its dark across the part one looks at
+    F = m.F; n = len(q); a = np.zeros(n); c = np.zeros(n)
+    for i, j in ((0, 1), (1, 2), (2, 0), (1, 0), (2, 1), (0, 2)): ok = q[F[:, j]] > .06; np.add.at(a, F[ok, i], q[F[ok, j]]); np.add.at(c, F[ok, i], 1)
+    return np.where((q < .05) & (c > 0), np.maximum(q, .6 * a / np.maximum(c, 1)), q)
+MATS_WOOD = lambda i: i in [MATS[k]['i'] for k in ('wood', 'board', 'bareplank', 'newplank')]
+def grain(m):  # the fibres of a board run along it, on every face
+    if len(m.P) < 4: return m
+    d = np.linalg.svd(m.P - m.P.mean(0), full_matrices=False)[2][0]; s = m.P @ d; key = np.round(m.N).astype(int); uv = m.UV.copy()
+    for k in np.unique(key, axis=0):
+        i = np.nonzero((key == k).all(1))[0]; t = s[i] - s[i].mean(); c = np.abs((uv[i] - uv[i].mean(0)).T @ t)
+        if c[1] > c[0]: uv[i] = uv[i][:, ::-1]
+    m.UV = uv; return m
+def calm(m, r=.13):  # CARS: a handle or a strip lies dark on one corner of the sheet, and the big triangles behind it drag that dark across the door. In the middle of a panel no corner is darker than half of those around it; the shade of small things comes from the picture (gfx.js, ambient occlusion)
+    s = np.isin(np.round(m.M).astype(int), [MATS[k]['i'] for k in ('paint', 'paint2', 'shell')]) & (m.C[:, 1] < .01)
+    if s.sum() < 12: return
+    from mathutils.kdtree import KDTree
+    ix = np.nonzero(s)[0]; T = KDTree(len(ix)); [T.insert(Vector(m.P[i]), j) for j, i in enumerate(ix)]; T.balance(); a = m.C[ix, 0].copy(); N = m.N[ix]
+    for j, i in enumerate(ix): q = [k for _, k, d in T.find_n(Vector(m.P[i]), 14) if d < r * 2.2 and N[k] @ N[j] > .6]; m.C[i, 0] = max(a[j], .97 * float(np.median(a[q]))) if len(q) > 5 else a[j]
 def inner(car, n):  # is this piece inside the cab?
     while n: 
         if n['name'] == 'cab': return True
@@ -364,7 +403,7 @@ def dirt(car, clear=.35, top=1.2, wheels=(), rw=.4):  # masks B: where road dirt
             for m in L:
                 P = m.P; low = np.clip(1 - (P[:, 1] - clear * .6) / (top - clear * .6), 0, 1) ** 1.3; up = np.clip(m.N[:, 1], 0, 1) * .35; arch = np.zeros(len(P))
                 for x, z in wheels: d = np.hypot(P[:, 1] - rw, P[:, 2] - z); arch = np.maximum(arch, np.clip(1 - (d - rw) / .35, 0, 1) * (np.sign(P[:, 0]) == np.sign(x))); arch = np.maximum(arch, .7 * np.clip(1 - np.abs(P[:, 2] - z - .55) / .6, 0, 1) * low * (np.sign(P[:, 0]) == np.sign(x)))
-                if inner(car, n): m.C[:, 2] = np.clip(up * .5 + .35 * np.clip(1 - (P[:, 1] - .45) / .35, 0, 1), 0, 1); m.C[:, 3] *= .3; m.C[:, 0] *= .62; continue  # less sky gets in
+                if inner(car, n): m.C[:, 2] = np.clip(up * .34 + .30 * np.clip(1 - (P[:, 1] - .45) / .35, 0, 1), 0, 1); m.C[:, 3] *= .3; continue
                 if m.k == 'car' and len(m.M) and m.M[0] == MATS['inpaint']['i'] and n['name'].startswith(('door', 'slide', 'back', 'hatch')): m.C[:, 2] = np.clip(up * .5 + low * .35, 0, 1); m.C[:, 3] *= .15; continue
                 m.C[:, 2] = np.clip(low * .8 + up + arch * .7, 0, 1); m.C[:, 3] = np.clip(m.C[:, 3] + (arch * .5 + low * .35) * (.35 + .65 * m.C[:, 1]), 0, 1)
 
@@ -379,6 +418,10 @@ def kind_of(k):  # -> kind, slot, tag
     if k == 'car': return 'car', None, 0
     if k == 'lens_head': return 'glass', 0, 4
     n = k.replace('lens_', ''); return 'lamp', LAMPS.index(n if n in LAMPS else 'white'), int(k.startswith('lens_'))
+def rim(m):  # how far every corner of a pane is from the edge of the glass, in millimetres (0..255): the shader draws the green edge, the printed band and the teeth that stay in a frame with it
+    key = np.round(m.P * 2e4).astype(np.int64); _, w = np.unique(key, axis=0, return_inverse=True); w = w.ravel()[m.F]; E = np.sort(np.concatenate([w[:, [0, 1]], w[:, [1, 2]], w[:, [2, 0]]]), 1); u, i, n = np.unique(E, axis=0, return_index=True, return_counts=True); i = i[n == 1]; F = m.F; ends = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])[i]; d = np.full(len(m.P), 1e9)
+    for a, b in ends: p, e = m.P[a], m.P[b] - m.P[a]; t = np.clip(((m.P - p) @ e) / max(e @ e, 1e-12), 0, 1); d = np.minimum(d, np.linalg.norm(m.P - p - t[:, None] * e, axis=1))
+    return np.clip(np.round(d * 1000), 0, 255) if len(ends) else np.full(len(m.P), 255)
 def write(path, lods, wheels=(), bones=None):
     """lods: [Car, ...] near to far, wheels: the same for one wheel (outside +x, axle at the origin)."""
     bufs = []; views = []; acc = []; meshes = []; nodes = []; scene = []; car = lods[0]; ids = {n: i for i, n in enumerate(car.order)}
@@ -393,7 +436,7 @@ def write(path, lods, wheels=(), bones=None):
         for q in c.nodes.values():
             for k, L in q['m'].items():
                 for m in L:
-                    if len(m.F): kd, slot, tag = kind_of(k); J = np.zeros((len(m.P), 4), 'u1'); J[:, 0] = ids.get(q['name'], 0) if name[0] == 'l' else 0; J[:, 1] = m.M if slot is None else slot; J[:, 2] = tag; G.setdefault(kd, []).append((m, J))
+                    if len(m.F): kd, slot, tag = kind_of(k); J = np.zeros((len(m.P), 4), 'u1'); J[:, 0] = ids.get(q['name'], 0) if name[0] == 'l' else 0; J[:, 1] = m.M if slot is None else rim(m) if kd == 'glass' else slot; J[:, 2] = tag; G.setdefault(kd, []).append((m, J))
         for kd, L in G.items():
             off = np.cumsum([0] + [len(m.P) for m, _ in L[:-1]]); P = np.concatenate([m.P for m, _ in L]); N = unit(np.concatenate([m.N for m, _ in L])); Fc = np.concatenate([m.F + o for (m, _), o in zip(L, off)]); bad = np.linalg.norm(N, axis=1) < .5
             if bad.any(): fn = np.cross(P[Fc[:, 1]] - P[Fc[:, 0]], P[Fc[:, 2]] - P[Fc[:, 0]]); acc_ = np.zeros_like(P); [np.add.at(acc_, Fc[:, i], fn) for i in range(3)]; acc_ = unit(acc_); acc_[np.linalg.norm(acc_, axis=1) < .5] = [0, 0, 1]; N[bad] = acc_[bad]  # a corner without a direction would draw as a broken pixel
@@ -407,18 +450,19 @@ def write(path, lods, wheels=(), bones=None):
     for i, c in enumerate(wheels): merged(c, 'wheel%d' % i)
     j = dict(asset=dict(version='2.0', generator='tools/vehicles/kit.py'), scene=0, scenes=[dict(nodes=scene)], nodes=nodes, meshes=meshes, materials=[dict(name='x')], accessors=acc, bufferViews=views, buffers=[dict(byteLength=sum(len(b) for b in bufs))]); s = json.dumps(j, separators=(',', ':')).encode(); s += b' ' * (-len(s) % 4); b = b''.join(bufs)
     open(path, 'wb').write(struct.pack('<4sII', b'glTF', 2, 28 + len(s) + len(b)) + struct.pack('<I4s', len(s), b'JSON') + s + struct.pack('<I4s', len(b), b'BIN\0') + b); print(' ', os.path.basename(path), '%.1f MB' % ((28 + len(s) + len(b)) / 1e6), len(car.order), 'bones,', len(meshes), 'meshes')
+INDOORS = ('van', 'pickup', 'suv')
 def export(name, build, wheel, spots, rw, clear=.35, turn=None, lods=3):
     """Build every distance version, shade it with its wheels on, and write TMP/name.glb. spots: [(x, z, wheel key)]."""
     tmp = os.environ.get('VEH_TMP', '/tmp'); C = []; W = []; t0 = time.time(); hold = {}
     for l in range(lods):
         if wheel is None:  # the wheels are pieces of the body (hub0 .. hub3): front and rear differ
-            Cfg.lod = l; c = build(l); c.bake(rays=(64, 40, 32)[l]); dirt(c, clear=clear, wheels=spots, rw=rw); [m.C.__setitem__((slice(None), 2), .55) for n, q in c.nodes.items() if n.startswith('hub') for L in q['m'].values() for m in L]; C.append(c); print(name, 'lod', l, sum(c.tris().values()), 'triangles, %.0f s' % (time.time() - t0)); continue
+            Cfg.lod = l; c = build(l); c.indoors = name in INDOORS; c.bake(rays=(64, 40, 32)[l]); dirt(c, clear=clear, wheels=spots, rw=rw); [m.C.__setitem__((slice(None), 2), .55) for n, q in c.nodes.items() if n.startswith('hub') for L in q['m'].values() for m in L]; C.append(c); print(name, 'lod', l, sum(c.tris().values()), 'triangles, %.0f s' % (time.time() - t0)); continue
         Cfg.lod = l; c = build(l); Cfg.lod = l; w = wheel(l); body = join([m for L in w.nodes['wheel']['m'].values() for m in L])
         for x, z in spots: q = body.copy(); q = q if x > 0 else q.turn(rot('y', 180)); c.add('w', q.move(x, rw, z)) if c.nodes.get('w') else (c.node('w'), c.add('w', q.move(x, rw, z)))
-        c.bake(rays=(64, 40, 32)[l]); dirt(c, clear=clear, wheels=spots, rw=rw); w.bake(rays=48); [m.C.__setitem__((slice(None), 2), .55) for L in w.nodes['wheel']['m'].values() for m in L]; c.nodes.pop('w'); c.order.remove('w'); C.append(c); W.append(w); print(name, 'lod', l, sum(c.tris().values()), '+ 4 x', sum(w.tris().values()), 'triangles, %.0f s' % (time.time() - t0))
+        c.indoors = name in INDOORS; c.bake(rays=(64, 40, 32)[l]); dirt(c, clear=clear, wheels=spots, rw=rw); w.bake(rays=48); [m.C.__setitem__((slice(None), 2), .55) for L in w.nodes['wheel']['m'].values() for m in L]; c.nodes.pop('w'); c.order.remove('w'); C.append(c); W.append(w); print(name, 'lod', l, sum(c.tris().values()), '+ 4 x', sum(w.tris().values()), 'triangles, %.0f s' % (time.time() - t0))
     write(tmp + '/' + name + '.glb', C, W); write_mats()
 
 def main(name, full, shots, paint):  # python van.py out.jpg front,back [hide=a,b] [lod=0] [noshade]
     t0 = time.time(); o = dict(a.split('=', 1) for a in sys.argv[3:] if '=' in a); c = full(int(o.get('lod', 0))); T = c.tris(); print('triangles', sum(T.values()), {k: v for k, v in sorted(T.items(), key=lambda x: -x[1])[:16]}, '%.0f s' % (time.time() - t0))
     if len(sys.argv) < 3: return
-    import preview; 'noshade' in sys.argv or c.bake(rays=24); preview.dump(c, paint, o.get('hide', '').split(',')); preview.sheet(sys.argv[1], shots, sys.argv[2].split(','), cols=int(o.get('cols', 2))); print('%.0f s' % (time.time() - t0))
+    import preview; c.indoors = name in INDOORS; 'noshade' in sys.argv or c.bake(rays=24); preview.dump(c, paint, o.get('hide', '').split(',')); preview.sheet(sys.argv[1], shots, sys.argv[2].split(','), cols=int(o.get('cols', 2))); print('%.0f s' % (time.time() - t0))

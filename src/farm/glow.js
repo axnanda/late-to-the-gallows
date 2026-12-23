@@ -2,7 +2,7 @@
 // real lamps come from gfx.light when the renderer has it. Everything goes dark with the building's power.
 import * as THREE from 'three';
 import { wpos, wquat } from '../matter/things.js';
-import { V, Q } from '../matter/math.js';
+import { V, Q } from '../matter/math.js'; import { openAt } from './rooms.js';
 const KIND = { led: 5, bulb: 13, heater: 3.2, beacon: 9, screen: 1 }, kindOf = t => { for (const k in KIND) if (t.has(k)) return k; return null; }, m4 = new THREE.Matrix4(), p3 = new THREE.Vector3(), q4 = new THREE.Quaternion(), s3 = new THREE.Vector3(), col = new THREE.Color(), A = V(), B = Q(), time = { value: 0 };
 const SCREEN = `
 float sh2(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
@@ -26,20 +26,22 @@ const tint = c => Array.isArray(c) ? col.setRGB(c[0], c[1], c[2]) : col.set(c);
 export class Glow {
   constructor(root, gfx, id) { this.root = root; this.gfx = gfx; this.id = id; this.parts = []; this.plain = null; this.screen = null; this.lit = false; this.dirty = true; this.lamps = []; this.near = false; }
   add(p) { const k = kindOf(p.tags); if (!k) return; this.parts.push({ p, k }); this.dirty = true; }
+  // FILM: lamps out in the open have an eye for the dusk and are off by day (light.js L.dusk); what burns inside goes on burning
+  night(q) { if (q.k !== 'bulb') return true; if (q.out === undefined) { wpos(q.p, A); q.out = openAt(A.x, A.y - .3, A.z) > .5; } return !q.out || this.gfx?.light_?.dusk !== false; }
   drop(p) { const i = this.parts.findIndex(q => q.p === p); if (i >= 0) { const q = this.parts[i]; q.lamp?.free?.(); this.parts.splice(i, 1); this.dirty = true; } }
   build() {
     this.dirty = false; for (const k of ['plain', 'screen']) if (this[k]) { this.root.remove(this[k]); this[k].geometry.dispose(); this[k].dispose(); this[k] = null; } const S = this.parts.filter(q => q.k === 'screen'), L = this.parts.filter(q => q.k !== 'screen'), g = new THREE.BoxGeometry(1, 1, 1);
-    const make = (l, mat) => { if (!l.length) return null; const m = new THREE.InstancedMesh(g.clone(), mat, l.length); l.forEach(({ p, k }, i) => { wpos(p, A); wquat(p, B); m.setMatrixAt(i, m4.compose(p3.set(A.x, A.y, A.z), q4.set(B.x, B.y, B.z, B.w), s3.set(p.size[0] + (k === 'screen' ? -.004 : .002), p.size[1] + (k === 'screen' ? -.004 : .002), p.size[2] + .003))); if (k !== 'screen') m.setColorAt(i, tint(k === 'heater' ? '#ff5a14' : p.color || '#fff1d0').multiplyScalar(KIND[k])); }); m.computeBoundingSphere(); m.castShadow = false; m.frustumCulled = true; m.matrixAutoUpdate = false; m.userData.cast = [0, 0, 0]; m.name = 'farm glow'; this.root.add(m); return m; };
+    const make = (l, mat) => { if (!l.length) return null; const m = new THREE.InstancedMesh(g.clone(), mat, l.length); l.forEach(({ p, k }, i) => { wpos(p, A); wquat(p, B); m.setMatrixAt(i, m4.compose(p3.set(A.x, A.y, A.z), q4.set(B.x, B.y, B.z, B.w), s3.set(p.size[0] + (k === 'screen' ? -.004 : .002), p.size[1] + (k === 'screen' ? -.004 : .002), p.size[2] + .003))); if (k !== 'screen') m.setColorAt(i, tint(k === 'heater' ? '#ff5a14' : p.color || '#fff1d0').multiplyScalar(this.night(l[i]) ? KIND[k] : .16 /* glass that does not burn */)); }); m.computeBoundingSphere(); m.castShadow = false; m.frustumCulled = true; m.matrixAutoUpdate = false; m.userData.cast = [0, 0, 0]; m.name = 'farm glow'; this.root.add(m); return m; };
     this.plain = make(L, PLAIN); this.screen = make(S, GLASS); if (this.screen) this.screen.geometry.setAttribute('aSeed', new THREE.InstancedBufferAttribute(Float32Array.from(S, ({ p }) => (p.seed * 7.31 + p.nr * .137) % 1), 1)); g.dispose(); this.show();
   }
   show() { const v = this.lit && this.near; if (this.plain) this.plain.visible = v; if (this.screen) this.screen.visible = v; }
-  update(lit, near) { if (lit !== this.lit || near !== this.near) { this.lit = lit; this.near = near; if (!this.dirty) this.show(); this.light(); } if (this.dirty && near && lit) { this.build(); this.light(); } }
+  update(lit, near) { const dusk = this.gfx?.light_?.dusk !== false; if (dusk !== this.dusk) { this.dusk = dusk; if (this.parts.some(q => q.k === 'bulb' && (this.night(q), q.out))) this.dirty = true; } if (lit !== this.lit || near !== this.near) { this.lit = lit; this.near = near; if (!this.dirty) this.show(); this.light(); } if (this.dirty && near && lit) { this.build(); this.light(); } }
   // one lamp per bulb; a pair of flood heads on one stand is one wide beam
   light() {
     if (!this.gfx?.light) return; const on = this.lit && this.near, had = new Set(); for (const q of this.parts) {
       if (q.k !== 'bulb' && q.k !== 'heater') continue; const flood = q.p.tags.has('flood'), t = q.p.thing; if (flood) { if (had.has(t)) { q.lamp?.free?.(); q.lamp = null; continue; } had.add(t); }
-      if (on && !q.lamp) { wpos(q.p, A); tint(q.k === 'heater' ? '#ff7a30' : q.p.color || '#ffe2b0'); if (flood) { wquat(q.p, B); p3.set(0, 0, -1).applyQuaternion(q4.set(B.x, B.y, B.z, B.w)); q.lamp = this.gfx.light({ kind: 'spot', x: A.x + p3.x * .12, y: A.y + p3.y * .12, z: A.z + p3.z * .12, dir: [p3.x, p3.y, p3.z], colour: col.getHex(), power: 620, angle: .92, soft: .7, reach: 46 }); } else q.lamp = this.gfx.light({ kind: 'point', x: A.x, y: A.y - .12, z: A.z, colour: col.getHex(), power: q.k === 'heater' ? 4 : Math.max(...q.p.size) > .5 ? 16 : 11, reach: 8 }); }
-      else if (!on && q.lamp) { q.lamp.free?.(); q.lamp = null; } } }
+      if (on && this.night(q) && !q.lamp) { wpos(q.p, A); tint(q.k === 'heater' ? '#ff7a30' : flood ? '#ffe0b8' /* FILM: the light has the colour of the lamp one sees */ : q.p.color || '#ffe2b0'); if (flood) { wquat(q.p, B); p3.set(0, 0, -1).applyQuaternion(q4.set(B.x, B.y, B.z, B.w)); q.lamp = this.gfx.light({ kind: 'spot', x: A.x + p3.x * .12, y: A.y + p3.y * .12, z: A.z + p3.z * .12, dir: [p3.x, p3.y, p3.z], colour: col.getHex(), power: 620, angle: .92, soft: .7, reach: 46 }); } else q.lamp = this.gfx.light({ kind: 'point', x: A.x, y: A.y - .12, z: A.z, colour: col.getHex(), power: q.k === 'heater' ? 4 : Math.max(...q.p.size) > .5 ? 16 : 11, reach: 8 }); }
+      else if (!(on && this.night(q)) && q.lamp) { q.lamp.free?.(); q.lamp = null; } } }
   free() { this.lit = false; this.light(); for (const k of ['plain', 'screen']) if (this[k]) { this.root.remove(this[k]); this[k].dispose(); } }
 }
 const PLAIN = new THREE.MeshBasicMaterial({ toneMapped: false }), GLASS = new THREE.MeshBasicMaterial({ toneMapped: false });

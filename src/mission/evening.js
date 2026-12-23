@@ -1,0 +1,27 @@
+// The evening bent to your own rules: gravity, the pace of time, how hard you hit and are hit, how strong things are built, the weather, the hour.
+// load.evening = { gravity, pace, give, take, built, weather, hour } (missing: as it is). It is saved with the loadout and written on the end card.
+// ctx.rules is one object for the whole run, everybody reads it when he needs it: `ctx.rules?.gravity ?? 1`. Every number is 1 on an ordinary evening.
+//   gravity: player/move.js, both walkers, falls (player/hurt.js), kit.js (what the load weighs), guns/ballistics.js, cases and fx, matter (loose things, stress), vehicles/dyn.js, drones.js
+//   pace: main.js   give: guns.js   take: player/hurt.js   built: matter/stress.js, things.js, blast.js   weather, hour: mission.js and the van
+import { setFall } from '../fall.js'; import { setGravity as roundsFall } from '../guns/ballistics.js'; import { setGravity as carsFall } from '../vehicles/dyn.js'; import { KINDS } from './weather.js';
+const cl = (v, a, b) => v < a ? a : v > b ? b : v, two = v => (Math.round(v * 100) / 100).toString(), times = v => v === 1 ? 'as always' : v > 1 ? `${two(v)} times` : v === 0 ? 'not at all' : `${two(v)} of it`;
+// least, middle, most, step, name, how the number is said, and one honest sentence about what it does
+export const RULES = {
+  gravity: { a: .15, m: 1, b: 1.6, step: .05, name: 'Gravity', show: v => v === 1 ? 'Earth' : v <= .17 ? 'The moon' : v > .36 && v < .4 ? 'Mars' : `${two(v)} g`, say: v => v === 1 ? 'Things fall as they do in New Hampshire.' : v < 1 ? `You jump ${two(Math.min(9, 1 / v))} times as high, your pack weighs little, rounds fly flatter, and cars hardly hold the road.` : 'Your pack weighs more, a drop you know breaks a leg, rounds fall short, and old roofs may not stand it.' },
+  pace: { a: .5, m: 1, b: 1.5, step: .05, name: 'Pace of time', show: v => v === 1 ? 'As it is' : `${Math.round(v * 100)} %`, say: v => v === 1 ? 'A second is a second.' : v < 1 ? 'Everything moves slower, you too, but your eyes and your thumb do not.' : 'Everything moves faster, and nobody gives you more time to think.' },
+  give: { a: .25, m: 1, b: 4, step: .25, name: 'How hard you hit', show: times, say: v => v === 1 ? 'A round does what a round does.' : v > 1 ? 'What you shoot or strike goes down sooner. It is not harder to be seen, and a miss is still a miss.' : 'You need more rounds for the same man, and each one is heard.' },
+  take: { a: 0, m: 1, b: 3, step: .25, name: 'How hard you are hit', show: times, say: v => v === 1 ? 'You bleed as people bleed.' : v === 0 ? 'Rounds, falls and blasts do nothing to you. Cold, water and being caught still end the evening.' : v < 1 ? 'Wounds are smaller. You can still bleed out if you leave them.' : 'One round may be the whole story.' },
+  built: { a: .25, m: 1, b: 4, step: .25, name: 'How things are built', show: v => v === 1 ? 'As they are' : v < 1 ? `Rotten, ${two(v)}` : `Stout, ${two(v)}`, say: v => v === 1 ? 'Old barns are old barns.' : v < 1 ? 'Boards, walls and masts give way early, over your head too.' : 'Doors, walls and the mast take that much more before they give. Bring a bigger charge.' },
+  weather: { list: ['', 'still', 'windy', 'gusts', 'drizzle', 'fog', 'rain', 'storm', 'snow'], name: 'Weather', show: v => v ? KINDS[v].name : 'As it comes', say: v => v ? KINDS[v].says : 'The evening brings its own, and it turns later on.' },
+  hour: { list: ['', 12, 16.33, 17.75, 19, 22, 2, 5.5], name: 'The hour', show: v => ({ '': 'Twenty past four', 12: 'Noon', 16.33: 'Twenty past four', 17.75: 'Sundown', 19: 'Just dark', 22: 'Ten at night', 2: 'Two in the morning', 5.5: 'Before dawn' })[v], say: v => ({ 12: 'Full light. Everybody sees as far as you do.', 17.75: 'The light goes while you walk down.', 19: 'Dark from the first step. Their machines see warmth, your eyes do not.', 22: 'Dark and cold, and the late shift is on.', 2: 'The coldest hours, with a third of them asleep.', 5.5: 'Light is coming. Be gone before it is here.' })[v] || 'An hour and a half of light, then the dark.' },
+};
+delete RULES.hour.list[2]; RULES.hour.list = RULES.hour.list.filter(v => v !== undefined);
+export function tidyEvening(e = {}) { const o = {}; if (!e || typeof e !== 'object') return o; for (const k in RULES) { const R = RULES[k], v = e[k]; if (v === undefined || v === null || v === '') continue; if (R.list) { const i = R.list.findIndex(x => x !== '' && String(x) === String(v)); if (i >= 0) o[k] = R.list[i]; } else if (Number.isFinite(+v) && Math.abs(+v - R.m) > 1e-6) o[k] = Math.round(cl(+v, R.a, R.b) * 100) / 100; } return o; }
+// What the end card says: only what you changed. [] on an ordinary evening.
+export const marks = e => { const t = tidyEvening(e), out = []; for (const k in t) out.push(`${RULES[k].name}: ${RULES[k].show(t[k]).toLowerCase()}`); return out; };
+export function createEvening(ctx) {
+  const E = ctx.rules = { gravity: 1, pace: 1, give: 1, take: 1, built: 1, weather: '', hour: '', on: false };
+  E.set = e => { const t = tidyEvening(e); for (const k in RULES) E[k] = t[k] ?? (RULES[k].list ? '' : 1); E.on = Object.keys(t).length > 0; setFall(E.gravity); roundsFall(E.gravity); carsFall(E.gravity); return E; };
+  E.start = () => E.hour === '' ? [undefined, 0] : [E.hour, E.hour < 12 ? 1 : 0];                       // hour and day for the clock
+  E.marks = () => marks(E); E.set(null); return E;
+}

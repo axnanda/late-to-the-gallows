@@ -8,6 +8,15 @@ export const ab = (a, b) => [a * A[0] + b * B[0], a * A[1] + b * B[1]];
 const FRONT = Math.atan2(-.694, -.72);                   // yaw that turns a building's front (-Z) to face the road from the north-west side
 const BACK = FRONT + Math.PI;                             // same for the south-east side
 
+// patrol rounds in the plan's frame: [a, b, seconds he waits, which way he looks]. Their feet wear paths into the yard (farm/use.js).
+export const ROUTES = [
+  { id: 'yard', pair: false, pts: [[-8, 6, 3], [-16, 14], [-16, 34, 4, Math.PI], [-6.5, 45.6, 3], [8, 45.4], [12, 20], [10, 7, 4]] },
+  { id: 'road', pair: true, pts: [[40, 5, 5], [24, 4], [2, 3], [-22, 6, 6], [-44, 11, 5], [-22, -4], [4, -5], [28, -4]] },
+  { id: 'south', pair: false, pts: [[-4, -13, 3], [-10, -31, 5, 0], [-28, -38, 4], [-34, -22], [-22, -13], [2, -12]] },
+  { id: 'house', pair: false, pts: [[21, -12, 3], [20.9, -21.5, 4] /* RIDERS: behind the trailer, not 12 m from its door */, [12, -29.5, 4], [1, -29.5, 3], [-7.6, -27.6, 2], [-.4, -29], [9.8, -28.6], [20.6, -21], [8, -12]] },
+  { id: 'wire', pair: false, pts: [[-28, 12.8, 4], [-18, 17], [-17.5, 39], [-32, 43, 4], [-50, 40, 3], [-50, 20]] },
+];
+
 // The buildings come from src/farm/layout.js, the same table the carpenter builds from: walls with their openings, floors, stairs, rooms.
 export function sitePlan(site, heightAt) {
   const cx = site.x ?? site[0], cz = site.z ?? site[1];
@@ -61,9 +70,10 @@ export function sitePlan(site, heightAt) {
 
   // ---- checkpoint, crates, drums, bales: something to hide behind every 6 to 10 m
   const P = (m, a, b, yaw, hx, hz, h, kind, e) => { const p = put(m, a, b, yaw, e); if (hx) solid(p, hx, hz, h, kind); return p; };
-  for (const [a, b, y] of [[50.6, 3.6, .1], [50.4, 2.0, .04], [57, -4.4, -.08], [57.2, -2.8, .02], [63, 3.4, .5], [-59, 12.2, .55], [-61.3, 18.9, .7], [37, 5.2, 1.5]]) P('barrier', a, b, y + Math.PI / 2, .79, .24, 1.05, 'stone');
+  for (const [a, b, y] of [[50.6, 3.6, .1], [50.4, 2.0, .04], [57, -5.5, -.08], [57.2, -3.9, .02], [63, 3.4, .5], [-59, 12.2, .55], [-61.3, 18.9, .7], [37, 5.2, 1.5]]) P('barrier', a, b, y + Math.PI / 2, .79, .24, 1.05, 'stone');
+  // LEAD: the two at 57 stood on half the lane: every car the game drives ran into them. 1.6 m from the middle of the road now: narrow, but a van fits
   plan.booth = B_.booth;
-  P('boom', 46.2, 5.0, 0, .2, .2, 1.1, 'metal');
+  P('boom', 46.2, 2.9, Math.PI / 2, .2, .2, 1.1, 'metal');          // LEAD: across the road (it lay beside it, along it): post at the near edge, the tip's rest beyond the far one
   for (const [a, b, y, n = 1] of [[-6.6, 9.2, .3, 2], [9.5, 9.5, -.5], [-12.4, 19.4, 1.4, 2], [-28, 11.5, .2], [33.6, 13.6, .8], [-9, -13, .4, 2], [2.8, -30, 1.2], [29, -31.4, .2]]) P('crate', a, b, y, .62, .28, .46 * n, 'wood', { n });
   for (const [a, b, n] of [[11.6, 12.2, 4], [-14.2, 27.6, 3], [22.6, 24.4, 5], [-26.6, 33.4, 3], [-26, -19, 4], [38, -13, 2]]) for (let i = 0; i < n; i++) { const t = i * 2.4 + a, r = i ? .66 : 0; P(i % 2 ? 'drum2' : 'drum', a + Math.cos(t) * r, b + Math.sin(t) * r, t, .29, .29, .88, 'metal'); }
   for (const [a, b, y] of [[-6.6, 36.5, .2], [6.4, 38, 1.1], [11, 41, .7], [29.6, 30.4, .4], [36, 33.5, 1.5], [33, 14.5, 2.2], [-16, 42, .9], [22, 35, .1]]) P('bale', a, b, y, .62, .78, 1.5, 'wood');
@@ -75,6 +85,15 @@ export function sitePlan(site, heightAt) {
   P('jerry', -5.6, 9.4, .4, 0, 0, 0, '', { dy: .92 });
   for (const [a, b, y] of [[9.2, 27, 0], [9.5, 28, .4]]) P('tyre', a, b, y, 0);
   
+  // what people leave behind, by the wall it leans on: [building, what, x, z in the building's own frame, turn, half sizes and height of the box that ways go round]. +z of the thing is the wall's side.
+  for (const [h, m, x, z, turn, hx, hz, tall, kind, up] of [
+    ['ell', 'chopblock', 3.3, 5.0, .4, .3, .3, .45, 'wood'], ['house', 'bins', 1.15, 4.25, Math.PI, .8, .3, .75, 'metal'], ['house', 'washing', -.9, 7.1, .03, 2.7, .1, 1.6, 'wood'], ['ell', 'barrow', -2.7, 3.55, 1.1, .75, .4, .7, 'metal'],
+    ['barn', 'spades', 5.36, -9.09, 0, .7, .22, 1.4, 'wood'], ['barn', 'ladder', -6.09, -5.2, Math.PI / 2, .25, .5, 1.6, 'wood'], ['machine', 'tyres', 5.1, -2.3, 1.4, .9, .5, .85, 'wood'], ['machine', 'lumber', -4.56, 1.4, Math.PI / 2, 1.5, .35, 2, 'wood'],
+    ['shed', 'lumber', 3.4, 3.06, Math.PI, 1.5, .35, 2, 'wood'], ['shed', 'blocks', 8.35, 1.9, Math.PI / 2, .7, .25, .4, 'stone'], ['coop', 'spades', 2.57, -.3, -Math.PI / 2, .7, .22, 1.4, 'wood'], ['trailer', 'smoke', .9, -3.9, .2, 1.1, .9, .8, 'wood'], ['genshed', 'blocks', 3.65, .9, Math.PI / 2, .7, .25, .4, 'stone'], ['genshed', 'cement', 3.8, -1.1, .1, .5, .4, .45, 'stone'],
+    ['ell', 'hose', -3.25, 2.58, Math.PI, 0, 0, 0, '', 1.05], ['house', 'can', 3.75, 4.05, 2.2, 0], ['house', 'boots', 3.05, 3.98, 2.9, 0, 0, 0, '', .53], ['trailer', 'case', 2.9, -2.0, .15, .45, .28, .32, 'wood'], ['trailer', 'gas', 2.45, -3.35, .8, 0], ['server', 'case', -.9, -1.75, -.2, .45, .28, .32, 'wood'], ['booth', 'case', -1.5, .5, 1.5, .45, .28, .32, 'wood'], ['booth', 'tyre', 1.7, -1.3, .4, 0],
+  ]) { const o = B_[h], [px, pz] = loc(o, x, z), p = { m, x: px, z: pz, yaw: o.yaw + turn, by: h, ...(up && { y: o.y + up }) }; plan.props.push(p); if (hx) solid(p, hx, hz, tall, kind); }
+  P('trough', 6.9, -11.6, 1.2, .95, .35, .6, 'metal'); P('mailbox', .6, -3.6, Math.PI, .1, .25, 1.35, 'wood');
+
   // inside the barn (own frame of the barn)
   const inBarn = (m, x, z, yaw, hx, hz, h, kind, e = {}) => { const q = loc(barn, x, z), p = { m, x: q[0], z: q[1], yaw: barn.yaw + yaw, y: barn.y + BARN.floor + (e.dy || 0), ...e }; plan.props.push(p); if (hx) box(p.x, p.z, p.yaw, hx, hz, p.y, p.y + h, kind, { of: m }); return p; };
   inBarn('desk', .4, 1.2, Math.PI, .95, .42, .78, 'metal');
@@ -93,12 +112,7 @@ export function sitePlan(site, heightAt) {
   plan.objectives = { relay: use(mast, 0, -1.3, { name: 'Relay mast', h: 18 }), generator: use(gen, 0, -1.3, { name: 'Generator', h: 1.7 }), server: use(server, 1.9, -2.0, { name: 'Server container', h: 2.8, inside: (q => ({ x: q[0], z: q[1] }))(loc(server, 1.6, -.4)) }) };
 
   // ---- people: patrol routes, standing posts with a facing, flat parking spots
-  const R = (id, pts, pair) => plan.routes.push({ id, pair, pts: pts.map(q => { const [x, z] = at(q[0], q[1]); return { x, z, wait: q[2] || 0, yaw: q[3] === undefined ? undefined : FRONT + q[3] }; }) });
-  R('yard', [[-8, 6, 3], [-16, 14], [-16, 34, 4, Math.PI], [-6.5, 45.6, 3], [8, 45.4], [12, 20], [10, 7, 4]], false);
-  R('road', [[40, 5, 5], [24, 4], [2, 3], [-22, 6, 6], [-44, 11, 5], [-22, -4], [4, -5], [28, -4]], true);
-  R('south', [[-4, -13, 3], [-10, -31, 5, 0], [-28, -38, 4], [-34, -22], [-22, -13], [2, -12]], false);
-  R('house', [[21, -12, 3], [20.4, -26.5, 4], [12, -29.5, 4], [1, -29.5, 3], [-7.6, -27.6, 2], [-.4, -29], [9.8, -28.6], [20.6, -21], [8, -12]], false);
-  R('wire', [[-28, 12.8, 4], [-18, 17], [-17.5, 39], [-32, 43, 4], [-50, 40, 3], [-50, 20]], false);
+  for (const { id, pair, pts } of ROUTES) plan.routes.push({ id, pair, pts: pts.map(q => { const [x, z] = at(q[0], q[1]); return { x, z, wait: q[2] || 0, yaw: q[3] === undefined ? undefined : FRONT + q[3] }; }) });
   const S = (id, a, b, ta, tb, e) => { const [x, z] = at(a, b), [tx, tz] = at(ta, tb); plan.posts.push({ id, x, z, yaw: Math.atan2(-(tx - x), -(tz - z)), ...e }); };
   S('gate', 45, 3.2, 60, 0); S('gate2', 46.5, -4, 60, -2); S('server', -27.5, 19, -24, 8); S('barndoor', 2.6, 10.6, 6, -4); S('barnin', -1, 23, 0, 12, { inside: true }); S('mast', -36, 29.5, -46, 40); S('west', -56, 14.5, -70, 22); S('ridge', 34, 38, 40, 60); S('officer', -1.4, 19.5, .4, 21, { inside: true });
   for (const [a, b, y] of [[-27, 8.2, 1.55], [20.4, 7.2, 1.6], [-37, 9.6, 1.5]]) { const [x, z] = at(a, b); plan.parking.push({ x, z, yaw: FRONT + y }); }
@@ -114,7 +128,7 @@ export function sitePlan(site, heightAt) {
     for (let i = 0; i < n; i++) { const f = n > 1 ? -1 + (i + .5) * 2 / n : 0; plan.cover.push({ x: b.x + b.c * b.hx * f, z: b.z - b.s * b.hx * f, r: Math.max(.3, b.hz), high }); }
   }
   // ground the forest must leave free
-  const clear = (a, b, r) => { const [x, z] = at(a, b); plan.keepClear.push({ x, z, r }); };
+  const clear = (a, b, r) => { const [x, z] = at(a, b); plan.keepClear.push({ x, z, r, yard: true }); };      // yard: trees keep out, grass asks farm/use.js instead
   clear(0, 21, 15); clear(13, -20, 11); clear(-17, -23, 12); clear(18, 28, 9); clear(-33, 27, 19); clear(48, 2, 12); clear(0, 0, 24); clear(26, 0, 14); clear(-24, 4, 14); clear(36, 24, 11); clear(4, -34, 8); clear(-4, -22, 9); clear(37, -26, 10); clear(27, -29, 7); clear(0, 47, 9); clear(0, 38, 9); clear(-16, 38, 7); clear(-6, -28, 9); clear(24, -26, 8); clear(-57, 14, 6);
   for (const p of plan.props) p.y0 = p.y ?? heightAt(p.x, p.z);
 

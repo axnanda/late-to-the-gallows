@@ -21,11 +21,18 @@ def sq(w, h, d, e=.22, nu=None, nv=None, m='vinyl', e2=None):  # a cushion: a bo
     return o
 
 # ------------------------------------------------------------------ wheels: axis along x, outside towards +x
+def walls(m):  # the rubber of a side wall lies flat on it (u, v are places, not ways round): cutting the mesh down afterwards cannot smear it
+    if Cfg.lod == 2: return [m]
+    side = np.abs(m.N[m.F].mean(1)[:, 0]) > .55; out = []
+    for q in (side, ~side):
+        k, i = np.unique(m.F[q], return_inverse=True); out.append(Mesh(m.P[k], m.N[k], m.P[k][:, [1, 2]] if q is side else m.UV[k], i.reshape(-1, 3), 'tyre', m.C[k]))
+    return out
 def tyre(R=.375, w=.235, rim=.206, tread='at', lug=.010, n=44, bulge=1.05, text=None):
     h = w / 2; s = R - rim; b = bulge; prof = [(rim - .002, -h * .78), (rim + s * .05, -h * .90), (rim + s * .22, -h * b), (rim + s * .48, -h * b * 1.03), (rim + s * .72, -h * b), (rim + s * .86, -h * .93), (R - lug * 1.15, -h * .82), (R - lug, -h * .5), (R - lug * .9, 0)]; prof = prof + [(r, -q) for r, q in prof[-2::-1]]
     if Cfg.lod == 0: prof = [tuple(p) for p in catmull(prof, 2)]
     if Cfg.lod == 2: prof = prof[::3] if prof[-1] == prof[::3][-1] else prof[::3] + [prof[-1]]
-    ms = [lathe(prof, 'tyre', pick(56, 24, 12), 'x', 70)]; blocks = []
+    ms = walls(lathe(prof, 'tyre', pick(56, 24, 12), 'x', 70)); blocks = []
+    if Cfg.lod == 0: ms += [lathe([(rim + s * a - .0035, x * (h * b * k - .0012)), (rim + s * a - .0014, x * (h * b * k + .0014)), (rim + s * a + .0014, x * (h * b * k + .0014)), (rim + s * a + .0035, x * (h * b * k - .0012))][::x], 'tyre', 56, 'x', 60) for x in (1, -1) for a, k in ((.17, .995), (.36, 1.018), (.66, 1.012))]   # rings on the wall: the guard of the rim and two more
     def block(a, x, la, lx, skew=0, top=0., dip=0.):  # one tread block standing on the carcass
         r0 = R - lug * 1.3 - dip; r1 = R - top; q = []; k = .82
         for r, kk in ((r0, 1.), (r1, k)):
@@ -51,8 +58,13 @@ def tyre(R=.375, w=.235, rim=.206, tread='at', lug=.010, n=44, bulge=1.05, text=
             for i in range(k): F += [(i, i + k + 1, i + 1), (i + 1, i + k + 1, i + k + 2)]
             m = Mesh(P, np.tile(X, (len(P), 1)), uv, F, 'white', k='decal'); fn = np.cross(m.P[m.F[0][1]] - m.P[m.F[0][0]], m.P[m.F[0][2]] - m.P[m.F[0][0]]); m.F = m.F if fn[0] > 0 else m.F[:, ::-1]; ms.append(m)
     return ms + blocks
+def barrel(out, m, t=.0035, seg=None):  # the well of a rim: the sheet seen from the hub's side, with its rolled lip
+    ins = [(r - t, x) for r, x in out]; ins[0] = (out[0][0] - .0015, out[0][1] + .0015); ins[1] = (out[1][0] - .0052, out[1][1]); b = lathe(ins, m, seg or pick(56, 24, 10), 'x', 40); c = b.P * [0, 1, 1]
+    if np.sum(b.N * c) > 0: b.flip()
+    if Cfg.lod: return b
+    return join([b, lathe([(out[0][0], out[0][1]), (out[0][0] + .0014, out[0][1] - .003), (out[1][0], out[1][1])], m, 56, 'x', 60)])
 def steel_rim(R=.206, w=.19, holes=8, lugs=8, m='rim', cap='chrome', dish=.045):
-    h = w / 2; ms = [lathe([(R + .012, h + .002), (R + .013, h - .006), (R + .002, h - .010), (R - .008, h - .030), (R - .012, h - .060), (R - .030, h - .075), (R - .034, -h * .3), (R - .012, -h * .5), (R - .004, -h + .012), (R + .012, -h)], m, pick(56, 24, 10), 'x', 40)]
+    h = w / 2; out = [(R + .012, h + .002), (R + .013, h - .006), (R + .002, h - .010), (R - .008, h - .030), (R - .012, h - .060), (R - .030, h - .075), (R - .034, -h * .3), (R - .012, -h * .5), (R - .004, -h + .012), (R + .012, -h)]; ms = [lathe(out, m, pick(56, 24, 10), 'x', 40)] if Cfg.lod == 2 else [barrel(out, m)]
     f = lambda r: np.interp(r, [0, .058, .075, .10, .135, R - .040, R - .028], [dish + .020, dish + .020, dish + .010, dish - .008, dish + .012, dish - .004, dish - .016])
     def on(q): r = np.hypot(q[:, 0], q[:, 1]); e = 1e-3; d = (f(r + e) - f(r - e)) / (2 * e); k = np.where(r > 1e-6, d / np.maximum(r, 1e-6), 0); return np.column_stack([q, f(r)]), unit(np.column_stack([-q[:, 0] * k, -q[:, 1] * k, np.ones(len(q))]))
     H = [circle(.0165 if holes > 5 else .03, pick(12, 6, 4), .148 * math.cos(a), .148 * math.sin(a)) for a in np.arange(holes) * 2 * pi / holes] if Cfg.lod < 2 else []; R2 = basis((0, 0, -1), (1, 0, 0))
@@ -72,13 +84,18 @@ def seat(x, y, z, w=.52, mats=('vinyl', 'cloth'), arm=False, lean=14, base=.20, 
     if Cfg.lod < 2: ms.append(box(w * .82, base * .8, .42, 'plastic', .015, (x, y - .16 - base * .4, z - .06)))
     if arm: ms.append(at(sq(.065, .06, .34, .35, m=v), (x + arm * (w / 2 + .03), y + .19, z + .02)))
     return ms
-def steering_wheel(R=.195, spokes=2, m='plastic', pad='dash', thick=.0128, dish=.045):  # local: +z towards the driver, +y up; turns about z
+def steering_wheel(R=.195, spokes=2, m='plastic', pad='dash', thick=.0140, dish=.045):  # local: +z towards the driver, +y up; turns about z
     ms = [tube([(R * math.cos(a), R * math.sin(a), 0) for a in np.arange(pick(64, 24, 12)) * 2 * pi / pick(64, 24, 12)], thick, m, pick(14, 8, 4), closed=True)]
     if Cfg.lod == 0:
         t = np.arange(260) * 2 * pi / 260; rr = R - thick * .9; ms[0].warp(lambda P: P * [1, 1, 1] - unit(P * [1, 1, 0]) * (.0016 * (np.cos(np.arctan2(P[:, 1], P[:, 0]) * 60) > .2) * (np.hypot(P[:, 0], P[:, 1]) < R - .004))[:, None])
     ang = {2: (182, -2), 3: (180, 0, -90), 4: (160, 20, 215, -35)}[spokes]
     for a in ang: c, s = math.cos(math.radians(a)), math.sin(math.radians(a)); ms.append(sweep(bezier((c * .035, s * .035, -dish), (c * R * .55, s * R * .55, -dish * .9), (c * (R - .004), s * (R - .004), -.002)), rrect(.034, .011, .005), m, up=(0, 0, 1), scale=lambda t: 1.25 - .45 * t))
-    ms.append(sq(.155, .085, .042, .35, m=pad, nu=28, nv=12).move(0, -.004, -dish + .020)); ms.append(lathe([(.030, -.12), (.034, -.03), (.028, -.01)], m, 20)); return ms
+    if spokes == 2 and Cfg.lod < 2:  # the horn pad of an old van: a broad cushion across both spokes, a welt round it, three ribs, a blank badge
+        ms.append(sq(.215, .096, .040, .22, m='softdash', nu=pick(36, 12), nv=pick(14, 6)).warp(lambda P: P + np.column_stack([np.zeros((len(P), 2)), np.where(P[:, 2] > 0, .006 * (1 - (P[:, 0] / .108) ** 2) - .003 * np.exp(-((np.maximum(np.abs(P[:, 0]) - .078, np.abs(P[:, 1]) - .026)) / .0035) ** 2), 0)])).move(0, -.004, -dish + .020))
+        if Cfg.lod == 0: ms += [at(sq(.125, .0035, .004, .3, m=m), (0, -.004 + y, -dish + .0455)) for y in (-.022, -.0135, .0135, .022)] + [at(lathe([(0, .0030), (.013, .0026), (.0155, .0012), (.0160, 0)], 'trim', 28), (0, -.004, -dish + .0455))]
+    elif pad == 'softdash': ms += [sq(.175, .125, .046, .62, m=pad, nu=pick(32, 12), nv=pick(14, 6)).move(0, -.006, -dish + .020), at(lathe([(0, .0022), (.0185, .0018), (.0195, 0)], 'trim', pick(28, 10)), (0, -.004, -dish + .0425))]  # a round cushion with the bag under it, a blank badge
+    else: ms.append(sq(.155, .085, .042, .35, m=pad, nu=28, nv=12).move(0, -.004, -dish + .020))
+    ms.append(lathe([(.030, -.12), (.034, -.03), (.028, -.01)], m, 20)); return ms
 def gauge(car, node, p, R, r, pic, needle=None, a0=225, a1=-45, bezel='plastic', depth=.012, parent=None):
     car.add(node, at(disc(r, pic), p, R)); 
     if Cfg.lod == 0: car.add(node, at(lathe([(r * 1.10, .002), (r * 1.06, depth), (r * 1.0, depth * .92), (r * .985, .0005)], bezel, 40), p, R)); 

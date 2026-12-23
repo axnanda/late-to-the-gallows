@@ -1,5 +1,5 @@
 // Tree generator: grows every tree and shrub of the wood (bark mesh + leaf cards) as plain typed arrays, no three.js, no download.
-// Leaf cards point into the foliage sheet (assets/tex/forest-leaves2.webp); wood uses layers of the bark texture array.
+// Leaf cards point into the foliage sheet (assets/tex/forest-leaves3.webp); wood uses layers of the bark texture array.
 // Used by src/forest.js at start-up and by tools/forest/impostors.html, so near trees and far pictures always match.
 
 export function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6d2b79f5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -15,10 +15,10 @@ export const ATLAS = { w: 2048, h: 4096, cells: {
   hobble0: C(0, 3584, 512, 512, 1, 1), striped0: C(512, 3584, 512, 512, 1, 1), laurel0: C(1024, 3584, 512, 512, .7, .7), winter0: C(1536, 3584, 512, 512, .7, .7) } };
 // the ends of the pine sprays alone: small tufts that stand up on a bough, so that it has body when seen from the side. (Pieces of cells above: atlas.py does not draw them.)
 Object.assign(ATLAS.cells, { tuft0: C(619, 1131, 333, 307, .553, .51), tuft1: C(1079, 1091, 333, 373, .553, .62) });
-// Single things on the ground, cells of 256 pixels in the lower strip of assets/tex/forest-ground2.webp (made by tools/forest/floor.py, same order)
+// Single things on the ground, cells of 256 pixels in the lower strip of assets/tex/forest-ground3.webp (made by tools/forest/floor.py, same order)
 export const GROUND = { w: 2048, h: 2048, cells: Object.fromEntries(['maple0', 'maple1', 'maple2', 'maple3', 'oak0', 'oak2', 'beech0', 'beech2', 'birch0', 'birch2', 'oldmaple', 'oldbeech', 'needles', 'moss', 'club', 'cap'].map((n, i) => [n, { x: i % 8 * 256, y: 1536 + (i >> 3) * 256, w: 256, h: 256 }])) };
 export const BARK = { birch: 1, maple: 2, pine: 3, dark: 4, dead: 5, beech: 6, bronze: 7, oak: 8 }, BARKS = 8;       // layer + 1 in the bark array; metres one repeat covers:
-const BARKM = [0, 1.1, 1.25, 1.5, 1.4, 1.2, 1.5, .9, 1.4];
+export const BARKM = [0, 1.1, 1.25, 1.5, 1.4, 1.2, 1.5, .9, 1.4];
 
 const V = (x, y, z) => [x, y, z], add = (a, b, s = 1) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -97,7 +97,7 @@ function stand(m, trunk, tr, o, lod, rnd, bend1, ao = null) { // one stem in two
 // fork: stem splits into that many leaders at the crown base; stubs: dead snags below the crown
 function broad(seed, o, lod) {
   const R = rng(seed), K = rng(seed + 991), H = o.H, prof = h => o.R * Math.pow(Math.max(0, Math.sin(Math.pow(clamp(h, 0, 1), o.pw || .85) * 2.60 + .40)), .75), m = new Mesh(H, { lo: o.lo, r: prof });
-  const keep = [1, .36][lod], grow = [1, 1.62][lod], stems = o.stems || 1, sub = o.sub ?? 1.6, dens = o.dens ?? 1.3;
+  const keep = [1, .59][lod], grow = [1, 1.29][lod] /* third round: at 30 to 60 m a card was as large as a hand at arm's length; more and smaller ones, the same share of sky */, stems = o.stems || 1, sub = o.sub ?? 1.6, dens = o.dens ?? 1.3;
   const one = (cell, p, d, s, bias) => { const hh = clamp((p[1] - o.lo) / (H - o.lo)), out = norm([p[0], .4 + (R() - .3), p[2]]), dd = norm(add(add(d, out, .5), V(R() - .5, R() - .62, R() - .5), bias)), face = norm(add(add(V(R() - .5, R() - .5, R() - .5), [0, 1, 0], .45), out, .25)), rnd = R(), leaf = LEAFY.test(cell); if (K() < keep) m.card(cell, p, dd, face, s * grow, clamp(hh * .5 + .35), rnd, { segs: lod ? 1 : 2, droop: leaf ? .35 : .05, soft: leaf ? .6 : .35 }); };
   const tip = (p, d, n) => { // a twig end: always its bare twigs, and the leaves that may still hang there
     if (R() < (o.twig ?? .8)) one(o.twigs[Math.floor(R() * o.twigs.length)], p, d, o.size * (.95 + R() * .5), .7); const q = n * o.leaves; for (let i = 0; i < q; i++) if (R() < q - i) one(o.cells[Math.floor(R() * o.cells.length)], p, d, o.size * (.72 + R() * .45), 1.25);
@@ -170,14 +170,14 @@ function snag(seed, o, lod) {
 function sapling(seed, o, lod) {
   const R = rng(seed), K = rng(seed + 5), m = new Mesh(o.H, { lo: 0, r: () => o.R * .8 }), t0 = walk(R, V(0, -.2, 0), V((R() - .5) * .25, 1, (R() - .5) * .25), o.H + .1, 7, o.wob ?? .25, .2); let phi = 0; m.tube(lod ? thin(t0, 3) : t0, t => o.r * (1 - t * .85) + (t < .01 ? o.r * .4 : 0), lod ? 3 : 6, o.bark, 0, .5, R());
   for (let i = 0; i < o.n; i++) { phi += GOLD; const u = (i + R()) / o.n, t = (o.from ?? .16) + (1 - (o.from ?? .16)) * u, L = o.R * (1.15 - u * .75) * (.6 + R() * .6), p = at(t0, t), el = (o.el ?? .15) + u * .6 + (R() - .5) * .4, d = V(Math.cos(phi) * Math.cos(el), Math.sin(el), Math.sin(phi) * Math.cos(el)), b = walk(R, p, d, L, 4, .62, 0); if (!lod) { m.tube(b, x => o.r * .32 * (1 - x * .7), 3, o.bark, .3, .6, R()); for (const [q, f] of [[4, .62], [2, .42]]) m.card(K() < .6 ? 'bare2' : 'bare0', b[q], norm(add(dirAt(b, q / 4), V(K() - .5, K() * .4, K() - .5), .9)), norm(add([0, 1, 0], V(K() - .5, 0, K() - .5), .9)), o.size * f * (.8 + K() * .5), .55, K(), { segs: 1, droop: .1, soft: .3, ao: .8 }); }
-    for (let c = 0, n = Math.max(1, Math.round(L * o.dens)); c < n; c++) { const q = b[2 + Math.floor(R() * 3)], dd = norm(add(d, V(R() - .5, R() * .5 - .3, R() - .5), 1.3)), bare = R() < (o.bare ?? 0), cell = bare ? 'bare2' : o.cells[Math.floor(R() * o.cells.length)]; if (K() < (lod ? .42 : 1)) m.card(cell, q, dd, norm(add([0, 1, 0], V(R() - .5, 0, R() - .5), .9)), o.size * (.75 + R() * .5) * (lod ? 1.45 : 1), .55, R(), { segs: lod ? 1 : 2, droop: .3, soft: .35, ao: .72 + u * .28 }); } }
+    for (let c = 0, n = Math.max(1, Math.round(L * o.dens)); c < n; c++) { const q = b[2 + Math.floor(R() * 3)], dd = norm(add(d, V(R() - .5, R() * .5 - .3, R() - .5), 1.3)), bare = R() < (o.bare ?? 0), cell = bare ? 'bare2' : o.cells[Math.floor(R() * o.cells.length)]; if (K() < (lod ? .72 : 1)) m.card(cell, q, dd, norm(add([0, 1, 0], V(R() - .5, 0, R() - .5), .9)), o.size * (.75 + R() * .5) * (lod ? 1.18 : 1), .55, R(), { segs: lod ? 1 : 2, droop: .3, soft: .35, ao: .72 + u * .28 }); } }
   return m.done();
 }
 // Shrubs: several stems from one foot. o: stems, H, R, cells, size, per (cards on a stem), arch (how far they bend over), twig (share of bare cards)
 function shrub(seed, o, lod) {
   const R = rng(seed), K = rng(seed + 3), m = new Mesh(o.H, { lo: 0, r: () => o.R });
   for (let s = 0; s < o.stems; s++) { const a = s * GOLD + R() * .8, out = o.R / o.H * (.35 + R() * .8), L = o.H * (.6 + R() * .5), P = walk(R, V(Math.cos(a) * o.R * .12, -.1, Math.sin(a) * o.R * .12), V(Math.cos(a) * out, 1, Math.sin(a) * out), L, 5, o.wob ?? .35, o.arch ?? -.1); if (!lod || s % 2 === 0) m.tube(lod ? [P[0], P[3], P[5]] : P, t => o.r * (1 - t * .7), lod ? 3 : 4, o.bark, 0, .5, R());
-    for (let c = 0; c < o.per; c++) { const t = (o.from ?? .3) + (1 - (o.from ?? .3)) * (c + R() * .7) / o.per, b = c * GOLD + a, d = norm(add(dirAt(P, t), V(Math.cos(b), (R() - .3) * .8, Math.sin(b)), .9 * (1 - t * .5))), bare = R() < (o.twig ?? 0), cell = bare ? 'bare2' : o.cells[Math.floor(R() * o.cells.length)]; if (K() < (lod ? .4 : 1)) m.card(cell, at(P, t), d, norm(add([0, 1, 0], V(R() - .5, R() * .4, R() - .5), 1)), o.size * (.7 + R() * .55) * (lod ? 1.5 : 1), .3 + t * .4, R(), { segs: lod ? 1 : 2, droop: o.droop ?? .3, soft: .3, ao: .66 + t * .34 }); } }
+    for (let c = 0; c < o.per; c++) { const t = (o.from ?? .3) + (1 - (o.from ?? .3)) * (c + R() * .7) / o.per, b = c * GOLD + a, d = norm(add(dirAt(P, t), V(Math.cos(b), (R() - .3) * .8, Math.sin(b)), .9 * (1 - t * .5))), bare = R() < (o.twig ?? 0), cell = bare ? 'bare2' : o.cells[Math.floor(R() * o.cells.length)]; if (K() < (lod ? .62 : 1)) m.card(cell, at(P, t), d, norm(add([0, 1, 0], V(R() - .5, R() * .4, R() - .5), 1)), o.size * (.7 + R() * .55) * (lod ? 1.22 : 1), .3 + t * .4, R(), { segs: lod ? 1 : 2, droop: o.droop ?? .3, soft: .3, ao: .66 + t * .34 }); } }
   return m.done();
 }
 // Creeping juniper: a disc of upswept sprays, seldom above the knee

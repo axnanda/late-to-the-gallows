@@ -1,0 +1,21 @@
+<!doctype html><meta charset=utf-8><title>cars</title><style>html,body{margin:0;background:#000}canvas{display:block;width:100vw;height:100vh}</style><canvas id=view></canvas>
+<script type=importmap>{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+<script type=module>
+// CARS: vehicles on the real ground in the real light, without farm, people and guns. ?types=van,suv &level=0..2 &forest=0 &at=x,z,yaw (degrees).
+// look3(v, [own x,y,z], [own x,y,z], fov), sit(v, yaw, pitch, fov), step(s), sky({hour, cloud ...}) and pic(name) from the rig or from $NH/light/ngl/stand.mjs.
+import * as THREE from 'three'; import { createGfx } from '../src/gfx.js'; import { createTerrain } from '../src/terrain.js'; import { createEvents } from '../src/events.js'; import { createVehicles } from '../src/vehicles.js';
+const q = new URLSearchParams(location.search), n = (k, d) => q.has(k) ? +q.get(k) : d, quality = { level: n('level', 2) }, t0 = performance.now(), lap = k => console.log(`${k} ${((performance.now() - t0) / 1000).toFixed(0)} s`);
+const gfx = createGfx(document.getElementById('view'), quality, { fast: !!n('fast', 0), fixed: true, pixelRatio: 1 }), ctx = window.ctx = { THREE, renderer: gfx.renderer, scene: gfx.scene, camera: gfx.camera, sun: gfx.sun, gfx, quality, state: { time: 0, wind: { x: .8, z: .55, strength: .5 } }, events: createEvents(), keepClear: [], targets: [] };
+const T = ctx.terrain = createTerrain(ctx); await Promise.all([gfx.ready, T.ready]); lap('ground');
+if (n('land', 0)) { ctx.water = await (await import('../src/water.js')).createWater(ctx).ready; ctx.stones = await (await import('../src/stones.js')).createStones(ctx).ready; lap('land'); }
+if (n('forest', 0)) { const { createForest } = await import('../src/forest.js'); ctx.forest = createForest(ctx); await ctx.forest.ready; ctx.forest.instant = true; ctx.stones?.join?.(ctx.forest); lap('forest'); }
+gfx.world?.(ctx); const veh = ctx.vehicles = createVehicles(ctx), at = (q.get('at') || '-45,367,40').split(',').map(Number), solids = [];
+const list = (q.get('types') || 'van').split(',').map((t, i) => veh.make(t).place(at[0] + i * 7, at[1], at[2] / 57.2958)); await veh.ready; await Promise.all(list.map(v => v.ready)); lap('cars'); const cam = gfx.camera;
+ctx.player = { pos: new THREE.Vector3(), vehicle: null }; window.car = t => veh.list.find(v => v.type === t); window.solids = solids;
+const step = dt => { ctx.state.time += dt; T.update(cam.position); ctx.forest?.update(dt, cam.position, ctx.state.wind); veh.update(dt); };
+window.run = s => { for (let t = 0; t < s; t += 1 / 60) { ctx.state.time += 1 / 60; veh.update(1 / 60); } };
+window.look3 = (v, e, t, fov = 45) => { v.root.updateMatrixWorld(true); const a = v.at({ x: e[0], y: e[1], z: e[2] }), b = v.at({ x: t[0], y: t[1], z: t[2] }), g = T.height(a.x, a.z) + .12; cam.position.copy(a); if (cam.position.y < g) cam.position.y = g; cam.up.set(0, 1, 0); cam.fov = fov; cam.near = .05; cam.updateProjectionMatrix(); cam.lookAt(b); cam.updateMatrixWorld(); T.update(cam.position); veh.update(0); gfx.cut(); };
+window.sit = (v, yaw = 0, pitch = -.08, fov = 72) => { v.driver = ctx.player; v.cab.update(1 / 60, { lookYaw: yaw, lookPitch: pitch }); cam.position.copy(v.cab.eye); cam.quaternion.copy(v.cab.quat).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'))); cam.fov = fov; cam.near = .05; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); T.update(cam.position); for (let i = 0; i < 3; i++) veh.update(0); gfx.cut(); };
+window.sky = (o = {}) => { if (o.hour !== undefined) gfx.setTime(o.hour); gfx.setWeather({ cloud: .3, rain: 0, fog: 0, wet: 0, wind: 0, frost: 0, ...o }, 0); const L = gfx.light_; L.hurry = true; for (let i = 0; i < 6; i++) L.update(.02); L.hurry = false; gfx.cut(); };
+window.LF = { ctx, gfx, THREE, step, ready: true, input: { flush() {}, poll() {} } }; window.ok = true; lap('ready');
+</script>

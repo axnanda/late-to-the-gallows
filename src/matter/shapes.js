@@ -29,7 +29,9 @@ export function measure(shape, size) {
 // One Rapier collider for a part, placed at (p, q) of its body. shrink < 1 makes tight neighbours rattle less.
 export function collider(R, part, p, q, shrink = 1) {
   const s = part.size, r = SHAPES[part.shape].round, k = shrink / 2; let d, tq = q;
-  if (r === 1 && part.shape !== 'cone') { const c = along(part.axis, s), rad = (c[0] + c[2]) / 4; d = R.ColliderDesc.cylinder(Math.max(.002, c[1] * k), Math.max(.003, rad * shrink)); tq = qmul(Q(), q, AXQ[part.axis]); }
+  // A bucket is open at the top: a floor and eight staves, so that what is put in lies in it. A mug is too small for that.
+  if (part.shape === 'bucket' && Math.min(...s) > .12) { const c = along(part.axis, s), rad = (c[0] + c[2]) / 4 * shrink, h = c[1] * k, t = Math.max(.012, rad * .07), a = rad - t, S = [new R.Cylinder(t, rad * .97)], P = [{ x: 0, y: t - h, z: 0 }], T = [{ x: 0, y: 0, z: 0, w: 1 }]; for (let i = 0; i < 8; i++) { const w = i * Math.PI / 4; S.push(new R.Cuboid(a * .43, h, t)); P.push({ x: Math.sin(w) * a, y: 0, z: Math.cos(w) * a }); T.push({ x: 0, y: Math.sin(w / 2), z: 0, w: Math.cos(w / 2) }); } d = R.ColliderDesc.compound(S, P, T); tq = qmul(Q(), q, AXQ[part.axis]); }
+  else if (r === 1 && part.shape !== 'cone') { const c = along(part.axis, s), rad = (c[0] + c[2]) / 4; d = R.ColliderDesc.cylinder(Math.max(.002, c[1] * k), Math.max(.003, rad * shrink)); tq = qmul(Q(), q, AXQ[part.axis]); }
   else if (part.shape === 'cone') d = R.ColliderDesc.cone(s[1] * k, (s[0] + s[2]) / 4); else if (r === 2) d = R.ColliderDesc.ball((s[0] + s[1] + s[2]) / 6);
   else if (part.shape === 'wedge') { const x = s[0] / 2, y = s[1] / 2, z = s[2] / 2; d = R.ColliderDesc.convexHull(new Float32Array([-x, -y, -z, x, -y, -z, -x, -y, z, x, -y, z, -x, y, -z, x, y, -z])); }
   else { const e = r === 3 ? .43 : k; d = R.ColliderDesc.cuboid(Math.max(.002, s[0] * e), Math.max(.002, s[1] * e), Math.max(.002, s[2] * e)); }

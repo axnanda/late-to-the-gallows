@@ -17,7 +17,7 @@ const VS = `
 attribute vec4 star; varying vec3 vC; uniform mat3 turn; uniform float bright, px;
 float hash(float n) { return fract(sin(n) * 43758.5453); }
 void main() { vec3 d = turn * position; float k = star.x * smoothstep(.0, .22, d.y); if (d.y < .01 || k * bright < .004) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 1.; return; }
-  k *= cloudPass(d); k *= 1. + .30 * sin(time * (5. + 6. * hash(star.z)) + star.z * 40.) * (1. - d.y * .8) * step(.2, star.x);
+  { float p = cloudPass(d); k *= p * p * p; } k *= 1. + .30 * sin(time * (5. + 6. * hash(star.z)) + star.z * 40.) * (1. - d.y * .8) * step(.2, star.x);
   vec4 q = projectionMatrix * vec4(mat3(viewMatrix) * d, 0.); q.z = ZFAR; gl_Position = q; gl_PointSize = px * (1.7 + 1.1 * smoothstep(.2, 3., star.x));
   vC = mix(vec3(.72, .85, 1.25), vec3(1.25, .86, .55), star.y) * k * bright; }`;
 const FS = `varying vec3 vC; void main() { vec2 p = gl_PointCoord * 2. - 1.; float a = exp(-dot(p, p) * 2.6); gl_FragColor = vec4(vC * a, 0.); }`;

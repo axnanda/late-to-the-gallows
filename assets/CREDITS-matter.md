@@ -1,6 +1,9 @@
 # Matter: materials, effects, physics
 ## Physics
-`vendor/rapier/`: Rapier 3D 0.21 (Dimforge EURL), Apache License 2.0, unchanged build, licence in `vendor/rapier/LICENSE`.
+- Rapier 3D 0.21 (`vendor/rapier/`), Dimforge EURL, https://github.com/dimforge/rapier.js, Apache License 2.0, unchanged build, licence in `vendor/rapier/LICENSE`
+
+## Drawing
+- three.js 0.184 (`vendor/three/`), the three.js authors, https://github.com/mrdoob/three.js, MIT License, Copyright 2010-2026, unchanged, licence in `vendor/three/LICENSE`
 
 ## Reading and thinning shapes
 - meshoptimizer (`vendor/three/addons/libs/meshopt_decoder.module.js`, `meshopt_simplifier.module.js`), Arseny Kapoulkine, https://github.com/zeux/meshoptimizer, MIT License, unchanged
@@ -38,5 +41,5 @@ Scanned textures from Poly Haven (polyhaven.com), all CC0 1.0 (public domain). S
 
 End grain, log ends and the smooth layer were computed for this game.
 
-## Fire and smoke (`flame.webp`, `smoke_a.webp`, `smoke_b.webp`)
-Made for this game with its own small fluid simulation. No outside footage or pictures.
+## Fire, smoke, dust, thrown earth and water (`flame.webp`, `smoke_a.webp`, `smoke_b.webp`, `throw.webp`, `throw_big.webp`)
+Made for this game with its own small fluid simulation (`tools/effects/puff.py`, `throw.py`, `pack.py`). No outside footage or pictures.
