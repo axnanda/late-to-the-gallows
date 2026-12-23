@@ -16,6 +16,7 @@ function Where-Is($at) {
 }
 if ($env:WHERE) { Where-Is ($env:WHERE.Trim() -split '\s+') }
 function Run($name, $options) {
+  for ($i = 0; $i -lt 40 -and (Get-Process LiveFree -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 500 }; Start-Sleep 2   # the one before must be gone: else Windows only wakes it, and this run tells nothing
   Remove-Item "$state\status.txt", "$state\log.txt", "$state\indirect.txt" -ErrorAction SilentlyContinue; [IO.File]::WriteAllText("$state\options.txt", $options); Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!App"
   $t = Get-Date; $pictures = 0; $gone = $false
   while (((Get-Date) - $t).TotalSeconds -lt $Seconds) { Start-Sleep 3; $s = Get-Content "$state\status.txt" -Raw -ErrorAction SilentlyContinue; if ($s -match 'pictures: (\d+)') { $pictures = [int]$Matches[1] }; if (-not (Get-Process LiveFree -ErrorAction SilentlyContinue)) { $gone = $true; break }; if ($s -match 'stage: playing' -and $pictures -gt 400) { break } }
@@ -28,7 +29,8 @@ function Run($name, $options) {
   # The game's own report has addresses only (LiveFree+...): say which function and line they are.
   $told = Get-Content "$state\log.txt" -Raw -ErrorAction SilentlyContinue
   if ($told -match 'CRASH: \w+ at LiveFree\+([0-9a-f]+)') { $at = @($Matches[1]); if ($told -match 'calls \(LiveFree\+[^)]*\):([0-9a-f ]+)') { $at += @($Matches[1].Trim() -split ' ' | Where-Object { $_.Length -le 7 }) }; Where-Is $at }
-  $line = "TRY ${name}: $(if ($gone) { 'STOPPED BY ITSELF' } else { 'was still running' }) after $([int]((Get-Date) - $t).TotalSeconds) s, $pictures pictures"; Write-Host $line; if ($sum) { $line >> $sum }
+  if (-not (Test-Path "$state\log.txt") -or -not ((Get-Content "$state\log.txt" -Raw -ErrorAction SilentlyContinue) -match 'Live Free Native')) { $gone = $null }
+  $line = "TRY ${name}: $(if ($null -eq $gone) { 'DID NOT START, this says nothing:' } elseif ($gone) { 'STOPPED BY ITSELF' } else { 'was still running' }) after $([int]((Get-Date) - $t).TotalSeconds) s, $pictures pictures"; Write-Host $line; if ($sum) { $line >> $sum }
   Write-Host "---- status"; Get-Content "$state\status.txt" -ErrorAction SilentlyContinue | Write-Host; Write-Host "---- log"; Get-Content "$state\log.txt" -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch ' pipeline | pack |not in the packs|sound: the way' } | Select-Object -Last 150 | Write-Host
 }
 # A software chip needs up to ten seconds for a picture; so these are short looks, not games. 'fire' shoots, throws and changes guns at once; 'loud' plays a whole evening without a picture.

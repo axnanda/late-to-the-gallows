@@ -1,6 +1,7 @@
 // The picture of the machines: bones or moving pieces of the cooked models; until a model is there, plain boxes of the right size. Lamps on them say who drives: green loop, white WARDEN, blue a person, amber asks, dark lost.
 #include "unit.h"
 #include "../core/jobs.h"
+#include "../core/nearest.h"
 #include "../fx/fx.h"
 #include "../player/player.h"
 namespace robots {
@@ -24,10 +25,10 @@ void show(f32 part) {
         if (l.obj) { if (l.fresh) draw::jump(l.obj, root); else draw::move(l.obj, root); if (l.skinned) { for (size_t k = 0; k < l.map.size(); k++) l.skin[k] = toM34(l.bones[l.map[k]]); draw::skin(l.obj, l.skin); } else { const auto& P = res::get(l.model).pieces; for (size_t k = 0; k < l.map.size(); k++) draw::piece(l.obj, (u32)k, l.bones[l.map[k]] * P[k].rest); } }
         else { auto B = body::bones(m.type); for (size_t k = 0; k < l.boxes.size(); k++) if (l.boxes[k]) { Pose p = l.bones[k]; p.p = p * (B[k].o + (B[k].lo + B[k].hi) * .5f); draw::move(l.boxes[k], root * p); } } l.fresh = false; } });
     // lamps: the nearest few
-    struct Near { f32 d; u32 i; }; Near best[10]; u32 n = 0; for (u32 i = 0; i < ms.size(); i++) { f32 d = dist2(ms[i].p, camAt); if (!(d <= 90 * 90) || !isPlace(ms[i].eye) || ms[i].does == Does::Out || ms[i].drive == Drive::Lost) continue; u32 k = n < 10 ? n++ : 9; if (k == 9 && n == 10 && best[9].d <= d && best[9].d > 0 && k + 1 == n && best[9].i != i) continue; best[k] = {d, i}; while (k > 0 && best[k - 1].d > best[k].d) { std::swap(best[k], best[k - 1]); k--; } }
+    Nearest<u32, 10> near_; for (u32 i = 0; i < ms.size(); i++) { f32 d = dist2(ms[i].p, camAt); if (!(d <= 90 * 90) || !isPlace(ms[i].eye) || ms[i].does == Does::Out || ms[i].drive == Drive::Lost) continue; near_.add(d, i); } const auto& best = near_.at; const u32 n = near_.n;
     bool dark = W.sunLux < 400; u32 b = 0; for (u32 k = 0; k < 10; k++) {
-        draw::Light L; if (k < n) { const Machine& m = ms[best[k].i]; V3 col = m.raised ? V3{1, .55f, .08f} : m.drive == Drive::Rider || m.drive == Drive::Player ? V3{.15f, .4f, 1} : m.drive == Drive::Warden ? V3{1, .95f, .85f} : V3{.1f, 1, .25f}; f32 blink = m.raised ? (std::fmod(W.time, .8) < .4 ? 1.f : .15f) : 1; L.p = m.eye + rot(m.q, V3{0, .10f, -.06f}); L.range = 3; L.color = col * (.35f * blink); L.radius = .01f; L.fog = .4f; } if (!isSmall[k] && k < n) { small[k] = draw::lamp(L); isSmall[k] = true; } else if (isSmall[k]) { if (k >= n) L.color = {}; draw::set(small[k], L); }
-        if (k < n && dark && b < 6) { const Machine& m = ms[best[k].i]; if (m.does == Does::Go || m.does == Does::Look || m.does == Does::Hunt || m.does == Does::Guard) { draw::Light H; H.p = m.eye; H.dir = m.look; H.range = 34; H.color = V3{1, .96f, .88f} * 900.f; H.cosOut = .90f; H.cosIn = .97f; H.radius = .02f; H.shadow = b < 2; if (!isBeam[b]) { beam[b] = draw::lamp(H); isBeam[b] = true; } else draw::set(beam[b], H); b++; } } }
+        draw::Light L; if (k < n) { const Machine& m = ms[best[k].v]; V3 col = m.raised ? V3{1, .55f, .08f} : m.drive == Drive::Rider || m.drive == Drive::Player ? V3{.15f, .4f, 1} : m.drive == Drive::Warden ? V3{1, .95f, .85f} : V3{.1f, 1, .25f}; f32 blink = m.raised ? (std::fmod(W.time, .8) < .4 ? 1.f : .15f) : 1; L.p = m.eye + rot(m.q, V3{0, .10f, -.06f}); L.range = 3; L.color = col * (.35f * blink); L.radius = .01f; L.fog = .4f; } if (!isSmall[k] && k < n) { small[k] = draw::lamp(L); isSmall[k] = true; } else if (isSmall[k]) { if (k >= n) L.color = {}; draw::set(small[k], L); }
+        if (k < n && dark && b < 6) { const Machine& m = ms[best[k].v]; if (m.does == Does::Go || m.does == Does::Look || m.does == Does::Hunt || m.does == Does::Guard) { draw::Light H; H.p = m.eye; H.dir = m.look; H.range = 34; H.color = V3{1, .96f, .88f} * 900.f; H.cosOut = .90f; H.cosIn = .97f; H.radius = .02f; H.shadow = b < 2; if (!isBeam[b]) { beam[b] = draw::lamp(H); isBeam[b] = true; } else draw::set(beam[b], H); b++; } } }
     for (; b < 6; b++) if (isBeam[b]) { draw::Light H; H.color = {}; draw::set(beam[b], H); } (void)lampsMade;
 }
 }
