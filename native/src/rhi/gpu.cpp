@@ -66,7 +66,7 @@ void giveUp(const char* what) { lost(what, 0x887a0006); }
 static void waitFor(ID3D12Fence* f, u64 v, const char* what) { // never without an end
     auto there = [&] { u64 n = f->GetCompletedValue(); if (n == ~0ull) lost(what, 0x887a0005); return n >= v; }; if (there()) return; f64 t = clk::now();
 #if defined(_WIN32)
-    thread_local HANDLE e = CreateEventExW(nullptr, nullptr, 0, EVENT_MODIFY_STATE | SYNCHRONIZE); f->SetEventOnCompletion(v, e); for (u32 i = 0; i < LIMIT; i++) { WaitForSingleObjectEx(e, 1000, FALSE); if (there()) return; WARN("the chip is slow: %s, %.1f s", what, clk::now() - t); }   // counted in tries, not by the clock: the program may have slept in between
+    thread_local HANDLE e = CreateEventExW(nullptr, nullptr, 0, EVENT_MODIFY_STATE | SYNCHRONIZE); f->SetEventOnCompletion(v, e); static const u32 most = plat::option("soft") == "1" ? 120 : LIMIT; for (u32 i = 0; i < most; i++) { WaitForSingleObjectEx(e, 1000, FALSE); if (there()) return; if (i < 3 || i % 10 == 0) WARN("the chip is slow: %s, %.1f s", what, clk::now() - t); }   // counted in tries, not by the clock: the program may have slept in between
 #else
     for (u32 i = 0; clk::now() - t < LIMIT; i++) { if (there()) return; if (i < 200) std::this_thread::yield(); else std::this_thread::sleep_for(std::chrono::microseconds(100)); }
 #endif

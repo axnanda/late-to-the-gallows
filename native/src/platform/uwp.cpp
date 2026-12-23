@@ -235,7 +235,7 @@ struct App : winrt::implements<App, wc::IFrameworkViewSource, wc::IFrameworkView
         while (!over) { Sleep(250); n++; checkerSays(); if (n % 4 == 0) { memNow = winrt::Windows::System::MemoryManager::AppMemoryUsage(); if (!warned && memNow + (400ull << 20) > memMax) { warned = true; WARN("memory is nearly full: %.0f of %.0f MB", memNow / 1048576., memMax / 1048576.); } }
             if (stageNew.exchange(false) || n % (beat > 1200 ? 40u : 8u) == 0) writeStatus();
             u32 b = beat; if (b != last || !visible || asleep) { if (still >= 32 && b != last) LOG("moving again after %.1f s", still / 4.); last = b; still = 0; handing = 0; continue; } still++; handing = where == 2 ? handing + 1 : 0;   // counted in looks, not by the clock: the program may have slept
-            if (handing == 16) gpu::giveUp("handing a picture to the screen does not end"); if (still == 32 || still == 120 || still == 480) WARN("the main thread has stood still for %.0f s, %s", still / 4., where == 1 ? "waiting for the screen" : "in the game"); }
+            if (handing == 16 && plat::option("soft") != "1") gpu::giveUp("handing a picture to the screen does not end"); if (still == 32 || still == 120 || still == 480) WARN("the main thread has stood still for %.0f s, %s", still / 4., where == 1 ? "waiting for the screen" : "in the game"); }
     }
     void Run() {
         try { live(); } catch (...) { uncaught(); }
