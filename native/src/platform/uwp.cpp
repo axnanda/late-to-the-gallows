@@ -250,14 +250,16 @@ struct App : winrt::implements<App, wc::IFrameworkViewSource, wc::IFrameworkView
         f64 until = clk::now() + .5; Pad p; while (clk::now() < until && !(p.buttons & PadView)) { pump(false); p = pads.read(); Sleep(10); } /* the first readings of a controller are often empty */ bool probing = plat::option("probe") == "1" || (p.buttons & PadView);
         if (memMax < (4ull << 30) && inf.console) tell(L"The console gives this program only a small share of its memory. In Dev Home, highlight Live Free Native, press View, App details, and set App type to Game. It goes on for now, but may stop.");
         if (probing) { LOG("measuring the machine"); plat::status("probe", 0); probe::start(); } else { plat::status("loading", 0); app::start(); sound.start(); } running = !probing; plat::option("times");
+        const bool dark = plat::option("nogpu") != "";   // the whole game without pictures, as fast as it goes: a scripted player in the try-outs
+        if (plat::option("bot") != "") { FILE* f = nullptr; (void)freopen_s(&f, (inf.write + "bot.txt").c_str(), "w", stdout); }   // what the scripted player tells
         f64 last = clk::now(), carry = 0; f32 worst = 0, sum = 0; u32 cnt = 0; f64 round = last;
         while (!over) {
             if (!visible || asleep) { pump(true); last = clk::now(); continue; }
-            pump(false); if (!visible || asleep || over) continue; askStep(); screen.wait(); beat++;
+            pump(false); if (!visible || asleep || over) continue; askStep(); if (!dark) screen.wait(); beat++;
             f64 now = clk::now(), dt = now - last; last = now; sum += (f32)dt; worst = std::max(worst, (f32)dt); cnt++; if (now - round > 2) { msAvg = sum / (f32)cnt * 1e3f; msWorst = worst * 1e3f; if (worst > .1f && running) LOG("a slow picture: %.0f ms", worst * 1e3); sum = worst = 0; cnt = 0; round = now; }
             // The television shows whole steps of 1/60 s; the clock trembles around them. Give the game the steps and carry the rest along.
             dt = std::min(dt, .25); f64 whole = std::max(1., std::round(dt * 60)) / 60; if (std::fabs(dt - whole) < .004 && std::fabs(carry) < .012) { carry += dt - whole; dt = whole; } else { dt = std::max(0., dt + carry); carry = 0; }
-            Pad pad = pads.read(); if (Pads::touched(pad)) in.padLast = true; else if (keyed) in.padLast = false; keyed = false; bool quiet = !focused || ask.open || back; in.pad = quiet ? Pad{} : pad; if (quiet) in.pad.on = pad.on; in.focused = focused && !back; back = false; in.mouse = mouse; in.wheel = wheel; in.typed.swap(typed); mouse = {}; wheel = 0; typed.clear();
+            if (dark) dt = 1. / 60; Pad pad = pads.read(); if (Pads::touched(pad)) in.padLast = true; else if (keyed) in.padLast = false; keyed = false; bool quiet = !focused || ask.open || back; in.pad = quiet ? Pad{} : pad; if (quiet) in.pad.on = pad.on; in.focused = (focused && !back) || dark; back = false; in.mouse = mouse; in.wheel = wheel; in.typed.swap(typed); mouse = {}; wheel = 0; typed.clear();
             if (probing) { if (!probe::frame(in, dt)) over = true; } else { app::frame(in, dt); pads.shake(focused); }
         }
         LOG("ending"); pads.shake(false); sound.stop = true; if (sound.due) SetEvent(sound.due); if (sound.t.joinable()) sound.t.join(); if (running) { app::suspend(); app::stop(); } gpu::waitIdle(); if (watch.joinable()) watch.join(); plat::status("ended", 1); writeStatus(); LOG("ended"); lg::flush(); die(0);   // the packs, the chip and the threads go with the process

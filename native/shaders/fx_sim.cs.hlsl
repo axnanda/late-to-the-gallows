@@ -40,7 +40,7 @@ uint pk2(float a, float b) { return f32tof16(a) | f32tof16(b) << 16; }
         if (l.flags & F_GLOW) { float q = exp(-k * l.cool); col = heatColor(q) * p.tint.rgb * l.color * l.glow * q * fade * light.x * al / max(alpha, 1e-3); al = 0; col *= saturate(alpha); }
         else { float3 n = l.stretch > 0 ? -V : normalize(cross(X, Y)); float3 L = sun.xyz; float nl = dot(n, L) * (dot(n, V) < 0 ? 1 : -1); float3 e = sunColor.rgb * sunColor.w * sunAt(p.p) / PI; float s = (l.flags & F_LEAF) ? saturate(nl) + .45 * saturate(-nl) : l.stretch > 0 ? .35 : saturate(nl) * .85 + .1; col = e * s + lerp(skyDown.rgb, skyUp.rgb, saturate(abs(n.y) * .4 + .4)) * .8;
             for (uint i = 0; i < uint(fxTime.w); i++) { float3 d = fxLights[i * 2].xyz - p.p; float dd = dot(d, d), ra = fxLights[i * 2].w; col += fxLights[i * 2 + 1].rgb / (dd + .02) * sq(saturate(1 - sq(dd / (ra * ra)))) * .5 / PI; } col *= l.color * p.tint.rgb * light.x; }
-        uint n0; args.InterlockedAdd(20, 6, n0); uint o = n0 / 6 * 64; RWByteAddressBuffer h = WB[fxBuf2.x]; h.Store4(o, asuint(float4(p.p, asfloat(l.shape | seed << 16)))); h.Store4(o + 16, asuint(float4(X, al))); h.Store4(o + 32, asuint(float4(Y, z))); h.Store4(o + 48, asuint(float4(col, k)));
+        uint n0; args.InterlockedAdd(20, 6, n0); if (n0 / 6 >= QUADS) return; uint o = n0 / 6 * 64; RWByteAddressBuffer h = WB[fxBuf2.x]; h.Store4(o, asuint(float4(p.p, asfloat(l.shape | seed << 16)))); h.Store4(o + 16, asuint(float4(X, al))); h.Store4(o + 32, asuint(float4(Y, z))); h.Store4(o + 48, asuint(float4(col, k)));
         return;
     }
     // ---- soft: light from six sides

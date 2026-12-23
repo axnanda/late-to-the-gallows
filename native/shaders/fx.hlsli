@@ -13,9 +13,10 @@ cbuffer Fx : register(b2) {
     float4 fxFwd;      // xyz forward, w rain
     float4 fxHalf;     // xy half size, zw 1/
     float4 fxLights[32]; // pairs: xyz range | candela rgb, radius
-    uint4 fxAt;        // where the block list and the emit list begin in their buffers
+    uint4 fxAt;        // where the block list and the emit list begin in their buffers; the numbers of things to draw : SRV
 };
 #define SOFT 8192
+#define QUADS 24576
 struct Look { float drag, gravity, windShare, bounce, size0, size1, grow, alpha, fadeIn, fadeOut; uint book, flags; float3 color; float glow; float speed, speedVar, spread, life, lifeVar, spin, jitter, stretch, turb, turbScale, frames, thick; uint shape; float cool, lift, sink; };
 Look lookAt(uint i) { ByteAddressBuffer b = BB[fxBuf2.y]; uint a = i * 128; uint4 r0 = b.Load4(a), r1 = b.Load4(a + 16), r2 = b.Load4(a + 32), r3 = b.Load4(a + 48), r4 = b.Load4(a + 64), r5 = b.Load4(a + 80), r6 = b.Load4(a + 96), r7 = b.Load4(a + 112);
     Look l; l.drag = asfloat(r0.x); l.gravity = asfloat(r0.y); l.windShare = asfloat(r0.z); l.bounce = asfloat(r0.w); l.size0 = asfloat(r1.x); l.size1 = asfloat(r1.y); l.grow = asfloat(r1.z); l.alpha = asfloat(r1.w); l.fadeIn = asfloat(r2.x); l.fadeOut = asfloat(r2.y); l.book = r2.z; l.flags = r2.w; l.color = asfloat(r3.xyz); l.glow = asfloat(r3.w);

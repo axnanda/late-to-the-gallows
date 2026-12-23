@@ -23,8 +23,8 @@ function Run($name, $options) {
   $line = "TRY ${name}: $(if ($gone) { 'STOPPED BY ITSELF' } else { 'was still running' }) after $([int]((Get-Date) - $t).TotalSeconds) s, $pictures pictures"; Write-Host $line; if ($sum) { $line >> $sum }
   Write-Host "---- status"; Get-Content "$state\status.txt" -ErrorAction SilentlyContinue | Write-Host; Write-Host "---- log"; Get-Content "$state\log.txt" -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch ' pipeline | pack |not in the packs|sound: the way' } | Select-Object -Last 150 | Write-Host
 }
-# A software chip needs up to a second for a picture; so these are short looks, not games.
-Run 'play' "soft=1`r`nlayer=1`r`ncrumbs=1`r`nstart=play`r`n"
-Run 'playplain' "soft=1`r`ncrumbs=1`r`nstart=play`r`n"
-Run 'deep' "soft=1`r`nlayer=2`r`ncrumbs=1`r`nstart=play`r`n"
+# A software chip needs up to ten seconds for a picture; so these are short looks, not games. 'fire' shoots, throws and changes guns at once; 'loud' plays a whole evening without a picture.
+Run 'fire' "soft=1`r`nlayer=1`r`ncrumbs=1`r`nstart=play`r`nfire=1`r`nnowood=1`r`n"
+Run 'fireplain' "soft=1`r`ncrumbs=1`r`nstart=play`r`nfire=1`r`nnowood=1`r`n"
+$Seconds = 200; Run 'loud' "soft=1`r`nnogpu=1`r`nbot=loud`r`nseed=1`r`n"; Get-Content "$state\bot.txt" -ErrorAction SilentlyContinue | Select-Object -Last 60 | Write-Host
 exit 0

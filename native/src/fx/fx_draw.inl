@@ -1,14 +1,14 @@
 // The picture side of effects: included by fx.cpp (inside namespace fx), so both sides share the lists.
 using namespace gpu;
 struct FxCB { U4 buf, buf2, read, tex; V4 time, cam, up, fwd, half_, lights[32]; U4 at; };
-static Pso pSpawn, pSim, pSort, pHalf, pSoft, pMerge, pHard, pMark, pRain; static Buf bPool, bSoft, bKeys, bHard, bArgs, bLooks, bIndex; static Tex tBooks, tMarks, tMarksN, tHalf, tSoft; static U2 made; static Tmp cb; static bool anySoft, anyHard, ready; static u32 sortN; static u32 nMarksSeen;
+static Pso pSpawn, pSim, pSort, pHalf, pSoft, pMerge, pHard, pMark, pRain; static Buf bPool, bSoft, bKeys, bHard, bArgs, bLooks, bIndex; static Tex tBooks, tMarks, tMarksN, tHalf, tSoft; static U2 made; static Tmp cb; static bool anySoft, anyHard, ready; static u32 maySoft, mayHard; static u32 sortN; static u32 nMarksSeen;
 
 static Tex texFile(const char* name, const char* what, Fmt otherwise, u32 layers) { // our own textures, straight from the pack
     if (auto f = pack::find(std::string("tex/") + name + ".lft"); f && f.bytes.size() > 32 && !memcmp(f.bytes.data(), "LFT1", 4)) { u32 h[7]; memcpy(h, f.bytes.data() + 4, 28); u32 d = h[5] & 4 ? h[3] : 1; Tex t = make(TexDesc{h[1], h[2], d, h[4], Fmt(h[0]), 0, {}, what}); u64 one = h[6] / d; if (32 + u64(h[6]) <= f.bytes.size()) for (u32 i = 0; i < d; i++) fill(t, f.bytes.subspan(32 + i * one, one), i); return t; }
     WARN("fx: %s is not in the packs, a plain stand-in is used", name); Tex t = make(TexDesc{256, 256, layers, 1, otherwise, 0, {}, what}); std::vector<u8> p(256 * 256 * 4); for (u32 l = 0; l < layers; l++) { for (u32 y = 0; y < 256; y++) for (u32 x = 0; x < 256; x++) { f32 u = ((x & 31) + .5f) / 16 - 1, v = ((y & 31) + .5f) / 16 - 1, r = std::sqrt(u * u + v * v), a = clampf(1 - r) ; u8* q = &p[(y * 256 + x) * 4]; q[0] = q[1] = q[2] = 160; q[3] = u8(l & 1 ? (l > 1 ? a * 200 : 0) : a * 255); } fill(t, p, l); } return t;
 }
 void startDraw() {
-    bPool = make(BufDesc{POOL * 64, Write, "fx pool"}); bSoft = make(BufDesc{SOFT * 112, Write, "fx soft"}); bKeys = make(BufDesc{SOFT * 4, Write, "fx keys"}); bHard = make(BufDesc{QUADS * 64, Write, "fx hard"}); bArgs = make(BufDesc{256, Write | Args, "fx args"});
+    bPool = make(BufDesc{POOL * 64, Write, "fx pool"}); bSoft = make(BufDesc{SOFT * 112, Write, "fx soft"}); bKeys = make(BufDesc{SOFT * 4, Write, "fx keys"}); bHard = make(BufDesc{QUADS * 64, Write, "fx hard"}); bArgs = make(BufDesc{256, Write, "fx counts"});
     std::vector<u32> q(QUADS * 6); for (u32 i = 0; i < QUADS; i++) { u32 k[6] = {0, 1, 2, 2, 1, 3}; for (int j = 0; j < 6; j++) q[i * 6 + j] = i * 4 + k[j]; } bIndex = makeFilled({(const u8*)q.data(), q.size() * 4}, "fx quads"); bLooks = makeFilled({(const u8*)looks, sizeof looks}, "fx looks");
     tBooks = texFile("fx_books", "fx books", Fmt::RGBA8, 6); tMarks = texFile("fx_marks", "fx marks", Fmt::RGBA8s, 1); tMarksN = texFile("fx_marks_n", "fx marks n", Fmt::RGBA8, 1);
     pSpawn = pso("fx_spawn.cs"); pSim = pso("fx_sim.cs"); pSort = pso("fx_sort.cs");
@@ -22,9 +22,9 @@ static void targetsFor(U2 full) { U2 h{(full.x + 1) / 2, (full.y + 1) / 2}; if (
 
 void simulate(Cmd& c, const View& v) {
     static const bool off = plat::option("nofx") != ""; if (off) ready = false; if (!ready) return; Shots& S = render::shots(); targetsFor({desc(S.color).w, desc(S.color).h}); f32 dt = clampf(f32(W.time - drawnAt), 0, .1f); drawnAt = W.time; now = W.time;
-    u32 list[BLOCKS], n = 0, soft = 0; for (u32 b = 0; b < BLOCKS; b++) if (blockEnd[b] > now) { list[n++] = b; soft += b < SOFT / 64; } anySoft = soft > 0; anyHard = n > soft; sortN = 1024; while (sortN < soft * 64) sortN *= 2;
+    u32 list[BLOCKS], n = 0, soft = 0; for (u32 b = 0; b < BLOCKS; b++) if (blockEnd[b] > now) { list[n++] = b; soft += b < SOFT / 64; } anySoft = soft > 0; anyHard = n > soft; maySoft = std::min(soft * 64, SOFT); mayHard = std::min((n - soft) * 64, QUADS); sortN = 1024; while (sortN < soft * 64) sortN *= 2;
     FxCB f{}; bool last = S.depth && !v.cut && v.frame > 1; Tmp lt = tmp(std::max(n, 1u) * 4, 16), em = tmp(std::max(nEmits, 1u) * sizeof(Emit), 16); memcpy(lt.p, list, n * 4); memcpy(em.p, emits, nEmits * sizeof(Emit));
-    f.buf = {uav(bPool), uav(bSoft), uav(bKeys), uav(bArgs)}; f.buf2 = {uav(bHard), srv(bLooks), lt.srv, em.srv}; f.read = {srv(bSoft), srv(bKeys), srv(bHard), srv(tBooks)}; f.tex = {S.depth ? srv(S.depth) : 0, S.normal ? srv(S.normal) : 0, srv(tHalf), srv(tSoft)}; f.at = {lt.at, em.at, 0, 0};
+    f.buf = {uav(bPool), uav(bSoft), uav(bKeys), uav(bArgs)}; f.buf2 = {uav(bHard), srv(bLooks), lt.srv, em.srv}; f.read = {srv(bSoft), srv(bKeys), srv(bHard), srv(tBooks)}; f.tex = {S.depth ? srv(S.depth) : 0, S.normal ? srv(S.normal) : 0, srv(tHalf), srv(tSoft)}; f.at = {lt.at, em.at, srv(bArgs), 0};
     u32 nl = 0; for (auto& g : glows) if (g.seconds > 0 && now - g.born < g.seconds && nl < 16) { f32 k = f32(now - g.born) / g.seconds, a = (1 - k) * (1 - k); f.lights[nl * 2] = v4(g.p, g.range); f.lights[nl * 2 + 1] = v4(g.color * a, g.radius); nl++; }
     for (auto& s : srcs) if (s.on && s.b.what == Flame && nl < 16) { f32 z = s.b.size; f.lights[nl * 2] = v4(s.b.at + V3{0, .4f * z, 0}, 8 + 9 * z); f.lights[nl * 2 + 1] = v4(V3{1, .47f, .16f} * (170 * z * z * s.strength), .2f * z); nl++; }
     M4 w = v.view; V3 R{w.c[0].x, w.c[1].x, w.c[2].x}, U{w.c[0].y, w.c[1].y, w.c[2].y}, F{-w.c[0].z, -w.c[1].z, -w.c[2].z}; V2 h{std::ceil(v.size.x * .5f), std::ceil(v.size.y * .5f)}; f32 sec = f32(std::fmod(now, 3600));
@@ -46,9 +46,9 @@ void decals(Cmd& c, const View& v, Shots& s) {
 void shine(Cmd& c, const View& v, Shots& s) {
     if (!ready) return; c.pass(cb); auto over = [&] { c.targets({s.hdr}, s.depth, 0, true); c.viewport(0, 0, (f32)v.size.x, (f32)v.size.y); c.scissor(0, 0, (i32)v.size.x, (i32)v.size.y); };
     if (W.weather.rain > .02f) { over(); c.use(pRain); u32 k = 0; c.push(k); u32 drops = u32(9000 * clampf(W.weather.rain)); c.index(bIndex); c.drawIndexed(drops * 6); }
-    if (anyHard) { c.read({bHard}); over(); c.index(bIndex); c.use(pHard); c.drawRows(bArgs, 20, 1, {}, 0); }
+    if (anyHard) { c.read({bHard, bArgs}); over(); c.index(bIndex); c.use(pHard); c.drawIndexed(mayHard * 6); }
     if (anySoft) {
-        c.read({s.depth}); c.read({bSoft, bKeys}); c.targets({}, tHalf); c.viewport(0, 0, (f32)((v.size.x + 1) / 2), (f32)((v.size.y + 1) / 2)); c.scissor(0, 0, (i32)(v.size.x + 1) / 2, (i32)(v.size.y + 1) / 2); c.use(pHalf); struct { u32 src, w, h; } k{srv(s.depth), v.size.x, v.size.y}; c.push(k); c.draw(3);
-        c.targets({tSoft}, tHalf, 0, true); c.clear(tSoft, {0, 0, 0, 0}); c.viewport(0, 0, (f32)((v.size.x + 1) / 2), (f32)((v.size.y + 1) / 2)); c.scissor(0, 0, (i32)(v.size.x + 1) / 2, (i32)(v.size.y + 1) / 2); c.use(pSoft); c.index(bIndex); c.drawRows(bArgs, 0, 1, {}, 0);
+        c.read({s.depth}); c.read({bSoft, bKeys, bArgs}); c.targets({}, tHalf); c.viewport(0, 0, (f32)((v.size.x + 1) / 2), (f32)((v.size.y + 1) / 2)); c.scissor(0, 0, (i32)(v.size.x + 1) / 2, (i32)(v.size.y + 1) / 2); c.use(pHalf); struct { u32 src, w, h; } k{srv(s.depth), v.size.x, v.size.y}; c.push(k); c.draw(3);
+        c.targets({tSoft}, tHalf, 0, true); c.clear(tSoft, {0, 0, 0, 0}); c.viewport(0, 0, (f32)((v.size.x + 1) / 2), (f32)((v.size.y + 1) / 2)); c.scissor(0, 0, (i32)(v.size.x + 1) / 2, (i32)(v.size.y + 1) / 2); c.use(pSoft); c.index(bIndex); c.drawIndexed(maySoft * 6);
         c.read({tSoft, tHalf}); over(); c.use(pMerge); c.draw(3); }
 }
