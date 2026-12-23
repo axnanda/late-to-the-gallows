@@ -42,6 +42,13 @@ TEST("matter farm: a window breaks out of the middle, teeth stay in the frame un
         if (now.empty()) continue; u32 held = partOfId(X[indexOf(now[0])].tied[0]); breakPart(held, partPose(held).p, {0, 0, 1}, 1e7f, {}); run(1.5f); for (Id t : now) if (find(t) && X[indexOf(t)].is == Is::Fixed) left++; }
     printf("   %u panes, %u teeth, %u of them hang in the air\n", panes, teeth, left); if (panes) { EXPECT(teeth >= panes); EXPECT(left == 0); }
 }
+TEST("matter farm: along the wall, in by the small back door of the barn and out again") {
+    if (!have()) return; fresh(); run(.2f); i32 d = farm::door("barnback"); EXPECT(d >= 0); if (d < 0) return; auto& D = farm::doors()[(u32)d]; V3 along = norm(flat(D.hinge - D.at)), out = norm(cross(along, {0, 1, 0})); if (dot(out, V3{-104.6f, 0, 380.6f} - flat(D.at)) < 0) out = -out; farm::lockDoor((u32)d, false);
+    farm::openDoor((u32)d, 1, W.player); run(1.6f); V3 from = D.at + along * 4.f + out * 1.0f; auto h = phys::ray(from + V3{0, 1.5f, 0}, from - V3{0, 3, 0}, phys::World); EXPECT(h); auto w = phys::walker(h.at + V3{0, .05f, 0}, 1.78f, .28f, 80, W.player, true); phys::WalkState q{};
+    for (V3 to : {D.at + along * 1.6f + out * .62f, D.at + out * .55f, D.at - out * 1.4f, D.at + out * .55f, D.at + along * 1.6f + out * .62f, from}) { f32 left = 9; for (int k = 0; k < 300 && left > .3f; k++) { phys::step(); q = phys::walk(w, norm(flat(to - q.p), {1, 0, 0}) * (k ? 1.4f : 0.f), false, W.dt); left = len(flat(to - q.p)); } printf("   %.2f m left to (%.1f, %.1f), at (%.2f, %.2f)\n", left, to.x, to.z, q.p.x, q.p.z); EXPECT(left < .3f); }
+    V3 a = D.at + out * 1.05f; a.y = 299.15f; EXPECT(land::height(a.x, a.z) < 299.45f); EXPECT(land::height(-103.6f, 377.6f) > 301.5f /* the ramp itself stands */);
+    phys::drop(w);
+}
 TEST("matter farm: a man walks through every open door, both ways, or climbs a sill that is there to be climbed") {
     if (!have()) return; fresh(); run(.2f); u32 stops = 0; static const char* const high[] = {"cellardoor", "ellshed", "cribdoor", "haydoor", "latrinedoor", "privydoor", "trailerend", "serverbayR" /* a rack stands behind it */};   // small rooms, sills of half a metre and more: A, or stooping
     auto go = [](f32 s) { for (int k = 0; k < int(s * 60); k++) { W.time += W.dt; farm::step(); phys::step(); ev::turn(); } };

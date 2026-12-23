@@ -25,6 +25,10 @@ Measured: mean of the stops between the darkest 12 % and the brightest 8 %, the 
 
 Local exposure: what lies in deep shade is lifted up to a third of the way to grey, what lies in the light is pressed by a quarter, each judged among what is about as bright (bilateral grid) and by the wide mean; only when bright and dark lie far apart; at night less than half.
 
+By moonlight clouds and sky are as bright against the ground as at noon, and a night shown so looks like a dull day. So at night what is bright round about is pressed by .90 in place of .40 (never more than 2 stops: lamps and screens stay white), and what is under a few nits gets a cold blue tint.
+
+When hours pass at once (the van's clock, held, a new evening) `render/frame.cpp` counts it as a cut, takes the brightness of the sky as the first guess for three pictures, and the light grid is made anew: its evening light was a thousand times brighter than moonlight and lay as an orange glow over the night.
+
 ## Sights
 `src/player/sights.cpp` says where the line of sight lies on every gun, `post_sight.ps` draws what a telescope shows, the dot is drawn by the interface so that it stays sharp.
 - Iron: the line goes through notch and post (points `sight` and `front`), not along the barrel. The eye stands 17 cm behind the grip (cheek on the stock), a pistol at arm's length, 46 cm.

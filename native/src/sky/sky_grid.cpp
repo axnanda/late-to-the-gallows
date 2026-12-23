@@ -56,6 +56,7 @@ void gridStart() {
 }
 static bool sendNow; static V3 boxAt;
 void gridSend() {                                                      // before the numbers go up
+    { static f32 was = 0; if (std::abs(W.hour - was) > .1f) { farGood = nearGood = false; sliceF = 0; sliceN = NONE; } was = W.hour; }   // hours passed at once: what the grids hold of the evening sun is a thousand times brighter than moonlight and lay as an orange glow over the night
     if (farDirty) { farDirty = false; fill(tFarBox, farBox); farGood = false; farRounds = 1; } else if (farRounds == 1) { farRounds = 2; sliceF = 0; }
     if (!nearSent && !filling && nearAt.x < 1e8f) { nearSent = true; sendNow = true; fill(tNearBox, nearBox); return; } if (sendNow) { sendNow = false; boxAt = nearAt; sliceN = 0; cornerMade[shown ^ 1] = nearAt; } else if (sliceN == NONE && boxAt.x == nearAt.x && nearAt.x < 1e8f) { sliceN = 0; cornerMade[shown ^ 1] = boxAt; }
 }

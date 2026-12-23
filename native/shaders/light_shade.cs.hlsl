@@ -18,11 +18,11 @@ float lampShadow(uint slot, float3 p, float3 n, float3 L, float noise) {
 float3 warmth(uint2 px, float d, float3 v) { if (d <= 0) return .02; Surf s = unpackG(T2[color][px], T2[normal][px], T2[misc][px]); float base = .2 + .05 * T2[mask][px].x * saturate(dot(s.n, sun.xyz)) * (1 - light.w) - .035 * saturate(s.n.y) * T2[ao][px].x + .05 * (lum(s.color) - .1) - .04 * s.wet - .05 * s.metal; float edge = .85 + .15 * abs(dot(s.n, v)); return lerp(base, .3 + .7 * s.heat, saturate(s.heat * 3)) * edge; }
 // Smooth and wet things only: first what the picture itself shows, then a ray through the box model of the world, then the sky. What is a little rough takes the picture from the quarter one.
 float3 mirrorOf(float3 p, float3 n, float3 d, float rough, uint2 px, float3 sky) {
-    if (rough > .34 || viewZ(T2[depth][px].x) > 160) return sky; return lerp(sky, mirrorAll(p, n, d, ign(px)), saturate((.34 - rough) * 10));
+    float most = tabG.z & 1 ? .16 : .34; if (rough > most || viewZ(T2[depth][px].x) > 160) return sky; return lerp(sky, mirrorAll(p, n, d, ign(px)), saturate((most - rough) * 10));
 }
 // Contact: what stands close to the surface towards a lamp, read from the depth picture. For the strongest lamp of a pixel only: 8 reads. Lamps have coarse maps or none, and a cup under a lamp floated without this
 float touching(float3 p, float3 n, float3 L, float z, float noise) {
-    if (z > 30) return 0; float reach = .10 + z * .012; float4 h0 = mul(viewProj, float4(p + n * (.003 + z * .001), 1)), h1 = mul(viewProj, float4(p + n * (.003 + z * .001) + L * reach, 1)); if (h0.w <= lens.x || h1.w <= lens.x) return 0;
+    if (z > 30 || (tabG.z & 1)) return 0; float reach = .10 + z * .012; float4 h0 = mul(viewProj, float4(p + n * (.003 + z * .001), 1)), h1 = mul(viewProj, float4(p + n * (.003 + z * .001) + L * reach, 1)); if (h0.w <= lens.x || h1.w <= lens.x) return 0;
     float3 a = float3(toUv(h0), h0.z / h0.w), b = float3(toUv(h1), h1.z / h1.w); float tol = z * (.0015 + 1.5 * lens.y * size.w / max(dot(n, normalize(eye.xyz - p)), .06));
     for (uint i = 0; i < 8; i++) { float3 s = lerp(a, b, (i + noise) / 8); if (any(s.xy < 0) || any(s.xy >= 1)) return 0; float zs = viewZ(T2[depth][uint2(s.xy * size.xy)].x), zr = viewZ(s.z); if (zs < zr - tol && zs > zr - tol - (.04 + reach * .5)) return (1 - i / 16.) * saturate((30 - z) / 8); }
     return 0; }

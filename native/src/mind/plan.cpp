@@ -12,7 +12,7 @@
 namespace mind {
 namespace {
 enum Aim : u8 { NoAim, AtMast, AtDrive, AtPower, AtExits };
-struct PlanState { u32 legs = 0; Aim aim = NoAim; f64 aimAt = -9999; Alarm was = Alarm::Calm; f64 sayPlace = 0, quiet = 0 /* since when nothing happened */, walkAt = 0, recallAt = -999, pairsTill = 0; u8 side[4] = {}; i8 watch = -1; f64 watchTill = 0; f32 press = 0; V3 last; u32 tick = 0, whispers = 0; bool searched = false; } S;
+struct PlanState { u32 legs = 0; Aim aim = NoAim; f64 aimAt = -9999; Alarm was = Alarm::Calm; f64 sayPlace = 0, quiet = 0 /* since when nothing happened */, walkAt = 0, recallAt = -999, pairsTill = 0; u8 side[4] = {}; i8 watch = -1; f64 watchTill = 0; f32 press = 0; V3 last; u32 tick = 0, whispers = 0; bool searched = false; f64 officerBack = 0; } S;
 constexpr V3 FARM{-80, YARD, 400};
 u32 sideOf(V3 p) { f32 a = std::atan2(p.x - FARM.x, FARM.z - p.z); return a > -.785f && a < .785f ? 0u : a >= .785f && a < 2.356f ? 1u : a <= -.785f && a > -2.356f ? 3u : 2u; }   // north east south west
 Man* freeMan(V3 at, f32 most, bool posts) { Man* best = nullptr; f32 bd = most; for (auto& m : crew()) { auto& b = brainOf(m); if (!outside(m) || m.doing != Do::Routine || b.posted || b.mate >= 0 || m.phone || m.job == (u8)Job::Officer || m.job == (u8)Job::Tech || (!posts && m.job == (u8)Job::Gate)) continue; f32 d = dist(flat(m.p), flat(at)); if (d < bd) { bd = d; best = &m; } } return best; }
@@ -28,7 +28,7 @@ void pairs() { // after a search the men of the outer posts walk with those who 
 }
 void pressure(f32 dt) { // the only place that knows how near they are to you, and it may only call them off: a hunt that lasts too long without a sight of you ends
     u32 n = 0; V3 p = player::me().p; for (auto& m : crew()) n += outside(m) && close(m.p, p, 26); for (auto& r : robots::all()) n += (r.drive == robots::Drive::Warden || r.drive == robots::Drive::Rider) && r.type != robots::Type::Bird && close(r.p, p, 22);
-    S.press = std::max(0.f, S.press + (n >= 2 ? dt : n ? .4f * dt : -.8f * dt)); static const f32 most[] = {28, 45, 65, 75}; f64 un = W.time - seenLast();
+    if (W.alarm < Alarm::Look) n = 0; /* who only walks by does not press anybody */ S.press = std::max(0.f, S.press + (n >= 2 ? dt : n ? .4f * dt : -.8f * dt)); static const f32 most[] = {28, 45, 65, 75}; f64 un = W.time - seenLast();
     if (W.alarm == Alarm::Look && S.press > most[(int)W.hard & 3] && un > 22 && mast()) { S.press = 0; S.recallAt = W.time; searchDone({}); forget_(); }
 }
 void walkOut() { // silence for minutes: somebody has to go and look. The place is drawn from a hat
@@ -37,6 +37,12 @@ void walkOut() { // silence for minutes: somebody has to go and look. The place 
 }
 
 void planStart() { S = {}; S.walkAt = 200 + dice().range(0, 90); } void planSave(Out& o) { o.put((u32)sizeof S); o.put(S); } void planLoad(In& i) { if (i.bad || i.get<u32>() != sizeof S) { i.bad = true; return; } S = i.get<PlanState>(); }
+void standDown() { // they have him, so they think it is over: nobody stands guard for him, nobody searches, and the officer goes over to the house to telephone
+    S.aim = NoAim; S.watch = -1; S.press = 0; S.quiet = W.time; S.pairsTill = 0; S.walkAt = W.time + 240; searchDone({}); for (auto& m : crew()) { auto& b = brainOf(m); b.posted = false; b.mate = -1; b.team = -1; if (m.job == (u8)Job::Officer && fit(m)) { V3 q = spotAt("kitchen", m.p); m.p = {q.x, floorAt(q.x, q.z), q.z}; m.v = {}; m.inside = true; m.doing = Do::Sit; S.officerBack = W.time + (W.hard == Hard::Fair ? 260 : W.hard == Hard::Hard ? 170 : 110); } } for (auto& l : links()) l.beads.clear(); /* what was still on the air about him is no news any more */ forget_();
+}
+void officer() { // back to his desk after a while; and whenever he has stood there for a moment in peace he sits down to his book again
+    for (auto& m : crew()) if (m.job == (u8)Job::Officer && fit(m)) { auto& b = brainOf(m); if (S.officerBack > 0 && W.time > S.officerBack) { S.officerBack = 0; if (m.doing == Do::Sit) { m.inside = false; m.doing = Do::Routine; } } else if (S.officerBack <= 0 && m.doing == Do::Routine && !m.inside && W.alarm <= Alarm::Ask && close(flat(m.p), flat(b.post), 1.4f)) { m.inside = true; m.doing = Do::Sit; m.yaw = b.postYaw; } }
+}
 void contact(V3 at) {
     if (dist(flat(at), flat(FARM)) < 28) return; u32 s = sideOf(at); if (S.side[s] < 250) S.side[s]++; if (S.side[s] < 2 || S.watch == (i8)s || !mast()) return; static const char* const k[] = {"side.north", "side.east", "side.south", "side.west"}; S.watch = (i8)s; S.watchTill = W.time + 900; wardenSays(k[s], 1);
 }
@@ -49,6 +55,6 @@ void planStep() {
     S.tick++; ev::each<Leg>([](const Leg& e) { S.legs |= e.leg; nextLeg(e.leg); }); if (W.alarm != S.was) {
         if (W.alarm >= Alarm::Hunt && S.was < Alarm::Hunt) { S.sayPlace = W.time + 2.8; contact(seenWhere()); } if (W.alarm == Alarm::Look) { S.searched = true; if (S.was >= Alarm::Hunt) hidLike(seenWhere()); } if (W.alarm <= Alarm::Ask && S.was >= Alarm::Look) { S.pairsTill = W.time + 300; searchDone({}); } if (W.alarm > Alarm::Ask) S.quiet = W.time; S.was = W.alarm; }
     if (S.sayPlace > 0 && W.time > S.sayPlace) { S.sayPlace = 0; if (W.alarm >= Alarm::Hunt && W.time - seenLast() < 5) wardenSays(byPlace(seenWhere()), 4); }
-    if (S.tick % 30 != 7) return; pressure(.5f); if (S.pairsTill < W.time && W.alarm <= Alarm::Ask && gear::seenThrough(gear::Whisper) > S.whispers) { S.whispers = gear::seenThrough(gear::Whisper); S.pairsTill = W.time + 420; wardenSays("pairs.voice", 5); } /* a voice that was nobody: from now on they check each other */ pairs(); walkOut(); if (W.alarm == Alarm::Look && W.alarmAge > 34 && W.alarmAge < 62) { u32 n = 0; for (auto& m : crew()) n += m.doing == Do::Search && fit(m); if (n >= 2) listenNow(); }
+    if (S.tick % 30 != 7) return; pressure(.5f); officer(); if (S.pairsTill < W.time && W.alarm <= Alarm::Ask && gear::seenThrough(gear::Whisper) > S.whispers) { S.whispers = gear::seenThrough(gear::Whisper); S.pairsTill = W.time + 420; wardenSays("pairs.voice", 5); } /* a voice that was nobody: from now on they check each other */ pairs(); walkOut(); if (W.alarm == Alarm::Look && W.alarmAge > 34 && W.alarmAge < 62) { u32 n = 0; for (auto& m : crew()) n += m.doing == Do::Search && fit(m); if (n >= 2) listenNow(); }
 }
 }

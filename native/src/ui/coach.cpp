@@ -11,12 +11,12 @@
 namespace ui {
 namespace {
 struct Look { f32 man = 1e9f, machine = 1e9f; bool bleeds = false, electric = false, runs = false; f64 lost = 1e9; f32 walked = 0, stops = 0; V3 was; f64 at = -1; } K;   // twice a second: what is round him
-enum Id_ : u8 { Tear, Run, Hide, Bind, Walk, Turn, Map, Crouch, Lie, Stone, Deck_, Engine, Drive, GetOut, From, Climb, Lessons };
+enum Id_ : u8 { Tear, Run, Hide, Bind, Walk, Turn, Map, Crouch, Lie, Stone, Deck_, Engine, Drive, GetOut, From, Climb, Steel, Lessons };
 struct Lesson { Btn b; const char* text; f32 secs; u8 times; };
 constexpr Lesson L[Lessons] = {
     {Btn::X, "Press again and again: tear loose", 9, 9}, {Btn::L3, "Click the left stick: run. Through trees, not over the field", 7, 3}, {Btn::B, "Nobody sees you now. Hold: lie flat, and wait", 8, 3}, {Btn::DDown, "Hold: look at yourself. Then bind what bleeds", 8, 4},
     {Btn::LS, "Walk", 6, 2}, {Btn::RS, "Look round", 6, 2}, {Btn::View, "The map. Silence the mast, take the drive, get out", 8, 2}, {Btn::B, "Crouch: you are heard half as far", 7, 2}, {Btn::B, "Hold: lie flat. Still, in leaves, you are hard to see", 7, 2}, {Btn::RB, "Hold and let go: throw a stone. They look where it falls", 8, 2},
-    {Btn::Y, "The Deck. Hold LT and point at a machine to hear what it tells", 8, 2}, {Btn::X, "Tap: the engine. Without it she rolls down the hill in silence", 8, 3}, {Btn::RT, "Go. LT brakes and backs, A is the handbrake", 7, 2}, {Btn::X, "Hold: get out", 6, 2}, {Btn::DDown, "Tap: see yourself from behind", 6, 1}, {Btn::A, "Over it. The hands need a moment, and it is heard", 6, 3}};
+    {Btn::Y, "The Deck. Hold LT and point at a machine to hear what it tells", 8, 2}, {Btn::X, "Tap: the engine. Without it she rolls down the hill in silence", 8, 3}, {Btn::RT, "Go. LT brakes and backs, A is the handbrake", 7, 2}, {Btn::X, "Hold: get out", 6, 2}, {Btn::DDown, "Tap: see yourself from behind", 6, 1}, {Btn::A, "Over it. The hands need a moment, and it is heard", 6, 3}, {Btn::X, "Steel. A bar lifts it, or their key, or bare hands once their power is cut", 9, 4}};
 i32 now_ = -1; f64 since_ = 0, quiet = 3, wants = 0; i32 wish = -1; f32 alpha = 0; u8 shown[Lessons]{}; i32 last = 0;
 void learnt(u32 i) { if (set().taught >> i & 1) return; set().taught |= 1u << i; keep(); if (now_ == (i32)i) { sound("ui.ok", .18f); quiet = clock_ + 5; } }
 void round_() {
@@ -42,10 +42,11 @@ bool of_use(i32 i) {
     case GetOut: return (bool)me.inCar;
     case From: return foot && t > 100 && W.alarm == Alarm::Calm && K.walked > 80;
     case Climb: return foot && !chased && K.stops > 1 && player::canClimb();
+    case Steel: return foot && !chased && mission::now().shutter > .5f && !mission::now().hasDrive && !mission::now().driveDead && dist(mission::now().drive, me.p) < 3.6f;
     } return false;
 }
 void watch_() { // done is done, whether somebody told him or not
-    auto& me = player::me(); static f32 turned = 0; turned += len(C.look); if (K.walked > 4) learnt(Walk); if (turned > 2) learnt(Turn); if (me.running && !me.inCar) learnt(Run); if (me.stance > .8f && me.stance < 1.2f) learnt(Crouch); if (me.stance > 1.8f) { learnt(Lie); if (W.alarm >= Alarm::Look) learnt(Hide); } if (hack::deck().hand && hack::deck().up) learnt(Deck_); static V3 satAt; static bool drove = false; if (!me.inCar) drove = false; else if (!drove) { drove = true; satAt = me.p; } else if (dist(satAt, me.p) > 15) learnt(Drive); if (me.third) learnt(From); if (player::climbsNow()) learnt(Climb);
+    auto& me = player::me(); static f32 turned = 0; turned += len(C.look); if (K.walked > 4) learnt(Walk); if (turned > 2) learnt(Turn); if (me.running && !me.inCar) learnt(Run); if (me.stance > .8f && me.stance < 1.2f) learnt(Crouch); if (me.stance > 1.8f) { learnt(Lie); if (W.alarm >= Alarm::Look) learnt(Hide); } if (hack::deck().hand && hack::deck().up) learnt(Deck_); static V3 satAt; static bool drove = false; if (!me.inCar) drove = false; else if (!drove) { drove = true; satAt = me.p; } else if (dist(satAt, me.p) > 15) learnt(Drive); if (me.third) learnt(From); if (player::climbsNow()) learnt(Climb); if (mission::now().wedged) learnt(Steel);
     static bool sat = false, held = false; if (sat && !me.inCar) learnt(GetOut); sat = (bool)me.inCar; bool h = me.grabbedBy[0] || me.grabbedBy[1]; if (held && !h && !me.held) learnt(Tear); held = h; static f32 power = 0; auto& r = guns::mine(); if (power > .3f && r.power <= .02f && r.left == guns::Stone) learnt(Stone); power = r.power; static bool bled = false; bool cared = false; for (auto& w : me.wounds) cared |= w.care >= 1; if (bled && !K.bleeds && cared) learnt(Bind); bled = K.bleeds; if (W.alarm < Alarm::Look && now_ == Hide) quiet = clock_ + 4;
 }
 }

@@ -73,7 +73,7 @@ static void lampTiles(const View& v) {
     struct Row { M4 m; V4 info; }; u32 n = t.x * t.y * 8, k = (n + 15) & ~15u; Tmp m = tmp(k + sizeof bins + sizeof(Row) * SLOTS, 16); u8* o = m.as<u8>(); if (tileBits.size() * 8 >= n) memcpy(o, tileBits.data(), n); else memset(o, 0, n); memcpy(o + k, bins, sizeof bins); auto* q = (Row*)(o + k + sizeof bins); for (u32 i = 0; i < SLOTS; i++) q[i] = {slots[i].m, slots[i].info};
     lampK.tiles = m.srv; lampK.tilesAt = m.at; lampK.binsAt = m.at + k; lampK.mats = m.srv; lampK.matsAt = lampK.binsAt + (u32)sizeof bins;   // one piece of memory: one number
 }
-void constants(const View& v, FrameCB& cb, bool cut) { nViews = 0; sunViews(v, cb, cut); lampViews(v); cb.tabB.x = srv(sunMap); cb.tabB.y = srv(mask); cb.tabB.z = srv(ao); cb.tabD.z = srv(pyr); cb.tabG.x = srv(metres); cb.tabG.y = render::options().near_ > 0 ? srv(nearLit[nearNow ^ 1]) : 0; }
+void constants(const View& v, FrameCB& cb, bool cut) { nViews = 0; sunViews(v, cb, cut); lampViews(v); cb.tabB.x = srv(sunMap); cb.tabB.y = srv(mask); cb.tabB.z = srv(ao); cb.tabD.z = srv(pyr); cb.tabG.x = srv(metres); cb.tabG.y = render::options().near_ > 0 ? srv(nearLit[nearNow ^ 1]) : 0; cb.tabG.z = render::options().fine > 0 ? 0 : 1; }
 std::span<const ShadowView> shadowViews() { return {views, nViews}; }
 void sunMaps(Cmd& c, const View& v, void (*more)(Cmd&, const View&, const ShadowView&)) {
     static const char* names[] = {"map 0", "map 1", "map 2", "map 3"}; GPU_PASS(c, "shadow maps"); for (u32 i = 0; i < nViews; i++) c.to(views[i].map, St::Depth);

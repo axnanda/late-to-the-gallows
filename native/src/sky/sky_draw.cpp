@@ -42,7 +42,8 @@ void fill(FrameCB& f) {
 }
 static void clouds(Cmd& c, const View& v) {
     u32 strip = std::max(8u, side / 32); auto begin = [&](u32 k) { dome[k] = {{v.eye.x, v.eye.z}, S.drift, v.exposure, false}; row = 0; domeSeed += 977; };
-    auto some = [&](u32 i, u32 rows) { c.write({tDome[i]}); c.use(pCloud); rows = std::min(rows, side - row); auto& d = dome[i]; struct { u32 to, row, side, seed; V2 at, drift; f32 ex; } k{uav(tDome[i]), row, side, domeSeed, d.at, d.drift, d.ex}; c.push(k); c.dispatchFor(side, rows); row += rows; if (row >= side) { d.good = true; c.read({tDome[i]}); } };
+    auto some = [&](u32 i, u32 rows) { c.write({tDome[i]}); c.use(pCloud); rows = std::min(rows, side - row); auto& d = dome[i]; struct { u32 to, row, side, seed; V2 at, drift; f32 ex, keep; V2 shift; u32 old; } k{uav(tDome[i]), row, side, domeSeed, d.at, d.drift, d.ex, 0, {}, 0}; if (auto& o = dome[showB]; i != showB && o.good) k.keep = o.ex, k.shift = {d.drift.x - o.drift.x - (d.at.x - o.at.x), d.drift.y - o.drift.y - (d.at.y - o.at.y)}, k.old = srv(tDome[showB]); c.push(k); c.dispatchFor(side, rows); row += rows; if (row >= side) { d.good = true; c.read({tDome[i]}); } };
+    if (static const bool again = !plat::option("live").empty(); again && v.cut) dome[showB].good = false;   // tools/live.sh: clouds as the changed shader makes them
     if (!dome[showB].good || (v.cut && std::abs(std::log(dome[showB].ex / v.exposure)) > 1)) { begin(showB); some(showB, side); dome[showA].good = false; blend = 1; begin(making); return; }   // the first picture, or hours have passed at once
     some(making, strip * (W.worldSpeed > 20 ? 4 : 1)); blend = f32(row) / f32(side); if (row >= side) { u32 a = showA; showA = showB; showB = making; making = a; blend = 0; begin(making); }
 }

@@ -22,6 +22,7 @@ void noticed(Id who, V3 at, char why, f32 k, const char* line = nullptr);   // r
 f32 belief(f32 x, f32 z); struct Peak { V3 at; f32 k; }; const Peak* peaks(u32& n);   // where WARDEN thinks you may be: the grid (8 m) and its best places
 bool mast(); void mast(bool stands);                                   // without the mast there is no WARDEN on the air: only voices (25 m) and feet
 bool drawn();                                                          // the player has fired, hurt, burned or aimed at a person: until then nobody shoots, they take his arm
+void standDown();                                                      // they hold him and think it is over: no guards for his sake, no search, the officer is over at the house for some minutes
 bool lost(f64& since);                                                 // nobody knows where he is: seconds since somebody last saw him
 enum class Job : u8 { Gate, House, Wall, Inside, Tech, Officer, Rider, Truck, Watch }; enum class Do : u8 { Routine, Look, Search, Call, Hold, Go, Cork, Wait, Take, Retreat, Carry, Mend, Talk, Warm, Flee, GiveUp, Sit, Ride, Down, Held, Errand /* something is not as it was: he sees to it */ };
 struct Man { Id id; V3 p; f32 yaw; bool alive = true, down = false, tied = false, inside = false; f32 nerve = 80, sure = 0; u8 job /* Job */; const char* name; Alarm knows = Alarm::Calm; u32 friendOf; V3 goal; i32 seat = -1; Id car;

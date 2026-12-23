@@ -12,6 +12,7 @@
 #include "../phys/phys.h"
 #include "../photo/photo.h"
 #include "../player/player.h"
+#include "../render/rows.h"
 #include "../render/passes.h"
 #include "../robots/robots.h"
 #include "../snd/snd.h"
@@ -62,7 +63,7 @@ void frame(const Input& real, f64 dt) {
         if (game::running() && !blind()) { f32 part = clampf(f32(owed * 60)); phys::show(part); farm::show(part); cars::show(part); mission::show(part); matter::show(part); robots::show(part); wild::show(part); mind::show(part); guns::show(part); people::show(part); player::show(part); hack::show(part); photo::show(); picturesOf(); } else if (game::hill() && !blind()) { f32 part = clampf(f32(owed * 60)); farm::show(part); cars::show(part); matter::show(part); ui::hillCamera(); }
     }
     if (loaded && game::running()) sheet::show(); if (loaded && monkey::on()) monkey::after();
-    if (!blind()) render::frame(dt); pictures++;
+    if (!blind()) render::frame(dt); else rows::frameDone(); /* made models are given back here too */ pictures++;
 }
 void sound(f32* s, u32 n) { jobs::quickFloats(); snd::mix(s, n); }
 void suspend() { if (game::running()) { auto b = game::save(); writeFile(plat::info().write + "suspend.bin", b); } snd::pause(true); lg::flush(); }

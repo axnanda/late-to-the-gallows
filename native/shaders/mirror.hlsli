@@ -5,7 +5,7 @@
 #define MIRROR_HLSLI
 #include "ambient.hlsli"
 float4 screenMirror(float3 p, float3 d, float noise, uint steps, float reach) {
-    if (tabD.w == 0) return 0; float4 h0 = mul(viewProj, float4(p, 1)), h1 = mul(viewProj, float4(p + d * reach, 1)); if (h0.w <= lens.x) return 0; float nearW = lens.x * 1.5; if (h1.w < nearW) { reach *= (h0.w - nearW) / (h0.w - h1.w); h1 = mul(viewProj, float4(p + d * reach, 1)); }
+    if (tabD.w == 0) return 0; if (tabG.z & 1) steps >>= 1; float4 h0 = mul(viewProj, float4(p, 1)), h1 = mul(viewProj, float4(p + d * reach, 1)); if (h0.w <= lens.x) return 0; float nearW = lens.x * 1.5; if (h1.w < nearW) { reach *= (h0.w - nearW) / (h0.w - h1.w); h1 = mul(viewProj, float4(p + d * reach, 1)); }
     float3 a = float3(toUv(h0), h0.z / h0.w), b = float3(toUv(h1), h1.z / h1.w), s = b - a; float2 e = select(s.xy > 0, 1 - a.xy, -a.xy) / select(abs(s.xy) < 1e-6, 1e-6, s.xy); float end = saturate(min(e.x, e.y)); s *= end; if (length(s.xy * size.xy) < 3) return 0;   // z/w is straight on the screen, so the ray is too
     Texture2D<float4> t = T2[tabG.x]; uint2 top = uint2(size.xy) - 1; float before = 0, zBefore = lens.x / a.z;
     for (uint i = 0; i < steps; i++) {
