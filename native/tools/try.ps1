@@ -7,6 +7,8 @@ $k = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock'; New-Item 
 Import-Certificate "$Out\LiveFreeNative.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 $dep = @(Get-ChildItem "$Out\dependencies" -Filter *.appx | ForEach-Object { $_.FullName }); Add-AppxPackage -Path "$Out\LiveFreeNative.msix" -DependencyPath $dep
 $p = Get-AppxPackage LiveFree.Native; if (-not $p) { Write-Host '::warning::the package could not be installed here'; exit 0 }
+$dumps = 'C:\dumps'; New-Item -ItemType Directory -Force $dumps | Out-Null; $k = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\LiveFree.exe'; New-Item -Force $k | Out-Null; New-ItemProperty -Force -Path $k -Name DumpFolder -Value $dumps -PropertyType ExpandString | Out-Null; New-ItemProperty -Force -Path $k -Name DumpType -Value 1 -PropertyType DWord | Out-Null; icacls $dumps /grant '*S-1-15-2-1:(OI)(CI)F' | Out-Null
+$cdb = @(Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe" -ErrorAction SilentlyContinue)[0]; $pdb = @(Get-ChildItem "$PSScriptRoot\..\build-uwp" -Recurse -Filter LiveFree.pdb -ErrorAction SilentlyContinue)[0]; Write-Host "debugger: $($cdb.FullName); symbols: $($pdb.FullName)"
 $state = "$env:LOCALAPPDATA\Packages\$($p.PackageFamilyName)\LocalState"; New-Item -ItemType Directory -Force $state | Out-Null
 function Run($name, $options) {
   Remove-Item "$state\status.txt", "$state\log.txt", "$state\indirect.txt" -ErrorAction SilentlyContinue; [IO.File]::WriteAllText("$state\options.txt", $options); Start-Process "shell:AppsFolder\$($p.PackageFamilyName)!App"
@@ -14,11 +16,15 @@ function Run($name, $options) {
   while (((Get-Date) - $t).TotalSeconds -lt $Seconds) { Start-Sleep 3; $s = Get-Content "$state\status.txt" -Raw -ErrorAction SilentlyContinue; if ($s -match 'pictures: (\d+)') { $pictures = [int]$Matches[1] }; if (-not (Get-Process LiveFree -ErrorAction SilentlyContinue)) { $gone = $true; break }; if ($s -match 'stage: playing' -and $pictures -gt 400) { break } }
   try { Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $r = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object Drawing.Bitmap $r.Width, $r.Height; ([Drawing.Graphics]::FromImage($b)).CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save("$Log\$name.png") } catch { Write-Host "no picture of the screen: $_" }
   Get-Process LiveFree -ErrorAction SilentlyContinue | Stop-Process -Force; Copy-Item "$state\log.txt" "$Log\$name.txt" -ErrorAction SilentlyContinue; Copy-Item "$state\status.txt" "$Log\$name-status.txt" -ErrorAction SilentlyContinue
+  if ($gone) { # who ended it, and where
+    Start-Sleep 4; Write-Host '---- what Windows wrote down'; Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $t } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'LiveFree' } | Select-Object -First 4 | ForEach-Object { Write-Host (($_.ProviderName + ' ' + $_.Id + ': ' + $_.Message) -replace '\s+', ' ') }
+    $d = @(Get-ChildItem $dumps -Filter *.dmp | Sort-Object LastWriteTime -Descending)[0]; if ($d -and $cdb) { Write-Host "---- $($d.Name), $([int]($d.Length / 1MB)) MB"; & $cdb.FullName -z $d.FullName -y "$($pdb.DirectoryName);srv*C:\sym*https://msdl.microsoft.com/download/symbols" -c '.lines -e; .exr -1; .ecxr; k 40; !uniqstack -v 14; q' 2>&1 | Select-Object -First 420 | ForEach-Object { "DBG $_" } | Write-Host; Remove-Item $d.FullName } else { Write-Host 'no dump' }
+  }
   $line = "TRY ${name}: $(if ($gone) { 'STOPPED BY ITSELF' } else { 'was still running' }) after $([int]((Get-Date) - $t).TotalSeconds) s, $pictures pictures"; Write-Host $line; if ($sum) { $line >> $sum }
   Write-Host "---- status"; Get-Content "$state\status.txt" -ErrorAction SilentlyContinue | Write-Host; Write-Host "---- log"; Get-Content "$state\log.txt" -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch ' pipeline | pack |not in the packs|sound: the way' } | Select-Object -Last 150 | Write-Host
 }
 # A software chip needs up to a second for a picture; so these are short looks, not games.
-Run 'title' "soft=1`r`nlayer=1`r`ncrumbs=1`r`n"
 Run 'play' "soft=1`r`nlayer=1`r`ncrumbs=1`r`nstart=play`r`n"
-Run 'bot' "soft=1`r`ncrumbs=1`r`nbot=loud`r`nseed=1`r`n"
+Run 'playplain' "soft=1`r`ncrumbs=1`r`nstart=play`r`n"
+Run 'deep' "soft=1`r`nlayer=2`r`ncrumbs=1`r`nstart=play`r`n"
 exit 0
