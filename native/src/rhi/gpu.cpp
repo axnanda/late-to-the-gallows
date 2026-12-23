@@ -182,7 +182,7 @@ Buf makeFilled(std::span<const u8> bytes, const char* name, u32 use) { Buf b = m
 // One pipeline that the console's driver refuses must not take the game with it: what it would draw stays away, and the log says so. In tests it stops.
 static void noPipeline(PsoRec* p, HRESULT h) { if (FAILED(dev->GetDeviceRemovedReason())) lost(p->name.c_str(), (u32)h); if (!plat::info().console) FATAL("pipeline %s: %08x", p->name.c_str(), (unsigned)h); WARN("PIPELINE REFUSED: %s: %08x. It is left out", p->name.c_str(), (unsigned)h); p->broken.store(true, std::memory_order_release); psoReady++; }
 static void build(PsoRec* p) {
-    if (!dev) { psoReady++; return; } f64 t = clk::now(); ID3D12PipelineState* o = nullptr;
+    if (!dev) { psoReady++; return; } f64 t = clk::now(); ID3D12PipelineState* o = nullptr; if (plat::info().console) LOG("pipeline %s", p->name.c_str());   // if the console's driver falls over one, the log names it
     if (p->cs) { auto c = pack::get("shader/" + p->name); D3D12_COMPUTE_PIPELINE_STATE_DESC d{}; d.pRootSignature = root; d.CS = {c.bytes.data(), c.bytes.size()}; HRESULT h = dev->CreateComputePipelineState(&d, IID_PPV_ARGS(&o)); if (FAILED(h)) return noPipeline(p, h); }
     else {
         const GfxDesc& g = p->g; auto v = pack::get("shader/" + p->vs); pack::File f; if (!p->ps.empty()) f = pack::get("shader/" + p->ps); D3D12_GRAPHICS_PIPELINE_STATE_DESC d{}; d.pRootSignature = root; d.VS = {v.bytes.data(), v.bytes.size()}; if (f) d.PS = {f.bytes.data(), f.bytes.size()};

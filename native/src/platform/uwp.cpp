@@ -21,6 +21,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include <d3d12sdklayers.h>
 #include <gamingdeviceinformation.h>
 #include <xaudio2.h>
 #include <xmmintrin.h>
@@ -68,12 +69,19 @@ static void readOptions(const std::string& path) {
 }
 static const char* help = "# Copy this file to options.txt, take away the # in front of what you want, start the game again.\r\n#probe=1          measures the console (also: hold View while it starts); result in probe.json\r\n#times=1          every pass with its time in the log\r\n#showtimes=1      times on the screen\r\n#chain=1440       screen of 2560x1440 instead of 3840x2160 (or 1080)\r\n#scale=.6         inner size of the picture\r\n#crumbs=0         the chip does not note where it is\r\n#latency=1        1: quickest to react, 2: steadier (usual)\r\n#start=play       straight into the wood, for tests\r\n#seed=5\r\n";
 
+// ---- Microsoft's checker of Direct3D (option layer=1, only on a PC): what it says goes into our log, each kind twice at most
+static std::atomic<ID3D12InfoQueue*> checker{nullptr}; static std::mutex checkerMx;
+static void checkerSays() {
+    auto* q = checker.load(); if (!q || !checkerMx.try_lock()) return; static std::map<int, u32> seen; std::vector<u8> b;
+    for (UINT64 n = q->GetNumStoredMessages(), i = 0; i < n; i++) { SIZE_T size = 0; if (FAILED(q->GetMessage(i, nullptr, &size)) || !size) continue; b.resize(size); auto* m = (D3D12_MESSAGE*)b.data(); if (FAILED(q->GetMessage(i, m, &size)) || m->Severity > D3D12_MESSAGE_SEVERITY_WARNING || seen[(int)m->ID]++ >= 2) continue; std::string s(m->pDescription, m->DescriptionByteLength ? m->DescriptionByteLength - 1 : 0); for (size_t a = 0; a < s.size() && a < 1100; a += 220) WARN("%s %d %s: %s", a ? "   " : "D3D12", (int)m->ID, m->Severity == D3D12_MESSAGE_SEVERITY_WARNING ? "warning" : "ERROR", s.substr(a, 220).c_str()); }
+    q->ClearStoredMessages(); checkerMx.unlock();
+}
 // ---- when something goes wrong: say it, then end. No dump, no destructors: the console's driver does not survive them after a hang.
 static std::atomic<bool> ending{false};
 [[noreturn]] static void die(u32 code) { TerminateProcess(GetCurrentProcess(), code); for (;;) Sleep(1000); }
-static void stopped(const char* text) { if (ending.exchange(true)) for (;;) Sleep(1000); std::string s = "STOPPED: " + std::string(text) + "\r\n"; { std::lock_guard l(statusMx); snprintf(stage, sizeof stage, "stopped"); } writeStatus(s.c_str()); lg::flush(); die(3); }
+static void stopped(const char* text) { if (ending.exchange(true)) for (;;) Sleep(1000); checkerSays(); std::string s = "STOPPED: " + std::string(text) + "\r\n"; { std::lock_guard l(statusMx); snprintf(stage, sizeof stage, "stopped"); } writeStatus(s.c_str()); lg::flush(); die(3); }
 static LONG WINAPI crashed(EXCEPTION_POINTERS* e) {
-    static std::atomic<bool> once{false}; if (once.exchange(true)) for (;;) Sleep(1000); auto* r = e->ExceptionRecord; const u8* base = (const u8*)&__ImageBase; auto off = [&](const void* p) { return (long long)((const u8*)p - base); };
+    static std::atomic<bool> once{false}; if (once.exchange(true)) for (;;) Sleep(1000); auto* r = e->ExceptionRecord; if (r->ExceptionCode == EXCEPTION_STACK_OVERFLOW) { WARN("CRASH: the stack is full, thread %u", (unsigned)GetCurrentThreadId()); stopped("stack full"); } const u8* base = (const u8*)&__ImageBase; auto off = [&](const void* p) { return (long long)((const u8*)p - base); };
     WARN("CRASH: %08x at LiveFree+%llx, thread %u%s", (unsigned)r->ExceptionCode, off(r->ExceptionAddress), (unsigned)GetCurrentThreadId(), jobs::isMain() ? " (main)" : ""); if (r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && r->NumberParameters >= 2) WARN("  %s address %llx", r->ExceptionInformation[0] ? "writing to" : "reading from", (unsigned long long)r->ExceptionInformation[1]);
     void* a[40]; USHORT n = RtlCaptureStackBackTrace(0, 40, a, nullptr); std::string s; char t[40]; for (USHORT i = 0; i < n; i++) { snprintf(t, sizeof t, " %llx", off(a[i])); s += t; } WARN("  calls (LiveFree+, see LiveFree.map):%s", s.c_str()); stopped("crash"); return EXCEPTION_EXECUTE_HANDLER;
 }
@@ -102,7 +110,7 @@ static std::string adapterSaid; static IDXGIAdapter1* adapter;
 static ID3D12Device* pickDevice(IDXGIFactory4* f) { // never the first best: a console without the right to its chip silently gives a software one
     ID3D12Device* best = nullptr; IDXGIAdapter1* a = nullptr;
     for (UINT i = 0; !best && f->EnumAdapters1(i, &a) != DXGI_ERROR_NOT_FOUND; i++) {
-        DXGI_ADAPTER_DESC1 d{}; a->GetDesc1(&d); std::string n = utf8(winrt::hstring(d.Description)); bool soft = (d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) || (d.VendorId == 0x1414 && d.DeviceId == 0x8c);
+        DXGI_ADAPTER_DESC1 d{}; a->GetDesc1(&d); std::string n = utf8(winrt::hstring(d.Description)); bool soft = (d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) || (d.VendorId == 0x1414 && d.DeviceId == 0x8c); if (soft && plat::option("soft") == "1") { LOG("a software chip, as asked"); soft = false; }
         LOG("adapter %u: %s, vendor %04x, device %04x, own %.0f MB, shared %.0f MB, flags %x%s", i, n.c_str(), d.VendorId, d.DeviceId, d.DedicatedVideoMemory / 1048576., d.SharedSystemMemory / 1048576., (unsigned)d.Flags, soft ? ": software, not taken" : ""); adapterSaid += n + (soft ? " (software); " : "; ");
         if (!soft) { HRESULT h = D3D12CreateDevice(a, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&best)); if (FAILED(h)) { WARN("  no device: %08x", (unsigned)h); best = nullptr; } }
         if (best) { adapter = a; IDXGIAdapter3* a3 = nullptr; if (SUCCEEDED(a->QueryInterface(IID_PPV_ARGS(&a3)))) { for (auto g : {DXGI_MEMORY_SEGMENT_GROUP_LOCAL, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL}) { DXGI_QUERY_VIDEO_MEMORY_INFO m{}; if (SUCCEEDED(a3->QueryVideoMemoryInfo(0, g, &m))) LOG("  memory %s: budget %.0f MB, in use %.0f MB", g ? "outside" : "of the chip", m.Budget / 1048576., m.CurrentUsage / 1048576.); } a3->Release(); } } else a->Release();
@@ -182,6 +190,7 @@ void askText(const char* title, const std::string& now, void (*done)(void*, cons
 static void askStep() { if (!ask.open || !ask.end) return; ask.open = false; try { if (ask.pane) { if (ask.hiding) ask.pane.Hiding(ask.hiding); ask.hiding = {}; ask.pane.TryHide(); } if (ask.ctx) ask.ctx.NotifyFocusLeave(); } catch (...) {} ask.ctx = nullptr; ask.pane = nullptr; if (ask.done) ask.done(ask.who, winrt::to_string(ask.end == 1 ? ask.text : ask.was)); }
 
 // ---- the program
+static std::string badEnd;   // how the run before ended, if it did not end well
 struct App : winrt::implements<App, wc::IFrameworkViewSource, wc::IFrameworkView> {
     wu::CoreWindow window{nullptr}; Screen screen; Sound sound; Pads pads; std::thread watch; std::atomic<bool> visible{false}, asleep{false}; bool running = false, focused = true, back = false; Input in; V2 mouse{}; f32 wheel = 0; std::string typed; bool keyed = false;
     wc::IFrameworkView CreateView() { return *this; }
@@ -223,7 +232,7 @@ struct App : winrt::implements<App, wc::IFrameworkViewSource, wc::IFrameworkView
     }
     void keepWatch() { // looks after the whole: memory, the status file, and whether anything still moves
         SetThreadDescription(GetCurrentThread(), L"watch"); CoInitializeEx(nullptr, COINIT_MULTITHREADED); SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL); u32 last = 0, still = 0, n = 0; bool warned = false;
-        while (!over) { Sleep(250); n++; if (n % 4 == 0) { memNow = winrt::Windows::System::MemoryManager::AppMemoryUsage(); if (!warned && memNow + (400ull << 20) > memMax) { warned = true; WARN("memory is nearly full: %.0f of %.0f MB", memNow / 1048576., memMax / 1048576.); } }
+        while (!over) { Sleep(250); n++; checkerSays(); if (n % 4 == 0) { memNow = winrt::Windows::System::MemoryManager::AppMemoryUsage(); if (!warned && memNow + (400ull << 20) > memMax) { warned = true; WARN("memory is nearly full: %.0f of %.0f MB", memNow / 1048576., memMax / 1048576.); } }
             if (stageNew.exchange(false) || n % (beat > 1200 ? 40u : 8u) == 0) writeStatus();
             u32 b = beat; if (b != last || !visible || asleep) { if (still >= 32 && b != last) LOG("moving again after %.1f s", still / 4.); last = b; still = 0; continue; } still++;   // counted in looks, not by the clock: the program may have slept
             if (where == 2 && still == 16) gpu::giveUp("handing a picture to the screen does not end"); if (still == 32 || still == 120 || still == 480) WARN("the main thread has stood still for %.0f s, %s", still / 4., where == 1 ? "waiting for the screen" : "in the game"); }
@@ -233,10 +242,11 @@ struct App : winrt::implements<App, wc::IFrameworkViewSource, wc::IFrameworkView
     }
     void live() {
         pump(false); plat::status("graphics", 0); IDXGIFactory4* factory = nullptr; HRESULT h = CreateDXGIFactory2(0, IID_PPV_ARGS(&factory)); if (FAILED(h)) FATAL("no DXGI: %08x", (unsigned)h);
-        U2 size = wanted(); ID3D12Device* dev = pickDevice(factory); if (!dev) { tell((L"This console gave the game no graphics chip (" + std::wstring(winrt::to_hstring(adapterSaid)) + L"). In Dev Home, highlight Live Free Native, press View, App details, and set App type to Game. Then start it again.").c_str()); return; }
+        U2 size = wanted(); if (plat::option("layer") == "1") { ID3D12Debug* d = nullptr; HRESULT x = D3D12GetDebugInterface(IID_PPV_ARGS(&d)); if (SUCCEEDED(x)) { d->EnableDebugLayer(); d->Release(); LOG("Microsoft's checker is on"); } else WARN("no checker: %08x", (unsigned)x); }
+        ID3D12Device* dev = pickDevice(factory); if (dev && plat::option("layer") == "1") { ID3D12InfoQueue* iq = nullptr; if (SUCCEEDED(dev->QueryInterface(IID_PPV_ARGS(&iq)))) { iq->SetMessageCountLimit(4096); checker = iq; } } if (!dev) { tell((L"This console gave the game no graphics chip (" + std::wstring(winrt::to_hstring(adapterSaid)) + L"). In Dev Home, highlight Live Free Native, press View, App details, and set App type to Game. Then start it again.").c_str()); return; }
         pack::open(inf.data); if (!pack::has("shader/root.sig")) { tell(L"The game's files are missing from the package."); return; } if (!gpu::start(dev)) FATAL("the graphics do not start"); if (!screen.open(factory, winrt::get_unknown(window), size)) FATAL("no screen"); gpu::setSurface(&screen);
         for (int i = 0; i < 2; i++) { screen.wait(); auto& c = gpu::begin(); c.targets({gpu::backBuffer()}); c.clear(gpu::backBuffer(), {.012f, .013f, .012f, 1}); gpu::end(); pump(false); } LOG("first picture after %.2f s", clk::now());
-        jobs::start(4); watch = std::thread([this] { keepWatch(); }); pads.start(); display();
+        jobs::start(4); watch = std::thread([this] { keepWatch(); }); pads.start(); display(); if (!badEnd.empty() && inf.console) tell(winrt::to_hstring(badEnd).c_str());
         f64 until = clk::now() + .5; Pad p; while (clk::now() < until && !(p.buttons & PadView)) { pump(false); p = pads.read(); Sleep(10); } /* the first readings of a controller are often empty */ bool probing = plat::option("probe") == "1" || (p.buttons & PadView);
         if (memMax < (4ull << 30) && inf.console) tell(L"The console gives this program only a small share of its memory. In Dev Home, highlight Live Free Native, press View, App details, and set App type to Game. It goes on for now, but may stop.");
         if (probing) { LOG("measuring the machine"); plat::status("probe", 0); probe::start(); } else { plat::status("loading", 0); app::start(); sound.start(); } running = !probing; plat::option("times");
@@ -261,7 +271,14 @@ int __stdcall wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         std::error_code ec; for (int i = 2; i > 0; i--) { std::string from = inf.write + (i == 1 ? "log.txt" : "log-1.txt"), to = inf.write + (i == 1 ? "log-1.txt" : "log-2.txt"); std::filesystem::remove(to, ec); std::filesystem::rename(from, to, ec); }
         lg::open(inf.write + "log.txt"); lg::atStop = stopped; SetUnhandledExceptionFilter(crashed); std::set_terminate(uncaught); auto v = wm::Package::Current().Id().Version(); version = std::to_string(v.Major) + "." + std::to_string(v.Minor) + "." + std::to_string(v.Build) + "." + std::to_string(v.Revision);
         memMax = winrt::Windows::System::MemoryManager::AppMemoryUsageLimit(); memNow = winrt::Windows::System::MemoryManager::AppMemoryUsage(); SYSTEM_INFO si{}; GetSystemInfo(&si); LOG("Live Free Native %s, built %s, %s; memory %.0f of %.0f MB; %u processors seen, 6 used", version.c_str(), __DATE__, inf.console ? "Xbox" : "Windows", memNow / 1048576., memMax / 1048576., (unsigned)si.dwNumberOfProcessors);
-        std::vector<u8> old; if (readFile(inf.write + "status.txt", old)) { std::string s(old.begin(), old.end()); s = s.substr(0, s.find('\r')); LOG("the run before ended at: %s", s.c_str()); } writeFile(inf.write + "options-help.txt", {(const u8*)help, strlen(help)}); readOptions(inf.data + "options.txt"); readOptions(inf.write + "options.txt"); writeStatus();
+        std::vector<u8> old; if (readFile(inf.write + "status.txt", old)) { std::string s(old.begin(), old.end()); s = s.substr(0, s.find('\r')); LOG("the run before ended at: %s", s.c_str());
+            // It did not end well: say why on the screen (nobody has to look for files), and start carefully this once: a smaller picture, and the processor chooses what is drawn.
+            if (s != "stage: ended" && s != "stage: asleep" && s != "stage: needs you" && s != "stage: starting") {
+                std::string all(old.begin(), old.end()), why; auto line = [&](const std::string& from, const char* k) { size_t a = from.find(k); if (a == from.npos) return std::string(); size_t b = from.find_first_of("\r\n", a); return from.substr(a, std::min<size_t>(b == from.npos ? from.size() - a : b - a, 300)); };
+                for (const char* k : {"stage: ", "part: ", "seconds: ", "version: ", "pictures: ", "memory MB: ", "last line: ", "STOPPED: "}) if (auto l = line(all, k); !l.empty()) why += l + "\n";
+                std::vector<u8> lb; if (readFile(inf.write + "log-1.txt", lb)) { std::string t(lb.begin(), lb.end()); for (const char* k : {"CRASH: ", "calls (LiveFree+", "EXCEPTION", "GRAPHICS STOPPED: ", "the chip last began", "PIPELINE REFUSED: ", "memory is nearly full"}) if (auto l = line(t, k); !l.empty()) why += l + "\n"; size_t e = t.find_last_not_of("\r\n"); if (e != t.npos) { size_t a = e; for (int n = 0; n < 4 && a; a--) if (t[a] == '\n') n++; why += t.substr(a ? a + 2 : 0, std::min<size_t>(e - a, 600)); } }
+                badEnd = "Last time the game stopped by itself. Please take a photo of this:\n\n" + why + "\n\nThis start is a careful one, with a smaller picture."; opts["chain"] = "1080"; opts["cpucull"] = "1"; LOG("a careful start");
+            } } writeFile(inf.write + "options-help.txt", {(const u8*)help, strlen(help)}); readOptions(inf.data + "options.txt"); readOptions(inf.write + "options.txt"); writeStatus();
         auto app = winrt::make<App>(); wc::CoreApplication::Run(app);
     } catch (...) { uncaught(); }
     return 0;

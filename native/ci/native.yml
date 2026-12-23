@@ -98,3 +98,17 @@ jobs:
           compression-level: 0
           retention-days: 14
           if-no-files-found: warn
+      # The package above is ready by now. This only tells us more: it runs here on Microsoft's own Direct3D, with its error checker.
+      - name: Try the package on this machine
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 10
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File native/tools/try.ps1 -Out out -Log try
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: try-logs
+          path: try
+          retention-days: 14
+          if-no-files-found: warn
