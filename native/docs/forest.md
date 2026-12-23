@@ -13,7 +13,7 @@
 A plant is 32 bytes on the chip and goes up once; only felled trees are sent again.
 
 ## One picture
-1. **Which plants.** The processor finds squares of 32 m in view (4,096 balls). Then either the chip (`forest_cull.cs`, groups of 64 plants, near squares first: ball in view, box behind the depth of the last picture, level by distance) or the processor (`cullHere`, the twin, `--cpucull`) writes lists: one number per plant, with 6 bits of how far a change of level has come. Both use the same rules (`choose`).
+1. **Which plants.** The processor finds squares of 32 m in view (4,096 balls). Then either the chip (`forest_cull.cs`, groups of 64 plants, near squares first: ball in view, box behind the depth of the last picture, level by distance) or the processor (`cullHere`, the twin, `--cpucull`) writes lists (the processor is the default): one number per plant, with 6 bits of how far a change of level has come. Both use the same rules (`choose`).
 2. **Bark, then things on the ground, then leaves, then far pictures**, each level near to far. Bark and litter have no holes at all, so the early depth test works for them and for everything behind.
 3. **Sun maps**: one level coarser per map, the last map holds only far pictures turned to the sun.
 
@@ -23,10 +23,10 @@ Wind: trunk, bough and leaf swing on top of each other in the vertex shader; the
 
 Floor: a fixed grid in the world; the number of the square decides what lies there. Rings: leaves to 9 m (.17 m apart) and to 24 m, twigs 17 m, grass 40 m, ferns 42 m. Nothing pops in: size grows from zero in the outer fifth of a ring.
 
-Game side: `near` = squares of 8 m, `cover` = trunks exactly plus a veil of brush in squares of 2 m, `roof` = squares of 4 m. Measured on a busy test machine (one core, load 15 on 4): 60 m of sight 3.4 to 5 microseconds.
+Game side: `near` = squares of 8 m, `cover` = trunks exactly plus a veil of brush in squares of 2 m, `roof` = squares of 4 m. Measured on a busy test machine: 60 m of sight costs 1.3 to 5 microseconds. Leaves hide 20 % at 10 m, 49 % at 30 m, 77 % at 60 m.
 
 ## Why this suits the Series X
-- Vertices are fetched by number from one buffer: no input layouts, one index buffer, few pipeline changes (9 pipelines).
+- Vertices are fetched by number from one buffer: no input layouts, one index buffer, few pipeline changes (9 pipelines for drawing, 2 for culling).
 - 64 plants = one group = one wave of 64.
 - No typed UAV reads, no mesh shaders: two byte buffers and `InterlockedAdd`.
 - Leaves are the dear part. `discard` stops early depth WRITES, but the test still refuses hidden pixels; near to far order and tight outlines keep the number of shaded, thrown away pixels low.
@@ -44,16 +44,18 @@ A tree: 2,000 to 10,800 triangles near (mostly 4,000 to 6,000), about 1,000 to 1
 
 Bytes sent per picture: lists 4 bytes per plant in view (about 0.1 MB for the camera), floor 20 bytes per leaf or tuft.
 
-Texture reads per pixel: bark 2 (8 to 1 anisotropic), leaf 2 (the second only behind the cut), far picture 3, floor 1. Sun maps 1 to 3 read none for near trees: cards are drawn whole and 38 % of them left out, which gives the same shade.
+Texture reads per pixel: bark 2 (8 to 1 anisotropic), leaf 2 (the second only behind the cut), far picture 3, floor 1. Sun maps 1 to 3 read none for near trees: cards are drawn whole and 38 % of them left out; that this gives the same shade is an estimate, not measured. The widest map draws far trees as solid crowns, a fifth smaller, for the same reason.
 
 ## Open
-- Culling on the chip (`--gpucull=1`) is written and compiles, but no picture was made with it yet; the processor's path is the default. When it is proven, ask `scene::indirectWorks()`.
-- The last sun map holds 115,000 trees and is drawn in every picture: draw it every eighth picture, the sun moves slowly.
+- Culling on the chip (`--gpucull=1`) made one good picture on a test machine, never one on a console; the processor's path is the default (about 1 ms on one core for the camera). When it is proven there, ask `scene::indirectWorks()`.
+- The last sun map holds 115,000 trees (0.7 M triangles); FRAME draws it in quarters every sixteenth picture.
+- Nobody has measured the wood on a console yet: every time above is from a test machine without a graphics chip. The counts are from the data.
+- A picture with everything as on the console (`--fullforest=1`) was seen with sun maps 0 and 1 only.
 - Leaves in the g-buffer are drawn once with `discard`. A depth pass first, then `Equal` without `discard`, is worth a measurement on the console.
 - No hero level: a trunk an arm's length away has 12 sides.
 - Test machines draw on a processor and unpack BC7 by hand: `slow()` in `forest_draw.cpp` shortens distances, leaves far pictures out of the sun maps and reads single texels there. `--fullforest=1` switches this off. `--nowood=1`, `--woodparts=BITS`, `--woodsun=BITS` help to find what costs.
 
-## Read (search results and the pages themselves where the network allowed; gpuopen.com, guerrilla-games.com were closed to this machine)
+## Sources (known from search results only: this machine could not open the pages; gpuopen.com and guerrilla-games.com were closed to it)
 - Sousa, *Vegetation Procedural Animation and Shading in Crysis*, GPU Gems 3 ch. 16: main bending plus detail bending with phases of object, branch and vertex: https://developer.nvidia.com/gpugems/GPUGems3/gpugems3_ch16.html
 - Zioma, *GPU-Generated Procedural Wind Animations for Trees*, GPU Gems 3 ch. 6: https://developer.nvidia.com/gpugems/GPUGems3/gpugems3_ch06.html
 - Wohllaib, *Procedural Grass in Ghost of Tsushima*, GDC 2021 (overview): https://gdcvault.com/play/1027214/ ; a lecture that follows it (a compute pass places, culls and drops blades; 15 and 7 corners): https://projet.liris.cnrs.fr/origami/topics/gdl/gdl_talk_49/GDL26.03_2025.pdf

@@ -68,7 +68,7 @@ static void world(Cmd& c, f64 dt) {
     scene::debug(c, V, backBuffer(), S.depth); S.hdr = glow; haveLast = true;
 }
 void frame(f64 dt) {
-    auto& c = begin(); if (game::running() && screen().x) world(c, dt); else { c.targets({backBuffer()}); c.clear(backBuffer(), {.02f, .025f, .03f, 1}); }
+    auto& c = begin(); if ((game::running() || game::hill()) && screen().x) world(c, dt); else { c.targets({backBuffer()}); c.clear(backBuffer(), {.02f, .025f, .03f, 1}); }
     { GPU_PASS(c, "interface"); c.targets({backBuffer()}); ui::draw(c, backBuffer()); } gpu::end();
 }
 }

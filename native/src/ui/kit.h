@@ -5,7 +5,7 @@
 namespace ui {
 struct Quad { f32 box[4], uv[4]; u32 c0, c1, kindTex; f32 p0, p1, p2; u16 clip[4]; }; static_assert(sizeof(Quad) == 64);
 constexpr u32 MAXQUADS = 12000;
-void kitStart(); void creditsRead(); void begin(U2 out); void send(gpu::Cmd& c, gpu::Tex to); u32 quads(); u32 lost(); bool fontReady(); Rect full() /* the whole picture in our units, wider or higher than 1920 x 1080 on other screens */;
+void kitStart(); void creditsRead(); void begin(U2 out); void send(gpu::Cmd& c, gpu::Tex to); u32 quads(); u32 lost(); void see() /* --see=N: every N-th picture's list goes to <write>/see-00012.quads; tools/ui_see.py draws it without a chip */; bool fontReady(); Rect full() /* the whole picture in our units, wider or higher than 1920 x 1080 on other screens */;
 void fade(Rect r, V4 a, V4 b, bool down, f32 round = 0); void shadow(Rect r, V4 c, f32 soft, f32 round = 0); void dashed(V2 a, V2 b, f32 width, V4 c, f32 on, f32 off); void arcSoft(V2 c, f32 r, f32 mid, f32 half, f32 width, V4 col, f32 soft); void imageRound(Rect r, u32 tex, V4 tint, Rect uv, f32 round);
 u32 picture(const char* name) /* ui/<name>.lft: table number, 0 = missing */; V2 pictureSize(const char* name);
 constexpr f32 LINE = 1.26f;                                             // line height, times the size

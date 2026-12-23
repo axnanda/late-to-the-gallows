@@ -84,7 +84,7 @@ static void driveline(State& S, f32 h) {
         if (S.stuck && (S.clutchK < .06f || abs(S.plate) > cap * 1.02f)) S.stuck = false; else if (!S.stuck && S.clutchK > .06f && (abs(gap) < 2.5f || gap * S.gap0 < 0)) S.stuck = true; S.gap0 = gap;
         if (S.stuck) { S.J = D.Ie * ratio * ratio; S.we += clampf(wt - S.we, -400 * h, 400 * h); if (abs(wt - S.we) < 4) S.we = max(0.f, wt); Tt = Tp = Te; } else Tt = Tp = cap * sgn(gap);
     }
-    if (S.J <= 0) S.we = max(0.f, S.we + (Te - Tp) / D.Ie * h); if (S.we < idle * .35f) S.we += (idle * .35f - S.we) * min(1.f, h * 12);
+    if (S.J <= 0) S.we = max(0.f, S.we + (Te - Tp) / D.Ie * h); if (S.we < idle * .35f) S.we += (idle * .35f - S.we) * min(1.f, h * 12); S.we = min(S.we, D.max * 1.15f / RPM);
     S.burnt += max(0.f, Te + fr) * S.we * h; f32 T = (S.shaft ? 0 : Tt) * ratio * D.eff; if (Tt * ratio * out < 0) T = Tt * ratio / D.eff * .92f; S.mtq = Tp;
     if (four) { f32 c = min(w[0].I, w[2].I) * .32f / h * 2, q = clampf((fw - rw) * c, -4000, 4000); diff(w[0], w[1], T / 2 - q, 15, .02f, h, false); diff(w[2], w[3], T / 2 + q, D.lsd0, D.lsd1, h, S.lock); } else diff(w[2], w[3], T, D.lsd0, D.lsd1, h, S.lock && D.lock);
 }

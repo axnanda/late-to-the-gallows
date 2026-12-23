@@ -22,6 +22,11 @@ What it does: answers for everybody (height, normal, what lies there, water, roa
 - Tiles are cut away on the processor with the lowest and highest height of each square.
 - A normal place reads 3 maps, 4 noises and 2 to 3 layers x 2 pictures.
 
+## Counted (04:13, camera in the wood, 65 degrees high)
+- Ground 217 tiles = 444,000 triangles in one draw; stones 369 = 166,000 triangles; water 79,786 triangles in 498 pieces over the whole map. 7 pipelines and 1 compute shader.
+- Memory on the chip: heights 16 MB, normals 21, colours 17, reliefs 17, kinds 2 x 5, stones and their skins 25, stains 16. In the pack 101 MB.
+- Never measured on the console: the budget of 1.0 ms is a plan, not a result. If it is missed: draw the ground AFTER the wood (frame.cpp), fewer layers past 60 m, rings from .125 m (CELL0).
+
 ## Sources
 - F. Losasso, H. Hoppe 2004, https://www.hhoppe.com/geomclipmap.pdf
 - A. Asirvatham, H. Hoppe 2005, https://developer.nvidia.com/gpugems/gpugems2/part-i-geometric-complexity/chapter-2-terrain-rendering-using-gpu-based-geometry

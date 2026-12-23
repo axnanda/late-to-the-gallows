@@ -4,7 +4,7 @@
 #include "../game/game.h"
 namespace ui {
 enum class Screen : u8 { Loading, Title, Van /* loadout board, mirror, map, crates */, None /* playing */, Pause, Map, Notebook, Ask, Options, End, Credits, Phone };
-Screen screen(); void open(Screen s); void close(); bool blocks() /* the game stands still */;
+Screen screen(); void open(Screen s); void close(); bool blocks() /* the game stands still */; void hillCamera() /* where the title looks from */;
 void step(const Input& in, f64 dt);                                    // before the game's step; takes the input it uses
 const Input& rest(const Input& in);                                    // what is left for the game: nothing under a menu, feet only while the map or the phone is up. app.cpp gives this to game::readControls
 struct Settings { f32 padSpeed = 1, mouseSpeed = 1, fov = 90 /* degrees across, eyes */, shake = 1, volume = .9f, music = .7f, textSize = 1, hudSafe = 0 /* extra margin 0..1 */; i32 graphics = 2 /* 0 smooth, 1 balanced, 2 full */; bool autoScale = true, invert = false, subtitles = true, why = true /* one line: why you were seen */, assist = true, holdAim = true, bodycam = false; i32 colour = 0 /* 0 usual, 1 red-green, 2 blue-yellow */, hard = 1, view = 0; bool times = false; };

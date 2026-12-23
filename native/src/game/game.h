@@ -9,6 +9,7 @@ struct Out { std::vector<u8> b; template <class T> void put(const T& v) { static
 struct In { std::span<const u8> b; size_t at = 0; bool bad = false; template <class T> T get() { T v{}; if (at + sizeof(T) > b.size()) { bad = true; return v; } memcpy(&v, b.data() + at, sizeof(T)); at += sizeof(T); return v; } std::string text() { u32 n = get<u32>(); if (at + n > b.size()) { bad = true; return {}; } std::string s((const char*)b.data() + at, n); at += n; return s; } template <class T> void all(std::vector<T>& v) { u32 n = get<u32>(); if (at + size_t(n) * sizeof(T) > b.size()) { bad = true; return; } v.resize(n); memcpy(v.data(), b.data() + at, n * sizeof(T)); at += n * sizeof(T); } };
 namespace game {
 void startMission(u32 seed, Hard hard); bool running();
+void showHill(u32 seed, Hard hard); bool hill(); void hillStep(); bool takeHill(Hard hard);   // the title: the evening is made, but only sky, ground and wood live in it and running() is false. takeHill: this very evening begins, nothing is made twice (false: made for another difficulty)
 void readControls(const Input& in, f32 dt, f32 padSpeed, f32 mouseSpeed, bool invert);
 void step(const Input& in); f32 stepMs(); f32 worstStepMs();                           // game.cpp calls every part in order
 std::vector<u8> save(); bool load(std::span<const u8> b); void askSave(const char* why);

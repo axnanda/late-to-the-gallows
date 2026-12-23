@@ -24,6 +24,10 @@ Memory: 2 MB letters, 1.4 MB still, 5.6 MB map, 750 KB list on the processor. No
 
 **For a television at 3 m.** Smallest text 25 units of 1080 (27 and more for sentences), margin 5 %, a further margin and size of words in Options, meaning never by colour alone, two colour sets for other eyes, focus always visible, everything reachable and leavable by pad: `tests/ui.cpp` walks through all screens.
 
+**The title** looks at the real hill: when all is loaded, `game::showHill()` makes an evening of the last chosen difficulty, but only sky, ground and wood live in it (`game::hillStep()`), nothing is saved from it, and `ui::hillCamera()` drifts beside the van. Choosing the same difficulty begins that very evening (`game::takeHill()`), so nothing is made twice. "Go back further" lists the three evenings that are kept, the newest first.
+
+**Looking at it without a chip.** `livefree --nogpu --start=title --see=8 --seefrom=7 --pace=8 --press=A,A,RB,...` writes the list of quads of every 8th picture (`see-00007.quads`) with the real evening behind it, `tools/ui_see.py OUT.png see-*.quads [--behind=picture.jpg] [--cols=2 --wide=960]` draws them by the rules of the pixel shader. `--bot=quiet --see=600` shows the words in play of a whole mission in seconds. The things that turn in the van are models, not quads: they are missing there.
+
 **Files**: `data/ui/font.png`, `font.bin` (made by hand with the tool), `map.jpg` (drawn once by the first version from the ground's real heights: `tools/export/ui_map.js`), `credits.txt` and `licences.txt` (names, and the licence texts that must travel with the game; `tools/ui_credits.py`, which also writes `docs/CREDITS.md`, every list whole); `tools/cook_ui.py` makes the pack.
 
 **Sources**

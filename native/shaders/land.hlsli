@@ -34,6 +34,6 @@ float3 roadForm(float s, float2 p) {
 float smallShape(float2 p, float cell, float4 A, float4 B) {
     float s = roadAt(p), off = smoothstep(2.4, 3.6, abs(s)), k = saturate(1.6 - cell * 2.2) * landMisc.z; if (k <= 0) return 0; float3 rf = abs(s) < 3.2 ? roadForm(s, p) : 0;
     float l0 = max(0, log2(cell * 256 / 2.9)), l1 = max(0, log2(cell * 256 / .83)); float a = noiseL(p / 2.9, l0).r - .5, b = noiseL(p / .83 + .31, l1).g - .5;
-    float soft = 1 - .8 * max(B.x, A.w); float h = (a * .085 + b * .045) * soft * off + A.y * off * (noiseL(p / .97 + .5, l1).b - .42) * .09 * (1 - B.x); return (h - rf.x * landMisc.z) * k;
+    float soft = 1 - .8 * max(B.x, A.w); float h = (a * .060 + b * .020) * soft * off * (1 - .5 * A.y); return (h - rf.x * landMisc.z) * k;
 }
 #endif

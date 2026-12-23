@@ -7,6 +7,7 @@
 #include "kit.h"
 #include "../core/clock.h"
 #include "../core/log.h"
+#include "../hack/hack.h"
 #include "../mission/mission.h"
 #include "../player/player.h"
 #include "../render/passes.h"
@@ -55,21 +56,22 @@ static void inPlay(const Input& in) { // the few buttons that open something. Wa
     if (N.menu || esc) { sound("ui.ok"); openFrom(Screen::Pause); return; } bool viewDown = in.pad.on && (in.pad.buttons & PadView); viewDown = viewDown || in.keys['N']; if (viewHeld > .45f) { viewHeld = -1; sound("ui.page"); openFrom(set().view ? Screen::Phone : Screen::Notebook); return; } if (!viewDown) { if (viewHeld > 0) { sound("ui.page"); openFrom(Screen::Map); viewHeld = 0; return; } viewHeld = 0; }
     if ((N.up && (in.pad.buttons & PadUp)) || (in.keys['T'] && !N.typed.empty()) || (in.keys['T'] && rep[0].down == false && N.dt > 0 && since() > .3f)) { sound("ui.page"); openFrom(Screen::Ask); }
 }
-static void drawNotes() { f32 y = H_ - 120; for (int i = (int)noteCount - 1; i >= 0; i--) { auto& n = notes[i]; f32 a = clampf(f32(n.until - clock_) * 2) * clampf(f32(clock_ - n.from) * 5); if (clock_ > n.until) { for (u32 j = (u32)i; j + 1 < noteCount; j++) notes[j] = notes[j + 1]; noteCount--; continue; } V2 m = measure(n.s.c_str(), 28, Font::Body, 760); y -= m.y + 8; shadow({96, y, m.x, m.y}, {0, 0, 0, .55f * a}, 22); text({96, y}, n.s.c_str(), 28, a_(INK, a), Font::Body, Align::Left, 760); } }
+static void drawNotes() { f32 y = hack::deck().hand ? H_ - 436 : H_ - 156 /* above the Deck; above the line about the body */; for (int i = (int)noteCount - 1; i >= 0; i--) { auto& n = notes[i]; f32 a = clampf(f32(n.until - clock_) * 2) * clampf(f32(clock_ - n.from) * 5); if (clock_ > n.until) { for (u32 j = (u32)i; j + 1 < noteCount; j++) notes[j] = notes[j + 1]; noteCount--; continue; } V2 m = measure(n.s.c_str(), 28, Font::Body, 760); y -= m.y + 8; shadow({96, y, m.x, m.y}, {0, 0, 0, .72f * a}, 22); text({96, y}, n.s.c_str(), 28, a_(INK, a), Font::Body, Align::Left, 760); } }
 // --press=Down,A,RB,.,*View  presses pad buttons one after another once the game is loaded, one every --pace pictures (. waits, * holds): pictures of every screen from one run, with --every
 static void pressed(Input& in) {
     static std::vector<std::string> l; static bool read; static u32 i, k, pace; if (!read) { read = true; pace = (u32)std::max(3, atoi(plat::option("pace", "10").c_str())); std::string o = plat::option("press"), w; for (char c : o + ",") if (c == ',') { if (!w.empty()) l.push_back(w); w.clear(); } else w += c; } if (i >= l.size()) return;
     static const struct { const char* n; u32 b; } NAMES[] = {{"A", PadA}, {"B", PadB}, {"X", PadX}, {"Y", PadY}, {"Up", PadUp}, {"Down", PadDown}, {"Left", PadLeft}, {"Right", PadRight}, {"LB", PadLB}, {"RB", PadRB}, {"Menu", PadMenu}, {"View", PadView}}; std::string_view w = l[i]; bool hold = w[0] == '*'; if (hold) w.remove_prefix(1); u32 n = hold ? pace * 2 - 2 : 1; in.pad.on = in.padLast = true; if (k < n) for (auto& e : NAMES) if (w == e.n) in.pad.buttons |= e.b; if (k == 0) LOG("press %s: screen %d", l[i].c_str(), (int)now); if (++k >= (hold ? pace * 2 : pace)) k = 0, i++;
 }
+static U2 outSize() { if (gpu::device()) return gpu::screen(); static const U2 o = [] { U2 u{1920, 1080}; sscanf(plat::option("size").c_str(), "%ux%u", &u.x, &u.y); return u; }(); return o; }
 void step(const Input& real, f64 dt) {
     Input in = real; pressed(in);
-    if (!haveSettings) readSettings(); clock_ += dt; padSigns = in.padLast; begin(gpu::device() ? gpu::screen() : U2{1920, 1080}); drawn = now; started = true; if (keepAt > 0 && clk::now() > keepAt) { keepAt = 0; Kept k{MAGIC, (u32)sizeof(Settings), S}; writeFile(plat::info().write + "settings.bin", {(const u8*)&k, sizeof k}); }
-    if (job) { if (--jobWait < 0) { auto f = job; job = nullptr; f(); begin(gpu::device() ? gpu::screen() : U2{1920, 1080}); } else { hillStill(.25f); fade({full().x, H_ - 460, full().w, 460 + full().h - H_}, {.02f, .021f, .02f, 0}, {.02f, .021f, .02f, .92f}, true); text({96, H_ - 178}, jobText, 44, INK, Font::Bold); N = {}; return; } }
+    if (!haveSettings) readSettings(); clock_ += dt; padSigns = in.padLast; begin(outSize()); drawn = now; started = true; if (keepAt > 0 && clk::now() > keepAt) { keepAt = 0; Kept k{MAGIC, (u32)sizeof(Settings), S}; writeFile(plat::info().write + "settings.bin", {(const u8*)&k, sizeof k}); }
+    if (job) { if (--jobWait < 0) { auto f = job; job = nullptr; f(); begin(outSize()); } else { hillStill(.25f); fade({full().x, H_ - 460, full().w, 460 + full().h - H_}, {.02f, .021f, .02f, 0}, {.02f, .021f, .02f, .92f}, true); text({96, H_ - 178}, jobText, 44, INK, Font::Bold); N = {}; return; } }
     static bool hadPad; bool lostPad = hadPad && !in.pad.on && in.padLast; hadPad = in.pad.on; if ((!in.focused || lostPad) && now == Screen::None && game::running() && plat::option("start") == "") openFrom(Screen::Pause);   // somebody pressed the guide button, or the pad's battery died
-    readNav(in, f32(dt)); if (now == Screen::None && game::running()) inPlay(in);
+    readNav(in, f32(dt)); if (now == Screen::None && game::running()) { inPlay(in); if (now != Screen::None) { N = {}; N.dt = f32(dt); } }   // the button that opened a screen is used up: Menu opened the pause and closed it again in the same picture
     if (game::running() && (now == Screen::None || now == Screen::Ask || now == Screen::Pause)) hudStep(f32(dt));
-    switch (now) { case Screen::None: if (photo::on()) photo::draw(); else if (game::running()) { for (auto f : own) f(); noClip(); hud(); subtitles(); drawNotes(); } break; case Screen::Title: sTitle(); break; case Screen::Pause: sPause(); break; case Screen::Options: sOptions(); break; case Screen::Credits: sCredits(); break; case Screen::End: sEnd(); break; case Screen::Ask: sAsk(); break; case Screen::Van: sVan(); subtitles(); break; case Screen::Map: sMap(); subtitles(); break; case Screen::Notebook: sNotebook(); subtitles(); break; case Screen::Phone: sPhone(); subtitles(); break; case Screen::Loading: break; }
-    noClip();
+    switch (now) { case Screen::None: if (photo::on()) photo::draw(); else if (game::running()) { for (auto f : own) f(); noClip(); hud(); subtitles(); drawNotes(); } break; case Screen::Title: sTitle(); drawNotes(); break; case Screen::Pause: sPause(); break; case Screen::Options: sOptions(); break; case Screen::Credits: sCredits(); break; case Screen::End: sEnd(); break; case Screen::Ask: sAsk(); break; case Screen::Van: sVan(); subtitles(); break; case Screen::Map: sMap(); subtitles(); break; case Screen::Notebook: sNotebook(); subtitles(); break; case Screen::Phone: sPhone(); subtitles(); break; case Screen::Loading: break; }
+    noClip(); see();
 }
 void startDraw() { kitStart(); picture("hill"); picture("map"); creditsRead(); if (!haveSettings) readSettings(); }
 void loading(gpu::Cmd& c, gpu::Tex to, f32 part, const char* what) { // the hill where the van stands; one line, one bar that only counts what is really there

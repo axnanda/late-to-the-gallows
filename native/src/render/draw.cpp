@@ -22,6 +22,7 @@ static Camera cam; static Stats st{};
 static void touch(u32 i) { if (!things[i].dirty.exchange(1, std::memory_order_acq_rel)) changed[nChanged.fetch_add(1, std::memory_order_relaxed)] = i; }
 static Thing* thing(Obj o) { u32 i = (o.id & 0xffff) - 1; return o.id && i < MAX_OBJECTS && things[i].alive && things[i].life == o.id >> 16 ? &things[i] : nullptr; } static u32 numberOf(const Thing* t) { return u32(t - things.data()); }
 static void place(u32 model, u32 want) { // room for `want` objects of this model in the lists of every view
+    if (model >= partBase.size()) return;                                  // nothing was made ready to draw (tests, the bench): objects are still counted
     if (model >= regions.size()) regions.resize(std::max<size_t>(model + 1, 256)); auto& r = regions[model]; u32 base = partBase[model], n = (u32)res::get(model).parts.size(); if (r.firstPart == base && r.parts == n && r.cap >= want && (!n || parts.v[base].instBase == r.base)) return;
     listRoom.give(r.base, r.cap * r.parts); u32 cap = 4; while (cap < want) cap *= 2; if (!n) n = 1; r.base = listRoom.take(cap * n); if (r.base == NONE) { WARN("the lists of objects are full (model %s)", res::get(model).name.c_str()); r.cap = 0; r.firstPart = NONE; return; } r.cap = cap; r.parts = n; r.firstPart = base; r.glass = false; for (u32 k = 0; k < n; k++) { parts.v[base + k].instBase = r.base + k * cap; if ((parts.v[base + k].kind & 255) == Glass) r.glass = true; parts.touch(base + k); }
 }

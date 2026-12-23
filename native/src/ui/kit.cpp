@@ -69,7 +69,10 @@ f32 text(V2 at, const char* s, f32 size, V4 col, Font f, Align al, f32 wrap) {
     }
     return y - at.y;
 }
-u32 picture(const char* n) { for (auto& p : pics) if (p.name == n) return p.srv; Pic p; p.name = n; if (gpu::device()) if (auto t = texture((std::string("ui/") + n + ".lft").c_str(), &p.size)) p.srv = gpu::srv(t); pics.push_back(p); return p.srv; }
+u32 picture(const char* n) { for (auto& p : pics) if (p.name == n) return p.srv; Pic p; p.name = n; if (gpu::device()) { if (auto t = texture((std::string("ui/") + n + ".lft").c_str(), &p.size)) p.srv = gpu::srv(t); } else if (plat::option("see") != "") p.srv = 1000 + (u32)pics.size(); pics.push_back(p); return p.srv; }
+void see() {
+    static const int every = atoi(plat::option("see", "0").c_str()), from = atoi(plat::option("seefrom", "0").c_str()); static int k; if (every <= 0) return; if (int n = k++ - from; n < 0 || n % every) return; std::string b("LFQ1"); u32 h[4] = {out.x, out.y, count, (u32)pics.size()}; b.append((const char*)h, sizeof h); for (auto& p : pics) { char t[40] = ""; snprintf(t, sizeof t, "%s", p.name.c_str()); b.append(t, sizeof t); b.append((const char*)&p.srv, 4); } b.append((const char*)list, count * sizeof(Quad)); char t[32]; snprintf(t, sizeof t, "see-%05d.quads", k - 1); writeFile(plat::info().write + t, {(const u8*)b.data(), b.size()});
+}
 V2 pictureSize(const char* n) { picture(n); for (auto& p : pics) if (p.name == n) return p.size; return {}; }
 bool toScreen(V3 w, V2& at) { V4 c = render::view().viewProjClean * v4(w, 1); if (c.w < .02f) return false; at = {((c.x / c.w * .5f + .5f) * out.x - off.x) / K, ((.5f - c.y / c.w * .5f) * out.y - off.y) / K}; return true; }
 // ---- signs of buttons, drawn, never letters from a font of somebody else

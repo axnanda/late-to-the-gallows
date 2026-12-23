@@ -7,8 +7,12 @@
 #include "../core/log.h"
 #include "../core/pack.h"
 #include "../hack/hack.h"
+#include "../land/land.h"
+#include "../render/draw.h"
 #include "../mission/mission.h"
 #include "../player/player.h"
+#include <algorithm>
+#include <bit>
 #include <ctime>
 #ifdef LF_EVENING
 #include <filesystem>
@@ -31,23 +35,39 @@ static void walk(int& at, int n) { int was = at; if (N.up) at = (at + n - 1) % n
 static bool row(int i, int& at, V2 p, f32 w, const char* label, f32 size = 44, bool on = true) {
     Rect r{p.x - 26, p.y - 4, w, size * LINE + 8}; if (hot(r) && at != i) { at = i; sound("ui.move", .3f); } bool f = at == i; f32& g = glow[i % 24]; g = ease(g, f ? 1.f : 0.f, 16, N.dt); rect({p.x - 26, p.y + 6, 4, (size * LINE - 8) * g}, BLAZE, 2); text({p.x + 8 * g, p.y}, label, size, a_(INK, on ? mix(.62f, 1, g) : .28f), Font::Bold); if (f && on && (N.ok || (N.click && hot(r)))) { return true; } return false;
 }
-void hillStill(f32 dark) { Rect f = full(); rect(f, {.03f, .031f, .03f, 1}); if (u32 p = picture("hill")) { f32 k = std::max(f.w / 1600, f.h / 900) * 1.04f, u = f.w / (1600 * k), v = f.h / (900 * k), d = std::sin(f32(clock_) * .035f) * .5f + .5f; image(f, p, {1 - dark, 1 - dark, 1 - dark, 1}, {(1 - u) * d, (1 - v) * .5f, u, v}); } }
-static void begin_() { game::startMission((u32)(std::time(nullptr) & 0xffffff) | 1, Hard(std::clamp(set().hard, 0, 3))); open(Screen::Van); }
+void hillStill(f32 dark) { Rect f = full(); if (game::hill()) { rect(f, {.02f, .022f, .02f, dark}); return; } rect(f, {.03f, .031f, .03f, 1}); if (u32 p = picture("hill")) { f32 k = std::max(f.w / 1600, f.h / 900) * 1.04f, u = f.w / (1600 * k), v = f.h / (900 * k), d = std::sin(f32(clock_) * .035f) * .5f + .5f; image(f, p, {1 - dark, 1 - dark, 1 - dark, 1}, {(1 - u) * d, (1 - v) * .5f, u, v}); } }
+static size_t evenings() {
+#ifdef LF_EVENING
+    return mission::slots().size();
+#else
+    return 0;
+#endif
+}
+static void begin_() { Hard h = Hard(std::clamp(set().hard, 0, 3)); if (!game::takeHill(h)) game::startMission((u32)(std::time(nullptr) & 0xffffff) | 1, h); open(Screen::Van); }
+static void theHill() { game::showHill((u32)(std::time(nullptr) & 0xffffff) | 1, Hard(std::clamp(set().hard, 0, 3))); open(Screen::Title); }   // an evening that is left is gone; the hill is there again
+void hillCamera() { static const V4 at = [] { V4 v{26, -321, 1.5f, 149}; auto o = plat::option("hillcam"); sscanf(o.c_str(), "%f,%f,%f,%f", &v.x, &v.y, &v.z, &v.w); return v; }(); f32 t = f32(clock_) * .035f; draw::Camera c; V3 p{at.x + std::sin(t) * .35f, 0, at.y + std::cos(t * .8f) * .2f}; p.y = land::height(p.x, p.z) + at.z; c.at = {p, yawPitchRoll((at.w + std::sin(t * .6f) * 1.2f) * PI / 180, .02f)}; c.fovY = 42 * PI / 180; draw::camera(c); }
 #ifndef LF_EVENING
 static void goOn() { std::vector<u8> b; bool ok = (readFile(plat::info().write + "save.bin", b) && game::load(b)) || (readFile(plat::info().write + "suspend.bin", b) && game::load(b)); if (ok) { if (W.inVan) open(Screen::Van); else close(); } else { open(Screen::Title); note("That evening could not be read."); } }
 #else
 static void goOn() { int k = newestSlot(); std::vector<u8> b; bool ok = suspendNewer(k) && readFile(plat::info().write + "suspend.bin", b) && game::load(b); if (!ok && k >= 0) ok = mission::loadSlot((u32)k); if (ok) { if (W.inVan) open(Screen::Van); else close(); } else { open(Screen::Title); note("That evening could not be read."); } }
+static u32 wantSlot; static void goThere() { if (!mission::loadSlot(wantSlot)) { open(Screen::Title); note("That evening could not be read."); } else if (W.inVan) open(Screen::Van); else close(); }
+static std::vector<u32> slotsByAge() { auto& s = mission::slots(); std::vector<u32> o(s.size()); for (u32 i = 0; i < o.size(); i++) o[i] = i; std::sort(o.begin(), o.end(), [&](u32 a, u32 b) { return s[a].when > s[b].when; }); return o; }
 #endif
 void sTitle() {
-    Rect f = full(); if (game::running()) rect(f, {0, 0, 0, .12f}); else hillStill(.12f); fade({f.x, f.y, 1100 - f.x, f.h}, {.025f, .027f, .025f, .86f}, {.025f, .027f, .025f, 0}, false); f32 in = smooth(0, .8f, since()); text({92, 150}, "LIVE FREE", 148, a_(INK, in), Font::Title); text({100, 336}, "Coos County, New Hampshire. October 2031.", 30, a_(DIM, in));
+    Rect f = full(); hillStill(.06f); fade({f.x, f.y, 1100 - f.x, f.h}, {.025f, .027f, .025f, .86f}, {.025f, .027f, .025f, 0}, false); f32 in = smooth(0, .8f, since()); text({92, 150}, "LIVE FREE", 148, a_(INK, in), Font::Title); text({100, 336}, "Coos County, New Hampshire. October 2031.", 30, a_(DIM, in));
     if (tPage == 0) {
-        bool sv = anySave(); const char* l[5]; int id[5], n = 0; if (sv) l[n] = "Go on", id[n++] = 0; l[n] = "New evening", id[n++] = 1; l[n] = "Options", id[n++] = 2; l[n] = "Credits", id[n++] = 3; if (!plat::info().console) l[n] = "Quit", id[n++] = 4; tAt = std::min(tAt, n - 1); walk(tAt, n); f32 y = 520; for (int i = 0; i < n; i++, y += 72) if (row(i, tAt, {104, y}, 560, l[i], 48)) { sound("ui.ok"); if (id[i] == 0) later(goOn, "Going back up the hill"); if (id[i] == 1) { tPage = 1; tAt = set().hard; } if (id[i] == 2) openFrom(Screen::Options); if (id[i] == 3) openFrom(Screen::Credits); if (id[i] == 4) plat::quit(); break; } hints({{Btn::A, "Choose"}});
+        bool sv = anySave(); const char* l[6]; int id[6], n = 0; if (sv) l[n] = "Go on", id[n++] = 0;        l[n] = "New evening", id[n++] = 1; if (evenings() > 1) l[n] = "Go back further", id[n++] = 5; l[n] = "Options", id[n++] = 2; l[n] = "Credits", id[n++] = 3; if (!plat::info().console) l[n] = "Quit", id[n++] = 4; tAt = std::min(tAt, n - 1); walk(tAt, n); f32 y = 520; for (int i = 0; i < n; i++, y += 72) if (row(i, tAt, {104, y}, 560, l[i], 48)) { sound("ui.ok"); if (id[i] == 0) later(goOn, "Going back up the hill"); if (id[i] == 1) { tPage = 1; tAt = set().hard; } if (id[i] == 2) openFrom(Screen::Options); if (id[i] == 3) openFrom(Screen::Credits); if (id[i] == 4) plat::quit(); if (id[i] == 5) { tPage = 2; tAt = 0; } break; } hints({{Btn::A, "Choose"}});
+#ifdef LF_EVENING
+    } else if (tPage == 2) { // the three evenings that are kept, the newest first
+        auto o = slotsByAge(); auto& s = mission::slots(); int n = (int)o.size(); text({100, 452}, "Back to when?", 34, DIM); if (n) walk(tAt, n); f32 y = 520; for (int i = 0; i < n; i++, y += 72) { auto& q = s[o[(size_t)i]]; int legs = std::popcount(q.legs & 31u); static const char* num[] = {"nothing broken yet", "one leg broken", "two legs broken", "three legs broken", "four legs broken", "five legs broken"}; std::string t = clockText(q.hour) + ",  " + (q.night > 1 ? "night " + std::to_string(q.night) + ",  " : "") + num[legs]; int k = tAt == i ? 14 + i : -1; if (row(14 + i, k, {104, y}, 820, t.c_str(), 42)) { sound("ui.ok"); wantSlot = o[(size_t)i]; later(goThere, "Going back up the hill"); } if (k >= 0) tAt = i; }
+        if (N.back) { sound("ui.back"); tPage = 0; tAt = 0; } hints({{Btn::A, "Go there"}, {Btn::B, "Back"}});
+#endif
     } else {
         static const char* say[4] = {"More time to answer, softer blows, fewer eyes.", "The evening as it was meant.", "They call faster and shoot better. The screen only shows who, not why.", "Nothing on the screen. One save, when you stop."}; text({100, 452}, "How hard?", 34, DIM); walk(tAt, 4); f32 y = 520; bool go = false; for (int i = 0; i < 4; i++, y += 72) { int k = tAt == i ? 8 + i : -1; if (row(8 + i, k, {104, y}, 560, HARD[i], 48)) go = true; if (k >= 0) tAt = i; } y += 14; text({104, y}, say[tAt], 30, INK, Font::Body, Align::Left, 760);
         if (go) { sound("ui.ok"); set().hard = tAt; keep(); later(begin_, "Up the hill"); } if (N.back) { sound("ui.back"); tPage = 0; tAt = anySave() ? 1 : 0; } hints({{Btn::A, "Begin"}, {Btn::B, "Back"}});
     }
 }
-static void toTitle() { W.paused = true; open(Screen::Title); }
+static void toTitle() { later(theHill, ""); }
 #ifndef LF_EVENING
 static void lastSave() { goOn(); }
 #else
@@ -93,7 +113,7 @@ void sEnd() {
     Rect f = full(); rect(f, {.03f, .032f, .03f, .90f * smooth(0, .8f, since())}); auto& m = mission::now(); bool won = m.phase == mission::Phase::Won; bool mast = m.legs & mission::Mast, drive = m.hasDrive || (m.legs & mission::Drive); const char* head = won ? (mast && drive ? "Mast silent, drive out" : mast ? "The mast is silent" : "The drive is out") : player::me().dead ? "You did not come back" : "They have you";
     text({96, 110}, head, 78, INK, Font::Title); std::string l = clockText(W.hour) + ".  " + HARD[(int)W.hard] + (m.night > 1 ? ".  Night " + std::to_string(m.night) : ""); text({100, 214}, l.c_str(), 30, DIM);
     drawMap({1090, 130, 734, 734}, {-60, 60}, 1200, false, false); static const std::pair<u32, const char*> legs[] = {{mission::Power, "Power"}, {mission::Line, "Outside line"}, {mission::Wings, "Wings"}, {mission::Chairs, "Chairs"}, {mission::Nerve, "Nerve"}, {mission::Mast, "Mast"}, {mission::Drive, "Drive"}}; f32 y = 310; for (auto& p : legs) { bool d = m.legs & p.first || (p.first == mission::Drive && drive); text({124, y}, p.second, 32, a_(INK, d ? 1.f : .42f), d ? Font::Bold : Font::Body); if (d) { line({460, y + 20}, {470, y + 30}, 3, GOOD); line({470, y + 30}, {488, y + 8}, 3, GOOD); } y += 46; }
-    y += 20; char t[96]; snprintf(t, sizeof t, "Lies told: %u.  Time: %d minutes.", hack::lies(), int(W.time / 60)); text({124, y}, t, 30, DIM); y = 780; const char* n[3]; int id[3], c = 0; if (won) { n[c] = "Another evening", id[c++] = 0; } else { n[c] = "Next night", id[c++] = 1; n[c] = "Try this evening again", id[c++] = 0; } n[c] = "Title", id[c++] = 2; walk(eAt, c); for (int i = 0; i < c; i++) if (row(i, eAt, {124, y + i * 62.f}, 640, n[i], 40)) { sound("ui.ok"); if (id[i] == 0) later(again, "Up the hill"); if (id[i] == 1) later(nextNight, "The next night"); if (id[i] == 2) open(Screen::Title); break; } hints({{Btn::A, "Choose"}});
+    y += 20; char t[96]; snprintf(t, sizeof t, "Lies told: %u.  Time: %d minutes.", hack::lies(), int(W.time / 60)); text({124, y}, t, 30, DIM); y = 780; const char* n[3]; int id[3], c = 0; if (won) { n[c] = "Another evening", id[c++] = 0; } else { n[c] = "Next night", id[c++] = 1; n[c] = "Try this evening again", id[c++] = 0; } n[c] = "Title", id[c++] = 2; walk(eAt, c); for (int i = 0; i < c; i++) if (row(i, eAt, {124, y + i * 62.f}, 640, n[i], 40)) { sound("ui.ok"); if (id[i] == 0) later(again, "Up the hill"); if (id[i] == 1) later(nextNight, "The next night"); if (id[i] == 2) toTitle(); break; } hints({{Btn::A, "Choose"}});
 #else
 static void again() { mission::restart(false); W.over = false; if (W.inVan) open(Screen::Van); else close(); } static void nextNight() { mission::restart(true); W.over = false; open(Screen::Van); } static void anew() { game::startMission(W.seed + 1, W.hard); open(Screen::Van); }
 void sEnd() { // what happened, drawn: where you went, where you were seen and why, each lie. Then what now
@@ -102,7 +122,7 @@ void sEnd() { // what happened, drawn: where you went, where you were seen and w
     drawMap({1150, 90, 674, 674}, {-60, 60}, 1250, false, false); f32 y = 290; u32 n0 = 0; for (auto& d : c.did) { if (n0++ >= 7) break; rect({100, y + 17, 7, 7}, BLAZE, 3.5f); y += text({126, y}, d.c_str(), 29, INK, Font::Body, Align::Left, 940) + 6; }
     if (c.did.empty()) { static const std::pair<u32, const char*> legs[] = {{mission::Power, "Power"}, {mission::Line, "Outside line"}, {mission::Wings, "Wings"}, {mission::Chairs, "Chairs"}, {mission::Nerve, "Nerve"}, {mission::Mast, "Mast"}, {mission::Drive, "Drive"}}; for (auto& p : legs) { bool d = m.legs & p.first || (p.first == mission::Drive && drive); text({126, y}, p.second, 30, a_(INK, d ? 1.f : .42f), d ? Font::Bold : Font::Body); if (d) { line({420, y + 20}, {430, y + 30}, 3, GOOD); line({430, y + 30}, {448, y + 8}, 3, GOOD); } y += 44; } }
     char t[8][24]; const char* what[] = {"minutes", "times seen", "taken down", "killed", "lies found out", "shots"}; u32 v[] = {(u32)(c.minutes > 0 ? c.minutes : f32(W.time / 60)), c.seen, c.down, c.killed, std::max(c.lies, hack::lies()), c.shots}; f32 x = 100; for (int i = 0; i < 6; i++) { snprintf(t[i], sizeof t[i], "%u", v[i]); text({x, 640}, t[i], 46, INK, Font::Mono); text({x, 700}, what[i], 25, DIM); x += 172; }
-    const char* n[4]; int id[4], k = 0; if (won) n[k] = "Another evening", id[k++] = 3; else { if (mission::canGoBack()) n[k] = "Back to the last quiet moment", id[k++] = 0; n[k] = "Next night", id[k++] = 1; } n[k] = "Title", id[k++] = 2; walk(eAt, k); eAt = std::min(eAt, k - 1); y = 790; for (int i = 0; i < k; i++) if (row(i, eAt, {126, y + i * 66.f}, 760, n[i], 42)) { sound("ui.ok"); if (id[i] == 0) later(again, "Going back"); if (id[i] == 1) later(nextNight, "The next night"); if (id[i] == 2) open(Screen::Title); if (id[i] == 3) later(anew, "Up the hill"); break; } hints({{Btn::A, "Choose"}});
+    const char* n[4]; int id[4], k = 0; if (won) n[k] = "Another evening", id[k++] = 3; else { if (mission::canGoBack()) n[k] = "Back to the last quiet moment", id[k++] = 0; n[k] = "Next night", id[k++] = 1; } n[k] = "Title", id[k++] = 2; walk(eAt, k); eAt = std::min(eAt, k - 1); y = 790; for (int i = 0; i < k; i++) if (row(i, eAt, {126, y + i * 66.f}, 760, n[i], 42)) { sound("ui.ok"); if (id[i] == 0) later(again, "Going back"); if (id[i] == 1) later(nextNight, "The next night"); if (id[i] == 2) toTitle(); if (id[i] == 3) later(anew, "Up the hill"); break; } hints({{Btn::A, "Choose"}});
     // the numbers on the map, in words
     auto& st = mission::story(); y = 782; int no = 0, shown = 0; for (auto& q : st) { if (q.what == mission::Mark::Path) continue; no++; if (q.text.empty() || shown >= 5) continue; bool red = q.what == mission::Mark::Seen || q.what == mission::Mark::Hurt || q.what == mission::Mark::Held; if (!red && st.size() > 40) continue; shown++; std::string w = std::to_string(no) + "  " + clockText(q.hour) + "  " + q.text.c_str(); V2 z = measure(w.c_str(), 26); clip({1150, y, 674, 34}); text({1150, y}, w.c_str(), 26, red ? BLAZE : a_(INK, .85f)); noClip(); (void)z; y += 36; }
 #endif

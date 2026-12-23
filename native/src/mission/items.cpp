@@ -89,7 +89,7 @@ Mods modsOf(const Loadout& l) {
     auto mix4 = [](V4 a, V4 b, f32 t) { return a + (b - a) * t; }; V4 trunk = shell == &none ? top->match : shell->match; if (vest != &none && dot(vest->match, vest->match) > 0) trunk = mix4(trunk, vest->match, vest->key == "orange" ? .9f : .4f); if (pack != &none) trunk = mix4(trunk, pack->match, .2f); m.match = head->match * .1f + trunk * .52f + (m.shape > .5f ? mix4(legs->match, trunk, .6f) : legs->match) * .38f;
     m.orange = vest->key == "orange"; if (m.orange) m.match = {.02f, .02f, .02f, .02f}; m.theirs = shell->key == "theirjacket"; m.shade = head->key == "brim"; m.battery = pack->key == "powerpack" ? 2.f : 1.f;
     for (auto& k : l.kit) if (auto* i = item(k)) { m.radio += i->rest; m.busy = std::max(m.busy, i->radio); m.civ += i->civ; if (k == "warmcoat" || k == "foil") m.scent += .02f; }
-    for (u32 i = 0; i < 4; i++) { Arm a = armOf(l.gun[i]); if (!a.key) continue; m.busy = std::max(m.busy, a.radio); if (i == 2) m.bulk += 1; std::string_view k = a.key; m.civ += k == "pump" || k == "bolt" ? .05f : k == "carbine" || k == "beltgun" || k == "the20" ? -.6f : k == "crossbow" || k == "slingshot" || k == "bar" ? 0.f : i == 3 ? -.02f : -.05f; }
+    for (u32 i = 0; i < 4; i++) { Arm a = armOf(l.gun[i]); if (!a.key) continue; m.busy = std::max(m.busy, a.radio); if (i == 2) m.bulk += 1; std::string_view k = l.gun[i] /* the board's own name, guns/ has another for some */; m.civ += k == "pump" || k == "bolt" ? .05f : k == "carbine" || k == "beltgun" || k == "the20" ? -.6f : k == "crossbow" || k == "slingshot" || k == "bar" ? 0.f : i == 3 ? -.02f : -.05f; }
     m.civ = clampf(m.civ); return m;
 }
 static Loadout L; static Mods M; static std::string shape_; static u8 have[64];

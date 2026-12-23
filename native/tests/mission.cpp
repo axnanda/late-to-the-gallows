@@ -32,7 +32,7 @@ TEST("mission: the count ends at 00:40 if nobody disturbs it, and empty chairs d
     begin_(); run(2); NEAR(now().count, 24.667f, .05f); f32 h = now().hoursSigned; EXPECT(h > 960 && h < 1000); W.hour = 23.99f; f32 was = now().hoursSigned; run(1); EXPECT(now().hoursSigned > was); begin_(); W.hour = 24.5f; EXPECT(!now().unbound);
 }
 TEST("mission: charge drops the mast, one blast opens the shutter, a second kills the drive") { if (!have()) return;
-    begin_(); ev::send(Blast{W.player, {-131, land::height(-131, 403) + 1, 403}, 1.3f, .3f}); run(.1f); EXPECT(!now().mast && (now().legs & Mast)); EXPECT(now().shutter >= 0); run(2); EXPECT(now().shutter > .9f); V3 s{-95, land::height(-95, 385) + 1, 385}; ev::send(Blast{W.player, s, 1.3f, .3f}); run(1); EXPECT(now().shutter < .1f && now().shock && !now().driveDead); ev::send(Blast{W.player, s, 1.3f, .3f}); run(.1f); EXPECT(now().driveDead);
+    begin_(); ev::send(Blast{W.player, {-131, land::height(-131, 403) + 1, 403}, 1.3f, .3f}); run(.1f); EXPECT(!now().mast && (now().legs & Mast)); EXPECT(now().shutter >= 0); run(2); EXPECT(now().shutter > .9f); V3 s = standShutter(); ev::send(Blast{W.player, s, 1.3f, .3f}); run(1); EXPECT(now().shutter < .1f && now().shock && !now().driveDead); ev::send(Blast{W.player, s, 1.3f, .3f}); run(.1f); EXPECT(now().driveDead);
 }
 TEST("mission: guy wires bring it down too, and a rifle does not") { if (!have()) return; begin_(); ev::send(Hit{W.player, {}, {-131, land::height(-131, 403) + 1, 403}, {}, {}, 3500, 0, 0}); run(.1f); EXPECT(now().mast); doIt(GUY, 0); run(.2f); EXPECT(now().mast); doIt(GUY, 1); run(.2f); EXPECT(!now().mast); }
 TEST("mission: the warm case, twelve seconds, and away unseen wins") { if (!have()) return;

@@ -25,7 +25,7 @@
 World W; Controls C;
 namespace ev { static std::vector<void (*)()>& turns() { static std::vector<void (*)()> t; return t; } static std::mutex m; void onTurn(void (*f)()) { std::lock_guard l(m); turns().push_back(f); } void turn() { std::lock_guard l(m); for (auto f : turns()) f(); } }
 namespace game {
-static std::vector<Cost> cost; static Cost whole{"whole step", 0}; static bool on; static const char* wantSave;
+static std::vector<Cost> cost; static Cost whole{"whole step", 0}; static bool on, onHill; static const char* wantSave;
 struct PartOf { const char* name; void (*start)(); void (*step)(); void (*save)(Out&); void (*load)(In&); };
 // The order matters: first the world, then who acts in it, then what follows from it. The wood starts before physics: every tree stands again, on the ground as it is, and physics takes the trunks from it.
 static const PartOf parts[] = {
@@ -33,7 +33,9 @@ static const PartOf parts[] = {
     {"mission", mission::start, mission::step, mission::save, mission::load}, {"cars", cars::start, cars::step, cars::save, cars::load}, {"player", player::start, player::step, player::save, player::load}, {"guns", guns::start, guns::step, guns::save, guns::load}, {"hack", hack::start, hack::step, hack::save, hack::load},
     {"mind", mind::start, mind::step, mind::save, mind::load}, {"robots", robots::start, robots::step, robots::save, robots::load}, {"animals", wild::start, wild::step, wild::save, wild::load}, {"tales", tales::start, tales::step, tales::save, tales::load}, {"people", nullptr, people::step, nullptr, nullptr}, {"physics step", nullptr, phys::step, nullptr, nullptr}, {"effects", fx::start, fx::step, nullptr, nullptr}, {"sound", snd::startGame, snd::step, nullptr, nullptr}, {"interface", nullptr, ui::gameStep, nullptr, nullptr},
 };
-void startMission(u32 seed, Hard hard) { W = {}; whole = {"whole step", 0}; W.seed = seed; W.rng = Rng(seed); W.hard = hard; W.player = makeId(Kind::Player, 1); cost.clear(); for (auto& p : parts) { cost.push_back({p.name, 0}); f64 a = clk::now(); if (p.start) p.start(); if (f64 s = clk::now() - a; s > .1) LOG("start of %s took %.2f s", p.name, s); } on = true; }
+void startMission(u32 seed, Hard hard) { W = {}; whole = {"whole step", 0}; W.seed = seed; W.rng = Rng(seed); W.hard = hard; W.player = makeId(Kind::Player, 1); onHill = false; cost.clear(); for (auto& p : parts) { cost.push_back({p.name, 0}); f64 a = clk::now(); if (p.start) p.start(); if (f64 s = clk::now() - a; s > .1) LOG("start of %s took %.2f s", p.name, s); } on = true; }
+void showHill(u32 seed, Hard hard) { startMission(seed, hard); on = false; onHill = true; ev::turn(); } bool hill() { return onHill; } bool takeHill(Hard hard) { if (!onHill || W.hard != hard) return false; onHill = false; on = true; W.time = 0; return true; }
+void hillStep() { W.dt = 1.f / 60; W.time += W.dt; sky::step(); land::step(); forest::step(); ev::turn(); }
 bool running() { return on; } f32 stepMs() { return whole.ms; } f32 worstStepMs() { return whole.worst; } const std::vector<Cost>& costs() { return cost; } void askSave(const char* why) { wantSave = why; }
 static void took(Cost& c, f64 since) { f32 ms = f32((clk::now() - since) * 1e3); c.ms += (ms - c.ms) * .1f; if (W.time > 1) c.worst = std::max(c.worst, ms); }   // the first second is left out: everything is touched for the first time
 void step(const Input&) { if (!on || W.paused) return; f64 a0 = clk::now(); W.dt = 1.f / 60; W.time += W.dt; W.hour += W.dt * W.worldSpeed / 3600; W.alarmAge += W.dt; hack::input(); for (size_t i = 0; i < std::size(parts); i++) if (parts[i].step) { f64 a = clk::now(); parts[i].step(); took(cost[i], a); } ev::turn(); took(whole, a0); if (wantSave) { const char* why = wantSave; wantSave = nullptr; mission::keep(save(), why); } }
