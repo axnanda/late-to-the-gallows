@@ -128,9 +128,10 @@ void wristStep() {
     alsoIn -= W.dt; if (d.listen > 1.2f && alsoIn <= 0) { alsoIn = .5f; V3 at = x.at, eye, dir; f32 r, c; if (x.kind == NodeKind::Eye && viewOf(f, eye, dir, r, c)) { V3 h = flat(dir); at = eye + norm(h) * 9; at.y = land::height(at.x, at.z); } alsoNode = witness(f, at); if (alsoNode != NONE) snprintf(wr.also, sizeof wr.also, "Also seen by: %s", nameOfNode(alsoNode)); else wr.also[0] = 0; } if (d.listen < 1) wr.also[0] = 0;
 }
 // ---- the step
-void start() { d = {}; g = {}; t = {}; ride = {}; wr = {}; locked = NONE; skip = NONE; heldLink = NONE; held = 0; swapMine = played = wantHold = false; outside = loudFor = loudAs = 0; actAge = 9; alsoIn = 0; waspStart(); clockStart(); sentStart(); d.near_.reserve(32); for (auto& r : d.reel) r.label.reserve(112); radioStart(); }
-struct Kept { u32 kind, from, of, plays; mind::Claim c; f32 life, made, lux; }; static std::vector<u8> pending;
-void save(Out& o) {
+static std::vector<u8> pending;
+void start() { pending.clear(); d = {}; g = {}; t = {}; ride = {}; wr = {}; locked = NONE; skip = NONE; heldLink = NONE; held = 0; swapMine = played = wantHold = false; outside = loudFor = loudAs = 0; actAge = 9; alsoIn = 0; waspStart(); clockStart(); sentStart(); d.near_.reserve(32); for (auto& r : d.reel) r.label.reserve(112); radioStart(); }
+struct Kept { u32 kind, from, of, plays; mind::Claim c; f32 life, made, lux; }; void save(Out& o) {
+    if (!pending.empty()) { o.b.insert(o.b.end(), pending.begin(), pending.end()); return; }   // loaded and not one step taken yet: what was read goes out again as it came
     o.put(g.built); if (!g.built) return; for (auto& r : d.reel) { o.put(Kept{(u32)r.kind, r.from, (u32)r.of, r.plays, r.claim, r.life, r.made, r.lux}); o.put(r.label); } o.put(d.battery); o.put(d.slots); o.put(d.now); o.put(d.clips); o.put(d.wedged); o.put(d.wedge); o.put(d.dark); o.put(d.hand); o.put(t.lies); o.put(t.told); o.put(t.mistakes); o.put(t.twice); o.put(t.words); o.put(t.nextBait); o.put(t.baitDev != NONE); o.put(t.threads);
     o.put(g.nextGate); o.put(g.gateShut); o.put(g.mindRead); o.put(g.reading); o.put(g.night); o.put((u32)g.dev.size()); for (auto& v : g.dev) { o.put(v.power); o.put(v.dead); o.put(v.clip); o.put(v.armed); o.put(v.on); o.put(v.want); o.put(v.covered); o.put(v.turn); o.put(v.at); bool cutOff = v.link != NONE && !link(v.link).alive; o.put(cutOff); }
     u32 n = (u32)g.x.size(); o.put(n); for (auto& e : g.x) o.put(e); radioSave(o); waspSave(o); clockSave(o);
