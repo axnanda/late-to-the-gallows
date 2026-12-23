@@ -11,12 +11,13 @@ let most = !xbox || big ? 3 : globalThis.livefreeHost?.memory >= 3000 ? 2 : 1; e
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch { return null; } };
 const write = o => { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* private window */ } return o; };
 const chip = gl => { const e = gl.getExtension('WEBGL_debug_renderer_info'); return String(e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); };
+const V = big ? 2 : 1;                                                                 // LOADING: what an Xbox found out for itself before (v 1: a trial of all levels, which chose far too high) no longer counts there
 let now = null;                                                                        // what is known in this session
 
 export const known = () => now || (now = read());
-const good = k => !!k && k.v === 1 && k.level >= 0 && k.level <= (big ? 3 : 2) && !!k.big === big;
-export const untried = () => !good(known());                                           // nothing found out yet for this kind of machine: main.js then runs tryOut at the end of loading
-export function level() { const k = known(); return good(k) ? fit(k.level) : /* CONSOLE: so that the larger pictures are loaded; the trial decides */ big ? fit(3) : null; }
+const good = k => !!k && k.v === V && k.level >= 0 && k.level <= (big ? 3 : 2) && !!k.big === big;
+export const untried = () => !big && !good(known());                                           // nothing found out yet for this kind of machine: main.js then runs tryOut at the end of loading
+export function level() { const k = known(); return good(k) ? fit(k.level) : /* LOADING: an Xbox starts with Full, without a trial: the trial made the first start long and took Console, which stuttered on a real Series X. settle() goes down from there; Console only by hand */ big ? fit(2) : null; }
 // CONSOLE: level 3 may need more memory than there is, and then the page dies while loading. Twice in a row without getting to the title, or once when the app says it was the memory: one level less, and that is remembered like a measurement
 // ("Measure this machine" or the choice "Console" in the options tries again). Whoever leaves while it loads, or puts the console to sleep, has not seen it die: that does not count. When the graphics process dies the page still lives for a moment: `lost`.
 const N3 = 'livefree-3', forget3 = () => { try { localStorage.removeItem(N3); } catch { /* private window */ } }; let lost = false, there = false;
@@ -24,7 +25,7 @@ export const begin = () => { try { const n = +localStorage.getItem(N3) || 0; if 
   const E = globalThis.addEventListener; if (E) { E('webglcontextlost', () => { lost = true; }, true); E('pagehide', () => { if (!lost && !there) forget3(); }); E('livefree:sleep', e => { if (e.detail) setTimeout(() => { if (!lost) forget3(); }, 2500); }); } return 3; };
 export const arrived = () => { there = true; forget3(); };
 // Seconds from the start of the page to the title: the very first time, when every shader is new, and this time. For the measuring page.
-export const took = s => { try { const k = 'livefree-loads', o = JSON.parse(localStorage.getItem(k)) || {}; if (s) { o.first ??= Math.round(s); o.now = Math.round(s); localStorage.setItem(k, JSON.stringify(o)); } return o; } catch { return {}; } };
+export const took = (s, steps) => { try { const k = 'livefree-loads', o = JSON.parse(localStorage.getItem(k)) || {}; if (s) { o.first ??= Math.round(s); o.now = Math.round(s); /* LOADING: seconds of each step, the first time and now */ if (steps) { o.firstSteps ??= steps; o.steps = steps; } localStorage.setItem(k, JSON.stringify(o)); } return o; } catch { return {}; } };
 
 // The hill is light, the deep woods cost about half as much again, and the pace keeper can take the inner resolution down to 3/4 of its side.
 export function advise(ms, at = 1) { const medium = ms / COST[at]; return medium <= 7.5 ? 2 : medium <= 15 ? 1 : 0; }
@@ -44,7 +45,7 @@ const GOOD = [99, 15, 13, 13.5]; async function ladder(gfx, sleep, set) {
   const seen = []; let best = null; if (set && gfx.quality !== fit(3)) await set(fit(3)); await chipTime(gfx, sleep, 3);      /* not counted: what is drawn first is always slower, because the browser has not translated all of our code yet, and that would speak against the best level */
   for (let l = gfx.quality; l >= 0; l--) { if (l !== gfx.quality) await set(l); gfx.setScale(gfx.top()); const c = { level: l, ms: 0, bare: 0 }, { whole, bare } = await chipTime(gfx, sleep, 3); c.ms = +whole.toFixed(1); c.bare = +bare.toFixed(1); seen.push(c); if (best && c.ms > best.ms * .88) break; best = c; if (!set || c.ms <= GOOD[l]) break; }
   if (!set && best.ms > GOOD[best.level]) best = { ...best, level: Math.max(0, best.level - 1) }; if (set && gfx.quality !== best.level) await set(best.level);
-  return now = write({ v: 1, big, ...best, at: best.level, seen: seen.map(c => [c.level, c.ms, c.bare]), chip: chip(gfx.renderer.getContext()), size: gfx.stats().width + ' x ' + gfx.stats().height });
+  return now = write({ v: V, big, ...best, at: best.level, seen: seen.map(c => [c.level, c.ms, c.bare]), chip: chip(gfx.renderer.getContext()), size: gfx.stats().width + ' x ' + gfx.stats().height });
 }
 export async function tryOut(gfx, sleep = () => new Promise(r => setTimeout(r, 0)), most = 900, set = null) {
   if (big) return ladder(gfx, sleep, set);
@@ -54,7 +55,7 @@ export async function tryOut(gfx, sleep = () => new Promise(r => setTimeout(r, 0
   } finally { gfx.setScale(was); gfx.pace.freeze(false); gfx.pace.hold(60); }
   const s = t.sort((a, b) => a - b), ms = s[s.length * .4 | 0] || 0; return now = write({ v: 1, level: Math.min(advise(ms, gfx.quality), xbox ? 1 : 2), ms: +ms.toFixed(1), at: gfx.quality, chip: chip(gl), size: gfx.stats().width + ' x ' + gfx.stats().height });
 }
-export const keep = (o) => now = write({ v: 1, ...known(), ...(big ? { big } : null), ...o });
+export const keep = (o) => now = write({ ...known(), ...(big ? { big } : null), ...o, v: V });
 
 // In play: the numbers of the last minute say more than any test.
 let bad = 0, before = null, stay = false; export function settle(gfx, auto) {

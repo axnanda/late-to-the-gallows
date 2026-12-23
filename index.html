@@ -11,6 +11,7 @@
 <style>
 html, body { margin: 0; height: 100%; background: #0d0d0a; overflow: hidden; }
 #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+#still { position: fixed; inset: 0; pointer-events: none; transition: opacity 1.6s; } #still.gone { opacity: 0; } /* the view from the hill until the game itself draws it (src/main.js) */
 #fade { position: fixed; inset: 0; background: #0d0d0a; pointer-events: none; opacity: 1; transition: opacity .7s; }
 #fade span { position: absolute; inset: auto 0 12vh; text-align: center; color: #8d8672; font: 1rem/1.4 system-ui, sans-serif; } /* until the code is here */
 #sorry { position: fixed; inset: 0; display: none; place-content: center; padding: 2rem; color: #efe9dc; font: 1.1rem/1.5 system-ui, sans-serif; max-width: 34em; margin: auto; }
@@ -25,6 +26,7 @@ html, body { margin: 0; height: 100%; background: #0d0d0a; overflow: hidden; }
 </head>
 <body>
 <canvas id="view" tabindex="0" aria-label="Live Free, the game view"></canvas>
+<div id="still"></div>
 <div id="fade"><span>One moment</span></div>
 <div id="ui"></div>
 <p id="sorry" role="alert"></p>
