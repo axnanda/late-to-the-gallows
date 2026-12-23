@@ -1,0 +1,44 @@
+# Effects (src/fx, shaders/fx_*, tools/fx, data/fx)
+
+One pool of 65,536 particles on the chip, ten pipelines, one book of pictures, one sheet of marks.
+
+## What happens in a picture
+| pass | what | counted |
+|---|---|---|
+| births `fx_spawn.cs` | one dispatch per burst (at most 256 a picture); places come from two rings kept by the processor: 8,192 soft, 57,344 hard | 64 B per particle, no counters, no locks |
+| life `fx_sim.cs` | only blocks of 64 that still hold somebody (list made by the processor) | 1 group per block; pool 4 MB |
+| order `fx_sort.cs` | bitonic, 1,024 to 8,192 numbers of 32 bits (19 bits depth, 13 place) | 1 dispatch for 1,024; 4 for 2,048; 8 for 4,096; 13 for 8,192 |
+| marks `fx_decal` | boxes in the g-buffer before light, ring of 2,048, the processor drops what is under 1.2 pixels | 12 triangles, 3 looks per pixel |
+| half depth `fx_half.ps` | nearest / farthest of four in turn (chess board) | 4 loads per half pixel |
+| smoke, fire `fx_soft` | half size, RGBA16F, premultiplied, sorted | 2 triangles; 4 looks + 1 load per pixel and layer |
+| back to full `fx_merge.ps` | smooth where depth is smooth, else the neighbour of the same depth | 1 look + 5 loads |
+| sparks, chips, leaves, drops `fx_hard` | full size, shapes from arithmetic, no texture | 2 triangles, 0 looks |
+| rain `fx_rain.vs` | no memory: place = f(number, time) in three boxes round the eye | 2 triangles x 9,000 x rain |
+
+Nothing runs when nothing lives: no soft block = no sort, no half depth, no merge.
+
+## Why it looks real
+* **Books are simulations.** `tools/fx/fluid.cpp` moves hot air on an 88 x 88 x 88 grid (stable fluids, corrected advection, kept whirls, swelling where it burns) and stores for each of 64 pictures how much light from six sides comes out towards the eye, plus opacity and heat. So smoke has a lit side, a dark side and a glowing edge against the sun, from any direction and from any lamp.
+* **Light per particle, not per pixel.** `fx_sim.cs` sums sun (with four looks into the sun map), sky, ground and every lamp near into six colours along the picture's own axes; the pixel only does six multiply-adds. The number of lamps costs nothing per pixel. A muzzle flash or a fire is a lamp, so it lights its own smoke.
+* **Restraint.** A flash lasts 1 to 2 ms, so one picture at most, and by day it is small and pale; what one sees by day is gas and dust. Sparks fly .5 s, not 3.
+* **Wind** is the same as everywhere (constants `wind`), smoke takes 80 to 100 % of it.
+* **Marks** change colour, shape and roughness before the light, so they are lit like the wall they are in. They stick to cars and loose things (stored in the frame of the body).
+
+## Why it is quick on RDNA 2
+* Groups of 64, buffers only (no typed reads from textures that are written, which the console lacks), work gathered so that one barrier separates births, life and sort.
+* One indexed draw with one instance for thousands of quads, not one instance per quad: vertex waves are full.
+* Smoke is a quarter of the pixels; RGBA16F with blending runs at half rate on RDNA 2, so the number of layers is what costs. 1224 lines inside: half size = 1088 x 612 = .67 M pixels; one full layer = 2.7 M looks.
+* Texture steps are chosen per particle (no derivatives, no aniso). Books: BC7, 6 layers of 2048 x 2048 with steps = 32 MB; marks 11 MB; targets at 2560 x 1440: 11 MB; buffers 8 MB.
+
+## The game side (fx.h)
+`burst()` once, `source()` for what goes on (fires, chimneys, exhausts), `tracer()`, `mark()`. Shot, Hit, Blast, Broke and Noise::Splash are answered by themselves: do not call burst for them again. `smokeBetween(a, b)` uses up to 256 soft balls that move with the same wind; it is the same every time for the same seed.
+Pictures: `play --start=play --fx=blast|ball|fire|screen|smoke|hits|shot|leaves|steam|marks --fxat=METRES`.
+`hdr.a` keeps how much of a pixel is effect (0 = none): the upscaler trusts old pictures less there.
+
+## Sources (ideas, no code taken)
+* Six-way lighting: Unity, "Realistic smoke lighting with 6-way lighting in VFX Graph", 2023 https://unity.com/blog/engine-platform/realistic-smoke-with-6-way-lighting-in-vfx-graph
+* Depth collisions and sorting on the chip: AMD GPUParticles11 https://gpuopen.com/learn/gpuparticles11-directx-11-sdk-sample/ ; G. Thomas, "Holy smoke! Faster particle rendering using DirectCompute" https://www.slideshare.net/slideshow/holy-smoke-faster-particle-rendering-using-direct-compute-by-gareth-thomas/35656271
+* Half size and nearest depth: J. Jansen, L. Bavoil, "Opacity Mapping" 2011 https://developer.download.nvidia.com/assets/gamedev/files/sdk/11/OpacityMappingSDKWhitePaper.pdf ; I. Cantlay, GPU Gems 3 ch. 23 https://developer.nvidia.com/gpugems/gpugems3/part-iv-image-effects/chapter-23-high-speed-screen-particles
+* RDNA performance guide https://gpuopen.com/performance/
+* How long a flash is seen (visible part 1 to 2 ms): https://arxiv.org/pdf/1410.6025
+* J. Stam, "Stable Fluids" 1999; A. Selle and others, "An unconditionally stable MacCormack method" 2008; R. Fedkiw and others, "Visual simulation of smoke" 2001 (the simulation of the books)

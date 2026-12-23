@@ -1,0 +1,23 @@
+// Things that happened, told to whoever wants to know. ev::send(Shot{...}) from anywhere in the step; ev::each<Shot>([](const Shot& s){...}) in the same or the next step (events live for two steps). No subscriptions, no callbacks, no order to remember.
+#pragma once
+#include "world.h"
+#include <vector>
+#include <mutex>
+struct Shot { Id by; V3 from, dir; u32 gun; f32 loud /* metres it carries on a still night */; bool quiet; };
+struct Hit { Id by, on; V3 at, normal, dir; f32 joule, depth; u32 material /* phys::Mat */; i32 bone = -1; u32 gun = 0; };
+struct Blast { Id by; V3 at; f32 kg /* strength, comparable */; f32 fire; };
+struct Noise { Id by; V3 at; f32 loud /* metres it carries on a still night */; enum What : u8 { Step, Bush, Voice, Metal, Glass, Wood, Engine, Shot, Blast, Splash, Machine, Horn, Fall, Tool } what; };
+struct Broke { Id what; V3 at; u32 material; f32 mass; Id by; };
+struct Down { Id who; Id by; V3 at; bool dead; };
+struct Said { Id who; V3 at; const char* key /* text and sound: "huh", "contact", ... */; f32 loud = 25; };
+struct Lied { u32 device; Id by; bool proven; };                   // hacking: a machine was told something false
+struct Took { Id by; Id what; };
+struct Leg { u32 leg; };                                            // a leg of WARDEN is broken (mission)
+struct Flashlight { Id who; bool on; };
+namespace ev {
+template <class E> struct Box2 { std::vector<E> now, last; std::mutex m; static Box2& get(); };
+void onTurn(void (*f)()); void turn();                              // once per step, by game.cpp
+template <class E> Box2<E>& Box2<E>::get() { static Box2* b = [] { auto* x = new Box2; x->now.reserve(256); x->last.reserve(256); onTurn([] { auto& y = get(); std::lock_guard l(y.m); y.last.swap(y.now); y.now.clear(); }); return x; }(); return *b; }
+template <class E> void send(const E& e) { auto& b = Box2<E>::get(); std::lock_guard l(b.m); b.now.push_back(e); }
+template <class E, class F> void each(F&& f) { auto& b = Box2<E>::get(); for (size_t i = 0; i < b.last.size(); i++) f(b.last[i]); }   // what was sent during the step before: everybody sees everything exactly once
+}

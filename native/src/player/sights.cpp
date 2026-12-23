@@ -1,0 +1,32 @@
+// Sights: the line the eye looks along, what stands on the rail for it, the dot in its little window, the round picture of a telescope. hold.cpp lays the gun so that the line of the sight is the line of the eye; here is where that line lies on every gun.
+#include "parts.h"
+#include "../post/post.h"
+#include "../ui/ui.h"
+#include <algorithm>
+namespace player {
+Sighting Si; static draw::Obj part_, end_; static u32 partIs, endIs; static bool window_;
+// What is looked through: a sight that the gun was built with, or one that stands on its rail. Gun space: -Z to the muzzle.
+void sightOf(const guns::Spec* s, u32 model, u8 fitted, u8 muzzle, bool hand) {
+    Si = {}; Si.line = {{0, hand ? .045f : .085f, hand ? .02f : -.02f}, {}}; Si.relief = hand ? .46f : .22f; if (!model) return; const auto& m = res::get(model); auto* at = m.point("sight"); if (!at) at = m.point("eye"); if (at) Si.line = at->at; if (!s) return;
+    const auto& all = guns::sights(); u8 k = all[std::min<size_t>(fitted, all.size() - 1)].kind; bool own = fitted == s->sight; struct Lens { const char* gun; V3 at; f32 r; }; static const Lens lenses[] = {{"m4", {0, .118f, -.139f}, .0132f}, {"hush", {0, .118f, -.098f}, .0112f}, {"dshot", {0, .073f, -.138f}, .0130f}};
+    for (auto& l : lenses) if (s->key == l.gun && (own || k == 0)) { k = 1; own = true; Si.lens = l.at; Si.lensR = l.r; }                                                          // these have a dot of their own and nothing else
+    auto* rail = m.point("rail"); V3 r = rail ? rail->at.p : Si.line.p - V3{0, .034f, 0}; if (k > 0 && !own) {
+        const char* name = k == 1 ? "kit/part_dot" : k == 2 ? "kit/part_scope4" : "kit/part_thermo"; Si.partModel = res::model(name); Si.part = {r, {}}; Si.line = {r + (k == 1 ? V3{0, .034f, .02f} : k == 2 ? V3{0, .040f, .113f} : V3{0, .035f, .078f}), {}}; if (k == 1) { Si.lens = r + V3{0, .034f, -.02f}; Si.lensR = .0133f; } }
+    else if (auto* f = m.point("front"); f && k == 0 && dist(f->at.p, Si.line.p) > .09f) Si.line.q = fromTo({0, 0, -1}, norm(f->at.p - Si.line.p));                                  // notch and post: the line goes through both, whatever the barrel does
+    Si.kind = k; Si.tube = k >= 2; if (!hand) { auto* g = m.point("grip.r"); bool low = g && Si.line.p.y - g->at.p.y < .1f; Si.relief = low ? clampf(-.02f - Si.line.p.z, .09f, .56f) : clampf(.17f - Si.line.p.z, .07f, .56f); } /* on a straight old stock the fist sits right under the line: the eye goes over it, not behind it */                                                                                // the cheek on the stock: the eye stands a hand behind the grip
+    if (muzzle && muzzle != s->muzzle && muzzle < guns::muzzles().size()) { std::string_view w = guns::muzzles()[muzzle].key; const char* n = w == "can" ? "kit/part_can" : w == "brake" ? "kit/part_brake" : w == "choke" ? "kit/part_choke" : nullptr; if (auto* e = m.point("muzzle"); n && e) { Si.endModel = res::model(n); Si.end = e->at; } }
+}
+// 0..1: the eye is at a telescope. Then the picture is what its tube shows, the camera goes with the barrel, and the cross stands in the middle of the picture, which is where the round goes
+f32 throughGlass() { return Si.tube && Vw.k < .5f && !S.inCar && !S.dead ? smooth(.80f, .97f, S.aiming) * (1 - smooth(.02f, .2f, W_.low)) : 0; }
+static void dot() {   // the dot hangs far away on the line of the barrel: it is seen where that line goes through the window, wherever the eye is
+    if (Si.lensR <= 0 || !W_.seen || Vw.k > .5f || S.inCar || S.dead) return; Pose g = W_.in; V3 d = rot(g.q * Si.line.q, {0, 0, -1}), c = g * Si.lens; if (d.z > -.2f || c.z > -.06f) return;
+    V3 h = d * (c.z / d.z); f32 on = 1 - smooth(.84f, 1, std::hypot(h.x - c.x, h.y - c.y) / Si.lensR); if (on <= .01f) return; f32 px = 540 / std::tan(draw::camera().fovY * .5f), r = std::max(2.3f, .00075f * px); V2 at{960 + d.x / -d.z * px, 540 - d.y / -d.z * px};
+    ui::rect({at.x - r * 2.6f, at.y - r * 2.6f, r * 5.2f, r * 5.2f}, {1, .06f, .03f, .16f * on}, r * 2.6f); ui::rect({at.x - r, at.y - r, r * 2, r * 2}, {1, .13f, .08f, on}, r);
+}
+void sightStart() { if (part_) draw::drop(part_); if (end_) draw::drop(end_); part_ = end_ = {}; partIs = endIs = 0; ui::onDraw(dot); }
+void sightShow(const Pose& gun, bool on) {   // once a picture, after the gun
+    auto hang = [&](draw::Obj& o, u32& is, u32 want, const Pose& at) { if (want != is) { if (o) draw::drop(o); o = want ? draw::add(want, gun * at) : draw::Obj{}; is = want; } if (!o) return; draw::show(o, on); if (on) draw::move(o, gun * at); }; hang(part_, partIs, Si.partModel, Si.part); hang(end_, endIs, Si.endModel, Si.end);
+    auto& l = post::look(); f32 g = throughGlass(); if (g > .002f) { window_ = true; l.glass = g; l.glassKind = Si.kind == 3 ? 1 : Si.kind == 4 ? 2 : 0; l.scope = {.5f, .5f, .43f, .012f}; l.heat = Si.kind == 4 ? smooth(.4f, .9f, g) : 0; l.lines = Si.kind == 4 ? 320.f : 480.f; l.nearSoft = 0; const auto& q = W_.sp; l.eyeOff = {clampf(q[0].x * 6 + q[4].x * 2.2f, -.2f, .2f), clampf(-q[1].x * 6 - q[3].x * 2.2f, -.2f, .2f)}; }
+    else if (window_) { window_ = false; l.glass = 0; l.scope = {}; l.heat = 0; l.lines = 480; l.nearSoft = 1; l.eyeOff = {}; }
+}
+}

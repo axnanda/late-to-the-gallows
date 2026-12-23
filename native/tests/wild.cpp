@@ -1,0 +1,15 @@
+#include "test.h"
+#include "../src/wild/wild.h"
+#include "../src/player/player.h"
+#include <cmath>
+static void evening(u32 seed) { W = {}; W.seed = seed; W.rng = Rng(seed); W.dt = 1.f / 60; W.hour = 16.6f; W.player = makeId(Kind::Player, 1); wild::start(); }
+static void run(f32 seconds, V3 at, V3 v, f32 stance) { for (int i = 0; i < int(seconds * 60); i++) { auto& s = player::write(); s.p = at + v * (i / 60.f); s.v = v; s.stance = stance; W.time += W.dt; wild::step(); ev::turn(); } }
+static const wild::Animal* first(wild::Beast k) { for (auto& a : wild::all()) if (a.kind == k && !a.gone) return &a; return nullptr; }
+TEST("wild: every evening has deer, crows, an owl and hens, at places of the seed") { u32 differ = 0; V3 was{}; for (u32 s = 1; s < 12; s++) { evening(s); int n[9]{}; for (auto& a : wild::all()) n[(int)a.kind]++; EXPECT(n[0] >= 6 && n[0] <= 12); EXPECT(n[1] >= 5); EXPECT(n[2] == 1); EXPECT(n[3] == 6); V3 p = first(wild::Beast::Deer)->p; differ += p.x != was.x; was = p; } EXPECT(differ > 6); }
+TEST("wild: deer let a crawler near and run from a walker") {
+    evening(3); auto* d = first(wild::Beast::Deer); V3 p = d->p; run(8, p + V3{0, 0, 16}, {0, 0, -.2f}, 2); EXPECT(first(wild::Beast::Deer)->mood < 2); int noises = 0; evening(3); p = first(wild::Beast::Deer)->p;
+    for (int i = 0; i < 60 * 12; i++) { auto& s = player::write(); s.p = p + V3{0, 0, 24.f - i / 60.f * 1.6f}; s.v = {0, 0, -1.6f}; s.stance = 0; W.time += W.dt; wild::step(); ev::turn(); ev::each<Noise>([&](const Noise& n) { noises += n.loud == 45; }); } bool fled = false; for (auto& a : wild::all()) fled |= a.kind == wild::Beast::Deer && a.mood == 2; EXPECT(fled); EXPECT(noises == 1);
+}
+TEST("wild: a shot empties the field and the hill holds its breath") { evening(5); V3 p = first(wild::Beast::Crow)->p; EXPECT(wild::silence(p) < .01f); ev::send(Shot{W.player, p + V3{120, 1, 0}, {0, 0, -1}, 0, 900, false}); ev::turn(); run(3, p + V3{120, 0, 0}, {}, 2); EXPECT(wild::silence(p) > .8f); EXPECT(first(wild::Beast::Crow) && first(wild::Beast::Crow)->mood == 2); run(24, p + V3{120, 0, 0}, {}, 2); EXPECT(!first(wild::Beast::Crow)); }
+TEST("wild: open hens are a true reason") { evening(2); V3 p = first(wild::Beast::Hen)->p; EXPECT(!wild::reason(p, 10)); wild::openHens(true); run(20, p + V3{40, 0, 0}, {}, 1); const char* w = wild::reason(p, 16); EXPECT(w && std::string_view(w) == "hens"); f32 far_ = 0; for (auto& a : wild::all()) if (a.kind == wild::Beast::Hen) far_ = std::max(far_, dist(a.p, p)); EXPECT(far_ > 1.5f && far_ < 25); }
+TEST("wild: the same seed gives the same evening, and a save brings it back") { evening(7); run(30, {0, 300, 0}, {0, 0, 1}, 0); Out o; wild::save(o); std::vector<wild::Animal> a = wild::all(); run(5, {0, 300, 30}, {}, 0); In i{o.b}; wild::load(i); EXPECT(!i.bad); bool same = a.size() == wild::all().size(); for (size_t k = 0; same && k < a.size(); k++) same = a[k].p == wild::all()[k].p; EXPECT(same); evening(7); run(30, {0, 300, 0}, {0, 0, 1}, 0); same = a.size() == wild::all().size(); for (size_t k = 0; same && k < a.size(); k++) same = a[k].p == wild::all()[k].p; EXPECT(same); }

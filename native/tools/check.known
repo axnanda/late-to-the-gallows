@@ -1,0 +1,8 @@
+vkd3d_physical_device_info_apply_workarounds
+vkd3d_check_extensions
+d3d12_device_open_kmt
+d3d12_device_caps_init_feature_options1
+d3d12_device_CheckFeatureSupport
+vkd3d_memory_allocation_init: Requested alignment
+vkd3d_pipeline_library_disk
+vkd3d_instance_init_debug

@@ -1,0 +1,10 @@
+#include "test.h"
+#include "../src/core/clock.h"
+#include "../src/core/log.h"
+#include "../src/core/pack.h"
+#include "../src/land/land.h"
+static bool have() { static bool once = [] { if (pack::has("data/land.height")) land::load(); return pack::has("data/land.height"); }(); return once; }
+TEST("land: known places") { if (!have()) return; EXPECT(land::height(20, -315) > 300 && land::height(20, -315) < 520); EXPECT(land::roadDist(20, -312) < 4); EXPECT(land::spot(20, -311.7f).road > .5f); EXPECT(land::waterLevel(-290, 254) > land::bed(-290, 254)); EXPECT(land::spot(-290, 254).kind == land::Water); EXPECT(std::abs(land::height(1023, 5) - land::height(1025, 5)) < 25); EXPECT(land::open(-80, 400) > .3f); }
+TEST("land: a ray meets what height() says") { if (!have()) return; Rng r(3); f64 t = 0; u32 hits = 0; for (int i = 0; i < 2000; i++) { V3 a{r.range(-900, 900), 0, r.range(-900, 900)}; a.y = land::bed(a.x, a.z) + 1.7f; V3 b{a.x + r.range(-200, 200), 0, a.z + r.range(-200, 200)}; b.y = land::bed(b.x, b.z) + r.range(-3, 6); V3 h; f64 s = clk::now(); bool k = land::ray(a, b, h); t += clk::now() - s; bool want = false; f32 L = len(b - a); for (f32 q = 0; q < L; q += .5f) { V3 p = mix(a, b, q / L); if (p.y < land::bed(p.x, p.z) - .12f) want = true; } if (want) EXPECT(k); if (k) { hits++; NEAR(h.y, land::bed(h.x, h.z), .02f); } } EXPECT(hits > 300); LOG("a ray against the ground: %.2f us", t / 2000 * 1e6); }
+TEST("land: digging, putting back, saving") { if (!have()) return; land::start(); f32 a = land::bed(300.f, 300.f); land::dig({300, a, 300}, 2, 1); f32 b = land::bed(300.f, 300.f); EXPECT(b < a - .8f); EXPECT(land::changed().size() == 1); land::stain({1, 2, 3}, .3f, 0); Out o; land::save(o); land::start(); NEAR(land::bed(300.f, 300.f), a, 1e-3f); In in{o.b}; land::load(in); EXPECT(!in.bad); NEAR(land::bed(300.f, 300.f), b, 1e-3f); land::start(); }
+TEST("land: solids near a place") { if (!have()) return; std::vector<u32> v; land::solidsNear({-70, 0, 120}, 4, v); EXPECT(v.size() >= 2); }

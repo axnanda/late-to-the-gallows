@@ -1,0 +1,1 @@
+struct SoftV { float4 pos : SV_Position; float3 uvl : TEXCOORD0; nointerpolation float4 k : TEXCOORD1 /* frame, alpha, heat, thickness m */; nointerpolation uint2 b : TEXCOORD2; nointerpolation float3 c0 : COLOR0, c1 : COLOR1, c2 : COLOR2, c3 : COLOR3, c4 : COLOR4, c5 : COLOR5; nointerpolation float3 hz : COLOR6; };

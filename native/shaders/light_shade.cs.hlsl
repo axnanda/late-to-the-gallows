@@ -1,0 +1,40 @@
+// The light on everything solid: sun or moon, sky and bounce, lamps by tile. Reads the g-buffer, writes the hdr picture (a = 0: "the last pictures can be trusted here", for post).
+#include "light.hlsli"
+#include "lamps.hlsli"
+#include "mirror.hlsli"
+#if __has_include("ambient.hlsli")
+#include "ambient.hlsli"
+#define HAVE_SKY 1
+#endif
+cbuffer K : register(b0) { uint color, normal, misc, depth, glow, ao, mask, dst; uint tiles, tilesAt, tilesX, binsAt; uint lampMaps, lampMats, lampMatsAt, showLight; float binScale; };
+// Lamps of this pixel: lamps that touch its tile of 32 x 32 AND its slice of depth (M. Drobot 2017: two small bit masks instead of a grid of lists)
+uint2 lampsHere(uint2 px, float z) { uint2 t = px >> 5; uint2 a = BB[tiles].Load2(tilesAt + (t.y * tilesX + t.x) * 8); uint b = min(uint(max(log2(z * 4) * binScale, 0)), 63); return a & BB[tiles].Load2(binsAt + b * 8); }
+float lampShadow(uint slot, float3 p, float3 n, float3 L, float noise) {
+    ByteAddressBuffer b = BB[lampMats]; uint a = lampMatsAt + slot * 80; float4 r0 = asfloat(b.Load4(a)), r1 = asfloat(b.Load4(a + 16)), r2 = asfloat(b.Load4(a + 32)), r3 = asfloat(b.Load4(a + 48)), info = asfloat(b.Load4(a + 64)); if (info.x == 0) return 1;
+    float4 q = float4(p + (n + L) * info.y, 1); float4 h = r0 * q.x + r1 * q.y + r2 * q.z + r3; if (h.w < .01) return 1; float3 s = h.xyz / h.w; float2 uv = s.xy * float2(.5, -.5) + .5; if (any(abs(s.xy) > .985)) return 1;
+    float lit = 0, tt = noise * 6.283; for (uint k = 0; k < 5; k++) { float r = sqrt((k + .5) / 5) * info.z, t = k * 2.39996 + tt, sn, cs; sincos(t, sn, cs); lit += TA[lampMaps].SampleCmpLevelZero(sShadow, float3(uv + float2(cs, sn) * r, slot), s.z * 1.002 + info.w); } return lit / 5;
+}
+// The world as a thermal sight sees it: 0 = as cold as the clear sky, 1 = skin. Ground and walls differ a little: what the sun warms, what looks at the cold sky. post makes grey or colours of it
+float3 warmth(uint2 px, float d, float3 v) { if (d <= 0) return .02; Surf s = unpackG(T2[color][px], T2[normal][px], T2[misc][px]); float base = .2 + .05 * T2[mask][px].x * saturate(dot(s.n, sun.xyz)) * (1 - light.w) - .035 * saturate(s.n.y) * T2[ao][px].x + .05 * (lum(s.color) - .1) - .04 * s.wet - .05 * s.metal; float edge = .85 + .15 * abs(dot(s.n, v)); return lerp(base, .3 + .7 * s.heat, saturate(s.heat * 3)) * edge; }
+float3 mirrorOf(float3 p, float3 n, float3 d, float rough, uint2 px, float3 sky) { if (rough > .3 || lens.x / max(T2[depth][px].x, 1e-7) > 120) return sky; float4 m = screenMirror(p + n * .02, d, ign(px), 14, 60); return lerp(sky, m.rgb, m.a * saturate((.3 - rough) * 12)); }   // smooth and wet things only
+[RootSignature(ROOT)][numthreads(8, 8, 1)] void main(uint3 id : SV_DispatchThreadID) {
+    if (any(id.xy >= uint2(size.xy))) return; float d = T2[depth][id.xy].x; float2 uv = (id.xy + .5) * size.zw; float3 w = worldAt(uv, max(d, 1e-6)); float3 v = normalize(eye.xyz - w), own = T2[glow][id.xy].rgb;
+    if (showLight == 1) { W2[dst][id.xy] = float4(warmth(id.xy, d, v), 0); return; }
+    if (d <= 0) {
+#ifdef HAVE_SKY
+        W2[dst][id.xy] = 0; return;                                                                      // sky::apply draws it
+#else
+        float3 r = -v; float s = saturate(dot(r, sun.xyz)); float3 k = lerp(skyUp.rgb * 1.5, skyUp.rgb * .8, saturate(r.y * 2)) + sunColor.rgb * (.012 * pow(s, 8) + .06 * pow(s, 200)); W2[dst][id.xy] = float4(k * light.x + own, 0); return;
+#endif
+    }
+    Surf s = unpackG(T2[color][id.xy], T2[normal][id.xy], T2[misc][id.xy]); if (count.w == 7) { s.color = .18; s.metal = 0; s.wet = 0; }
+    Lit l = ready(s, v); float cut = T2[mask][id.xy].x, corner = T2[ao][id.xy].x * s.occl; float3 mir = reflect(-v, s.n), c;
+#ifdef HAVE_SKY
+    if (cut > 0) cut *= cloudShadow(w); c = lightFrom(l, sun.xyz, sunColor.rgb, cut) * light.x;
+    float3 back = 0; if (s.kind == 1) back = ambient(w, -s.n) / PI; c += lightAround(l, corner, ambient(w + s.n * .1, s.n) / PI, back, mirrorOf(w, s.n, mir, l.rough, id.xy, lerp(skyRadiance(mir), skyFrom(mir) * light.x, saturate(s.rough * 1.6)) * skyThrough(w, mir)));
+#else
+    c = (lightFrom(l, sun.xyz, sunColor.rgb, cut) + lightAround(l, corner, skyFrom(s.n), skyFrom(-s.n), mirrorOf(w, s.n, mir, l.rough, id.xy, skyFrom(mir) * light.x) / light.x)) * light.x;
+#endif
+    if (count.z > 0) { float z = viewZ(d), noise = ign(id.xy); uint2 m = lampsHere(id.xy, z); float3 add = 0; for (uint k = 0; k < 2; k++) { uint bits = m[k]; while (bits) { uint i = firstbitlow(bits); bits &= bits - 1; Lamp p = lampAt(k * 32 + i); float3 L; float3 e = lampLight(p, w, L); if (dot(e, 1) * light.x < 1e-4) continue; float sh = p.shadow < 8 ? lampShadow(p.shadow, w, s.n, L, noise) : 1; if (sh > 0) add += lightFrom(l, L, e, sh); } } c += add * light.x; }
+    c += own; if (any((asuint(c) & 0x7f800000) == 0x7f800000)) c = 0; W2[dst][id.xy] = float4(clamp(c, 0, 60000), 0);   // a broken normal of somebody must not spread through the averaging of pictures
+}

@@ -1,0 +1,24 @@
+"""The wood: sheets of leaves, bark, ground things and far pictures; meshes and places come from data/forest/*.xz (made once by tools/export/forest.mjs from the first version of the game)."""
+import json, lzma, sys
+from pathlib import Path
+import numpy as np
+HERE = Path(__file__).resolve().parent
+def cook(out, assets, data=None):
+    sys.path.insert(0, str(HERE)); import cooklib as K; from PIL import Image
+    out, tex = Path(out), Path(assets) / 'tex'; src = Path(data or HERE.parent / 'data') / 'forest'; (out / 'data').mkdir(parents=True, exist_ok=True)
+    for n in ('place', 'floor', 'mesh'): (out / 'data' / f'forest-{n}.bin').write_bytes(lzma.decompress((src / f'{n}.bin.xz').read_bytes()))
+    far_ = json.loads((Path(assets) / 'models/forest-far3.json').read_text()); (out / 'data' / 'forest-far.bin').write_bytes(b''.join(np.asarray(far_[k], '<f4').tobytes() for k in ('var', 'tile', 'shape')))
+    rgba = lambda n: np.asarray(Image.open(tex / n).convert('RGBA')).copy()
+    def bleed(a): # colour of the leaves carried out into the holes, so that no pale rim shows in the smaller mips
+        a = a.astype(np.float32); c, w = a[..., :3] * (a[..., 3:] > 100), (a[..., 3:] > 100).astype(np.float32); L = [(c, w)]
+        while min(L[-1][0].shape[:2]) > 4: c, w = (x[:x.shape[0] // 2 * 2, :x.shape[1] // 2 * 2].reshape(x.shape[0] // 2, 2, x.shape[1] // 2, 2, -1).sum((1, 3)) for x in L[-1]); L.append((c, w))
+        f = L[-1][0] / np.maximum(L[-1][1], 1e-3)
+        for c, w in L[-2::-1]: u = np.repeat(np.repeat(f, 2, 0), 2, 1)[:c.shape[0], :c.shape[1]]; f = np.where(w > 0, c / np.maximum(w, 1e-3), u)
+        a[..., :3] = np.where(a[..., 3:] > 100, a[..., :3], f); return np.clip(a, 0, 255).astype(np.uint8)
+    leaf, ground, far = bleed(rgba('forest-leaves3.webp')), bleed(rgba('forest-ground3.webp')), bleed(rgba('forest-far3.webp'))
+    K.texture(out, 'forest-leaf', leaf, 'color', cut=.45); K.texture(out, 'forest-leaf-n', rgba('forest-leaves3-n.webp'), 'normal'); K.texture(out, 'forest-ground', ground, 'color', cut=.45)
+    K.texture(out, 'forest-far', far, 'color', cut=.45); K.texture(out, 'forest-far-n', rgba('forest-far3-n.webp'), 'plain')     # r g normal in the view it was drawn from, b light goes through
+    strip = lambda n, k: [n[i * n.shape[1]:(i + 1) * n.shape[1]] for i in range(k)]
+    K.texture(out, 'forest-bark', strip(rgba('forest-bark2.webp'), 8), 'color'); K.texture(out, 'forest-bark-n', strip(rgba('forest-bark2-n.webp'), 8), 'normal')
+def cook_forest(out, assets, data=None): cook(out, assets, data)
+if __name__ == '__main__': cook(*sys.argv[1:4])

@@ -1,0 +1,35 @@
+# Sky, light from all sides, haze, weather
+
+Folder `src/sky/`, shaders `sky_*`, door for others `shaders/ambient.hlsli` and `src/sky/sky.h`. Seven pipelines (view, clouds, light grid, haze, haze sum, sky over the picture, stars). Nothing is allocated after `startDraw()`. The costs below are COUNTED or estimated, not measured: no picture has been timed on the console yet.
+
+| What | How | Counted work per picture |
+|---|---|---|
+| Sun, moon, stars | Almanac formulas for 24 October 2031, 43.9 N 71.5 W (`air::bodies`). Tested: noon height 34.3 degrees, sunset 17:48, moon 69 % lit, down at 01:54 | none |
+| Clear sky | Light through the air 256 x 64 and many-times scattered light 32 x 32 are made ONCE on the processor: the air does not change, so two pipelines fewer. View table 256 x 128, 24 steps, sun and moon together | .8 M steps, 3 M reads, .25 MB written |
+| Light for everybody | The processor samples 64 directions of the same sky every 15 steps and makes nine numbers per colour (P. Sloan's and R. Ramamoorthi's spherical harmonics). So the picture and the guards' eyes (`lightAt`) have the same light, without reading back from the chip | an estimated .1 ms every quarter second |
+| Clouds | One folded picture of the whole sky, 1280 x 1280, in 32 strips, cross-faded with the one before. Cost does not depend on the view, turning quickly shows no holes, nothing is guessed from old pictures; the wind moves the finished picture by parallax in between. 20 to 36 steps, 5 to the light | 51,200 rays, about 1.6 M reads |
+| Cloud shadow | The same map of cover, one read (`cloudShadow`), and the same on the processor | 1 read per lit pixel |
+| Light grid | 14 directions marched through a box model of trees and buildings. NEAR 128 x 32 x 128 cells of .5 m, 1/16 a picture into a hidden copy. FAR 256 x 16 x 256 cells of 8 x 4 x 8 m over the whole map, 1/64 a picture | 33,000 cells x 14 x 22 + 16,000 x 14 x 14 = 13 M reads |
+| Haze | 160 x 90 x 64, steps grow by 9 %, .8 to 240 m; moving sample, 8 % new per picture; then one sum along the view. Behind 240 m: the closed formula for haze that thins with height, coloured by the sky at the horizon | .92 M cells x 6 reads, 14 MB written |
+| Sky and haze over the picture | One triangle with blending; one depth read, 2 to 5 table reads | about 5 reads per pixel |
+
+Memory: clouds 39 MB, haze 21, light grid 32, box model 6, tables under 2.
+
+## Why it is quick on this chip
+- No typed reads from writable textures: every table is written in one pass and read in the next; grids and haze keep two copies and swap.
+- Work is cut by TIME, not by the screen, so its cost is the same at 900 and at 1440 lines, and the same whichever way one looks.
+- Groups of 8 x 8 (tables) and 4 x 4 x 4 / 8 x 4 x 4 (volumes): one full wave of 64 lanes each, one store per lane at the end.
+- Tables are small enough for the caches; no read in a loop is anisotropic.
+
+## Light: how it is meant
+`ambient(p, n)` = (sky light from the side where the holes are) x (share of the sky seen from there) + one bounce. Beside a wall or under a hemlock it falls by itself. Trees come from `forest::near`, everything that stands still from rays through the physics world (24,000 rays when the player has gone 8 m, 384 a step on the workers), so a wall that has fallen lets light in at the next filling.
+Colours of the air: the published numbers belong to 680, 550 and 440 nm; for red, green and blue of a screen we use values nearer to 610, 550 and 465 nm. Without that, dusk turned purple.
+Moonlight is about twice as bright as in life: one has to play by it.
+
+## Sources
+- S. Hillaire, *A Scalable and Production Ready Sky and Atmosphere Rendering Technique*, EGSR 2020; code (MIT): https://github.com/sebh/UnrealEngineSkyAtmosphere (constants and the table layout; opened)
+- E. Bruneton, *Precomputed Atmospheric Scattering* (BSD): https://github.com/ebruneton/precomputed_atmospheric_scattering
+- J. Patry, *Real-Time Samurai Cinema*, SIGGRAPH 2021: https://advances.realtimerendering.com/s2021/ (slides could not be opened from here; known from memory: folded cloud picture, sky visibility on a grid)
+- A. Schneider, *The Real-time Volumetric Cloudscapes of Horizon Zero Dawn*, SIGGRAPH 2015: noise cut by finer noise, cone to the light
+- B. Wronski, *Volumetric Fog*, SIGGRAPH 2014; S. Hillaire, *Physically Based and Unified Volumetric Rendering in Frostbite*, SIGGRAPH 2015: https://www.ea.com/frostbite/news/physically-based-unified-volumetric-rendering-in-frostbite (search extracts read)
+- J. Meeus, *Astronomical Algorithms*; *Astronomical Almanac*, low-precision sun and moon

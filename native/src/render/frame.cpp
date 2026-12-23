@@ -1,0 +1,74 @@
+// The order of one picture, its constants and its targets. The light itself: light.cpp. Empty parts draw nothing; the picture is still complete.
+#include "light.h"
+#include "scene.h"
+#include "../core/clock.h"
+#include "../core/log.h"
+#include "../game/game.h"
+#include "../land/land.h"
+#include "../sky/sky.h"
+#include "../ui/ui.h"
+namespace render {
+using namespace gpu;
+static View V; static Shots S; static Options O; static FrameCB K; static U2 full, wantFull, was; static Tex litA, litB; static bool hasLand, hasSky, hasPost, plain, haveLast; static f32 wantExposure; static u32 debugView; static Pso pGround, pGroundSun, pEnd, pCopy; static V4 lastEye; static M4 lastVP;
+constexpr u32 LINES[] = {1440, 1332, 1224, 1080, 900}; static u32 step = 2; static u32 slowFrames, quickFrames;   // inner lines at a 4K screen; the first is the size of the targets
+Options& options() { return O; } const View& view() { return V; } Shots& shots() { return S; } bool loading() { return false; } FrameCB& constants() { return K; } void setExposure(f32 e) { if (e > 0 && std::isfinite(e)) wantExposure = e; }
+static bool madePipes(void (*f)()) { u32 n = pipelinesWanted(); f(); return pipelinesWanted() > n; }
+void start() {
+    hasLand = madePipes(land::startDraw); forest::startDraw(); hasSky = madePipes(sky::startDraw); fx::startDraw(); hasPost = madePipes(post::startDraw); ui::startDraw(); scene::startDraw(); light::start(); (void)hasSky;
+    GfxDesc g; g.vs = "light_plain.vs"; g.ps = "light_plain.ps"; g.rt[0] = Fmt::RGBA8; g.rt[1] = Fmt::RGB10A2; g.rt[2] = Fmt::RGBA8; g.rt[3] = Fmt::RG16f; g.rt[4] = Fmt::RGBA16f; g.ds = Fmt::D32; g.cull = Cull::None; g.name = "plain"; plain = !hasLand || plat::option("plain") != "";
+    if (plain) { pGround = pso(g); GfxDesc s; s.vs = "light_plain.vs"; s.ds = light::fmtSun; s.cull = Cull::None; s.slopeBias = -1.5f; s.bias = -1; s.clipDepth = false; s.name = "plain sun"; pGroundSun = pso(s); }
+    GfxDesc e; e.vs = "full.vs"; e.ps = "light_end.ps"; e.rt[0] = screen().x ? desc(backBuffer()).fmt : Fmt::RGB10A2; e.depth = Cmp::Off; e.depthWrite = false; e.cull = Cull::None; e.name = "end"; pEnd = pso(e);
+    auto w = plat::option("view"); static const char* names[] = {"", "color", "normal", "rough", "motion", "ao", "shadow", "light", "depth", "kind"}; for (u32 i = 1; i < countOf(names); i++) if (w == names[i]) debugView = i;
+    if (auto l = plat::option("lines"); !l.empty()) { O.autoScale = false; O.scale = (f32)atof(l.c_str()); }
+}
+static U2 innerFor(U2 out, u32 lines) { lines = std::min(lines, out.y); return {std::min((u32(u64(out.x) * lines / out.y) + 1) & ~1u, out.x), lines}; }
+static void makeTargets(U2 out) {
+    wantFull = innerFor(out, LINES[0]); full = {(wantFull.x + 7) & ~7u, (wantFull.y + 7) & ~7u}; for (Tex* t : {&S.color, &S.normal, &S.misc, &S.motion, &S.depth, &S.hdr, &litA, &litB}) if (*t) { drop(*t); *t = {}; }
+    auto t = [](Fmt f, u32 use, const char* n) { return make(TexDesc{full.x, full.y, 1, 1, f, use, {}, n}); };
+    S.color = t(Fmt::RGBA8, Target, "g color"); S.normal = t(Fmt::RGB10A2, Target, "g normal"); S.misc = t(Fmt::RGBA8, Target, "g misc"); S.motion = t(Fmt::RG16f, Target, "g motion"); S.hdr = t(Fmt::RGBA16f, Target, "g glow"); S.depth = t(Fmt::D32, Depth, "depth"); litA = t(Fmt::RGBA16f, Target | Write, "hdr a"); litB = t(Fmt::RGBA16f, Target | Write, "hdr b"); light::targets(full); haveLast = false; LOG("targets: %u x %u for a screen of %u x %u, %.0f MB on the chip in all", full.x, full.y, out.x, out.y, bytesUsed() / 1048576.);
+}
+static f32 halton(u32 i, u32 b) { f32 f = 1, r = 0; for (; i; i /= b) { f /= f32(b); r += f * f32(i % b); } return r; }
+static void chooseSize(U2 out) {
+    u32 lines = LINES[step]; if (O.autoScale && out.y > 900) { f32 ms = frameMs(); if (ms > O.targetMs) { slowFrames++; quickFrames = 0; } else { slowFrames = 0; quickFrames = ms > .1f && ms < O.targetMs - 2.4f ? quickFrames + 1 : 0; } if (slowFrames >= 4 && step + 1 < countOf(LINES)) { step++; slowFrames = 0; } if (quickFrames >= 150 && step > 0) { step--; quickFrames = 0; } lines = LINES[step]; }
+    else if (!O.autoScale) lines = O.scale > 4 ? (u32)O.scale : std::max(180u, u32(f32(out.y) * O.scale)); V.size = innerFor(out, std::min(lines, LINES[0]));
+}
+static void setView(f64 dt) {
+    draw::Camera cam = draw::camera(); static bool own, asked; static std::string wish; static f32 at[6] = {0, 1.7f, 0, 0, 0, 60}; if (auto o = plat::option("cam"); !asked || o + "|" + plat::option("by") != wish) { if (asked) haveLast = false; wish = o + "|" + plat::option("by"); asked = true; own = sscanf(o.c_str(), "%f,%f,%f,%f,%f,%f", &at[0], &at[1], &at[2], &at[3], &at[4], &at[5]) >= 3; if (!own && len2(cam.at.p) == 0) { own = true; f32 x = 20, z = -315, yaw = 0; sscanf(plat::option("at").c_str(), "%f,%f,%f", &x, &z, &yaw); at[0] = x; at[2] = z; at[3] = yaw; } }
+    if (own) { cam.at = {{at[0], land::height(at[0], at[2]) + at[1], at[2]}, yawPitchRoll(at[3] * PI / 180, at[4] * PI / 180)}; cam.fovY = at[5] * PI / 180; cam.cut = false; }   // --cam=X,METRES ABOVE GROUND,Z,YAW,PITCH,DEGREES: a camera of its own for pictures
+    U2 out = screen(); V.outSize = out; chooseSize(out); V.frame++; bool cut = cam.cut || !haveLast; V.cut = cut; f32 aspect = f32(out.x) / f32(out.y); V.near_ = std::max(.01f, cam.near_); V.fovY = clampf(cam.fovY, .02f, 2.6f);
+    f32 r = f32(out.y) / f32(V.size.y); u32 phases = std::clamp(u32(8 * r * r + .5f), 8u, 64u), j = V.frame % phases + 1; V2 jp = plat::option("nojitter") != "" ? V2{} : V2{halton(j, 2) - .5f, halton(j, 3) - .5f}, ju{jp.x / f32(V.size.x), jp.y / f32(V.size.y)}, jOld{K.jitter.x, K.jitter.y};
+    V.jitter = jp; V.view = viewOf(cam.at); M4 pr = perspective(V.fovY, aspect, V.near_), pj = pr; pj.c[2].x = -2 * ju.x; pj.c[2].y = 2 * ju.y; V.proj = pj; V.viewProjClean = pr * V.view; V.viewProj = pj * V.view; V.eye = cam.at.p;
+    M4 ip; ip.c[0] = {1 / pr.c[0].x, 0, 0, 0}; ip.c[1] = {0, 1 / pr.c[1].y, 0, 0}; ip.c[2] = {0, 0, 0, 1 / V.near_}; ip.c[3] = {pj.c[2].x / pr.c[0].x, pj.c[2].y / pr.c[1].y, -1, 0}; V.invViewProj = toM4(cam.at) * ip;   // worked out by hand: exact far away
+    if (cut) { lastVP = V.viewProjClean; lastEye = v4(V.eye, f32(std::fmod(W.time, 3600))); jOld = ju; } V.prevViewProj = lastVP; V.prevEye = lastEye.xyz(); V.frustum = frustumOf(V.viewProjClean);
+    // ---- the light outside, unless sky fills it in
+    f32 up = clampf(W.sunDir.y, .02f, 1), all = std::max(.02f, W.sunLux * up + W.skyLux); if (K.sunColor.w == 0) { V3 c = mix(V3{1.35f, .93f, .52f}, V3{1.06f, 1, .9f}, smooth(.05f, .5f, W.sunDir.y)); c = c / dot(c, V3{.2126f, .7152f, .0722f}); K.sunColor = v4(c * W.sunLux, 0); V3 s{.62f, 1.0f, 1.75f}; s = s / dot(s, V3{.2126f, .7152f, .0722f}); K.skyUp = v4(mix(s, {1, 1, 1}, W.weather.cloud) * (W.skyLux / PI), 0); K.skyDown = v4(V3{.115f, .095f, .065f} * (all / PI), 0); K.sun = v4(W.sunDir, .00465f); K.light.w = 1 - smooth(.5f, 400, W.sunLux + W.skyLux); }
+    f32 e = wantExposure > 0 ? wantExposure : PI / all, old = haveLast && !cut ? V.exposure : e; V.exposure = e; f32 tanY = std::tan(V.fovY * .5f), now = f32(std::fmod(W.time, 3600));
+    K.view = V.view; K.proj = V.proj; K.viewProj = V.viewProj; K.invViewProj = V.invViewProj; K.prevViewProj = V.prevViewProj; K.viewProjClean = V.viewProjClean; K.invProj = ip; K.eye = v4(V.eye, now); K.prevEye = lastEye; f32 w = f32(V.size.x), h = f32(V.size.y); K.size = {w, h, 1 / w, 1 / h}; K.outSize = {f32(out.x), f32(out.y), 1.f / f32(out.x), 1.f / f32(out.y)}; K.jitter = {ju.x, ju.y, jOld.x, jOld.y};
+    K.lens = {V.near_, tanY, aspect, std::tan(cam.handsFov * .5f)}; K.light = {e, old, 1 / e, K.light.w}; K.count.x = V.frame; K.count.w = debugView; if (auto b = res::vertices()) K.mesh.x = srv(b); if (auto b = res::indices()) K.mesh.y = srv(b); if (auto b = res::materials()) K.mesh.z = srv(b); if (auto b = res::skins()) K.mesh.w = srv(b);
+    K.full = {f32(full.x), f32(full.y), w / f32(full.x), h / f32(full.y)}; K.fullPrev = haveLast ? V4{f32(full.x), f32(full.y), f32(was.x) / f32(full.x), f32(was.y) / f32(full.y)} : K.full; K.more = {W.moonLux > W.sunLux ? 1.f : 0.f, f32(dt), h, cut ? 0.f : 1.f}; K.tabD.w = haveLast && S.hdrPrev ? srv(S.hdrPrev) : 0;
+    sky::fill(K); light::constants(V, K, cut); was = V.size; lastVP = V.viewProjClean; lastEye = K.eye;
+}
+static void drawPlain(Cmd& c, const M4& m, bool sun) { struct { M4 m; f32 ground; u32 sun; } k{m, land::height(V.eye.x, V.eye.z), sun}; c.use(sun ? pGroundSun : pGround); c.push(k); c.draw(6); c.draw(36, 90); }
+static void plainSun(Cmd& c, const View& v, const ShadowView& s) { scene::shadow(c, v, s); if (plain) drawPlain(c, s.viewProj, true); }
+static void end3d(Cmd& c, u32 view) { c.read({S.color, S.normal, S.misc, S.motion, S.hdr, S.depth, S.ao, S.sunShadow}); c.targets({backBuffer()}); c.use(pEnd); struct { u32 t[8], view; } k{{srv(S.color), srv(S.normal), srv(S.misc), srv(S.motion), srv(S.hdr), srv(S.depth), srv(S.ao), srv(S.sunShadow)}, view}; c.push(k); c.draw(3); }
+static void world(Cmd& c, f64 dt) {
+    if (U2 out = screen(); !S.color || innerFor(out, LINES[0]).x != wantFull.x || innerFor(out, LINES[0]).y != wantFull.y) makeTargets(out);
+    Tex glow = S.hdr, lit = V.frame & 1 ? litA : litB, last = V.frame & 1 ? litB : litA; S.hdrPrev = haveLast ? last : Tex{}; setView(dt); scene::prepare(c, V, K); V.cb = tmp(K).va; c.frameVa(V.cb); S.final_ = backBuffer(); if (haveLast) c.read({last}); auto sv = light::shadowViews();
+    { GPU_PASS(c, "sky tables"); sky::prepare(c, V); } { GPU_PASS(c, "fx simulate"); fx::simulate(c, V); }
+    { GPU_PASS(c, "culling"); land::cull(c, V); forest::cull(c, V, sv.data(), (u32)sv.size()); scene::cull(c, V, S, sv.data(), (u32)sv.size()); }
+    light::sunMaps(c, V, plainSun);
+    { GPU_PASS(c, "g-buffer"); for (Tex t : {S.color, S.normal, S.misc, S.motion, glow}) c.to(t, St::Target); c.clear(S.depth); c.clear(S.motion); c.clear(glow); c.clear(S.normal); auto set = [&] { c.targets({S.color, S.normal, S.misc, S.motion, glow}, S.depth); c.viewport(0, 0, K.size.x, K.size.y); c.scissor(0, 0, (i32)V.size.x, (i32)V.size.y); c.frameVa(V.cb); };
+        set(); { GPU_PASS(c, "things"); scene::gbuffer(c, V); } set(); { GPU_PASS(c, "land"); land::gbuffer(c, V); if (plain) drawPlain(c, V.viewProj, false); } set(); { GPU_PASS(c, "forest"); forest::gbuffer(c, V); } }
+    { GPU_PASS(c, "decals"); fx::decals(c, V, S); c.frameVa(V.cb); }
+    light::afterGbuffer(c, V, S); { GPU_PASS(c, "haze"); sky::haze(c, V, S); }
+    light::shade(c, V, S, lit); S.hdr = lit; if (!O.thermal) { GPU_PASS(c, "sky"); sky::apply(c, V, S); }
+    auto over = [&] { c.targets({S.hdr}, S.depth, 0, true); c.viewport(0, 0, K.size.x, K.size.y); c.scissor(0, 0, (i32)V.size.x, (i32)V.size.y); c.frameVa(V.cb); };
+    { GPU_PASS(c, "water"); over(); land::water(c, V, S); } { GPU_PASS(c, "glass"); over(); scene::glass(c, V, S); } { GPU_PASS(c, "effects"); over(); fx::shine(c, V, S); }
+    { GPU_PASS(c, "post"); if (hasPost) post::run(c, V, S); if (!hasPost) end3d(c, 0); if (debugView && debugView != 7) end3d(c, debugView); }
+    scene::debug(c, V, backBuffer(), S.depth); S.hdr = glow; haveLast = true;
+}
+void frame(f64 dt) {
+    auto& c = begin(); if (game::running() && screen().x) world(c, dt); else { c.targets({backBuffer()}); c.clear(backBuffer(), {.02f, .025f, .03f, 1}); }
+    { GPU_PASS(c, "interface"); c.targets({backBuffer()}); ui::draw(c, backBuffer()); } gpu::end();
+}
+}

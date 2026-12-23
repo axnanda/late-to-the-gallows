@@ -1,0 +1,31 @@
+# The ground (src/land)
+
+What it does: answers for everybody (height, normal, what lies there, water, roads, rays, craters, stains) and draws ground, hills to 14 km, stones and walls, brooks and ponds.
+
+## Data
+- `tools/export/land.mjs` + `land_pack.py` take the land of the first version (USGS 3DEP heights, public domain, with our own brook beds, ditches, yard) to `data/land/*.xz` (6 MB). `tools/cook_land*.py` make `land.pack`.
+- 2049 x 2049 heights at 1 m, 769 x 769 at 36 m for the far hills, maps of kinds at 1 m, signed distance to the road at 2 m, the farm yard at .25 m, 47,785 stones, 10 brooks, 4 ponds.
+- Twelve scanned grounds (Poly Haven, CC0) at their true size, 1.26 to 3.15 m a picture; mean colours graded to October oak litter (base colour .13 .09 .06), not orange.
+
+## Questions
+`height()` reads one float map with bilinear weights (the same numbers PHYS gets). `ray()` walks a pyramid of lowest and highest heights. Craters and stains are kept as a short list, so a saved game stays small and comes back the same.
+
+## Drawing
+1. **Ground.** 12 rings round the eye, 8 x 8 tiles each less the hole, a tile has 32 x 32 cells; cells .0625 m at the feet, twice as wide in every ring, 14 km out. One index buffer (6144 corners), one instanced draw, 16 bytes per tile. The vertex shader reads the height map (cubic up to .5 m cells, so slopes have no edges), adds small shape no map holds (lumps under the leaves, tussocks, ruts, holes) and slides every second point onto its neighbour towards the edge of its ring: no cracks, no popping. Idea: Losasso and Hoppe, geometry clipmaps; Asirvatham and Hoppe, GPU Gems 2 chapter 2 (constant index buffer, heights as a texture, blend at the edge).
+2. **Skin.** Maps of kinds + torn edges by noise give 12 weights; only layers that can still show are read (two pictures each), blended by the height of their grain, so gravel stands out of mud and leaves lie in hollows. Against repetition a slow noise picks turn and place of each picture and only a narrow band reads twice (after I. Quilez, texture repetition, third way; M. Mikkelsen, hex-tiling, shows the dearer one). Steep rock is read from the side. Slow changes of tone, damp, puddles that fill the low grain first, stains.
+3. **Stones.** 45 shapes in three grades. The processor walks 32 m squares, picks the grade by size on the screen and hands over one list; plain instanced draws (no indirect ones on this console).
+4. **Water.** Ribbons and nets; light lost on the way through by colour (brown forest water), mirror of the sky where trees leave it open, two-phase flow for the ripples (A. Vlachos, water flow in Portal 2), foam, leaves at the edge.
+5. **Sun maps.** The same rings, coarser: cells of at least three texels of the map.
+
+## Why this is quick on the Series X
+- No tessellation, no mesh shaders, no typed reads from writeable pictures, nothing indirect. RDNA culls about 4 triangles a clock before the pixel shader and dislikes triangles smaller than a few pixels (GPUOpen, RDNA Performance Guide): cells grow with distance so that a cell stays about 9 pixels wide at 1440 lines.
+- Tiles are cut away on the processor with the lowest and highest height of each square.
+- A normal place reads 3 maps, 4 noises and 2 to 3 layers x 2 pictures.
+
+## Sources
+- F. Losasso, H. Hoppe 2004, https://www.hhoppe.com/geomclipmap.pdf
+- A. Asirvatham, H. Hoppe 2005, https://developer.nvidia.com/gpugems/gpugems2/part-i-geometric-complexity/chapter-2-terrain-rendering-using-gpu-based-geometry
+- AMD, RDNA Performance Guide, https://gpuopen.com/performance/
+- M. Mikkelsen 2022, Practical Real-Time Hex-Tiling, https://jcgt.org/published/0011/03/05/
+- I. Quilez, Texture repetition, https://iquilezles.org/articles/texturerepetition/
+- Skins: Poly Haven (CC0): dry_decay_leaves and rocky_trail (Amal Kumar), forest_leaves_04, forest_leaves_02, brown_mud_03 (Rob Tuytel), leaves_forest_ground (Dario Barresi, Dimitrios Savva), forest_leaves_03 (Rob Tuytel, Dimitrios Savva), withered_grass, grass_ground (Charlotte Baglioni), river_small_rocks, forest_ground_04 (Rob Tuytel, Rico Cilliers), rock_boulder_dry (Dimitrios Savva, Rico Cilliers). Heights: USGS 3DEP (public domain).

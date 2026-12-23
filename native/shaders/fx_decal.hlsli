@@ -1,0 +1,1 @@
+struct DecalV { float4 pos : SV_Position; nointerpolation float4 at : TEXCOORD0 /* place, half size */; nointerpolation float4 x : TEXCOORD1 /* axis, depth */; nointerpolation float4 y : TEXCOORD2 /* axis, strength */; nointerpolation uint3 t : TEXCOORD3 /* tile, mark, seed */; };

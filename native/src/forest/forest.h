@@ -1,0 +1,14 @@
+// The wood: trees with trunks you hide behind, crowns that hide you from above, undergrowth that makes noise and hides you. Placement is baked (data/forest.bin). Drawing: render/passes.h.
+#pragma once
+#include "../game/game.h"
+namespace forest {
+struct Tree { u32 id; V3 p; f32 radius, height, crown /* radius of the crown */; u8 kind /* species */; bool evergreen, standing; f32 lean; };
+void load(); void start(); void step(); void save(Out&); void load(In&);
+void near(V3 p, f32 r, std::vector<Tree>& out);                       // standing trunks
+const Tree& tree(u32 id);
+f32 cover(V3 a, V3 b);                                                // 0 = open, 1 = nothing seen from a to b through leaves, trunks and bushes; 60 m cost under 2 us
+f32 roof(V3 p, bool evergreenOnly = false);                           // 0..1 how closed the crowns are above
+f32 bush(V3 p);                                                       // 0..1 how deep in undergrowth: hides, slows, rustles
+void fell(u32 id, V3 push, f32 atHeight);                             // it breaks there: physics gets a log and a stump, the crown thins out, neighbours are brushed
+void rub(V3 p, f32 r, f32 strength);                                  // something moves through: bushes bend, leaves fall
+}

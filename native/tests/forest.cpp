@@ -1,0 +1,14 @@
+#include "test.h"
+#include "../src/core/clock.h"
+#include "../src/core/pack.h"
+#include "../src/core/rng.h"
+#include "../src/forest/forest.h"
+#include "../src/land/land.h"
+#include <algorithm>
+#include <cstdlib>
+static bool loaded() { static bool ok = [] { if (auto* d = getenv("LF_DATA")) pack::open(d); land::load(); forest::load(); forest::start(); return pack::has("data/forest-place.bin"); }(); return ok; }
+TEST("forest: near finds every trunk once") { if (!loaded()) return; std::vector<forest::Tree> o; Rng r(5); u32 all = 0; for (int i = 0; i < 300; i++) { V3 p{r.range(-900, 900), 0, r.range(-900, 900)}; f32 R = r.range(.5f, 25); forest::near(p, R, o); std::vector<u32> ids; for (auto& t : o) { EXPECT(len(flat(t.p - p)) <= R + t.radius + 1e-3f); ids.push_back(t.id); } std::sort(ids.begin(), ids.end()); EXPECT(std::adjacent_find(ids.begin(), ids.end()) == ids.end()); all += (u32)ids.size(); if (i < 20) { u32 n = 0; for (u32 k = 0; k < 130691; k++) { auto& t = forest::tree(k); f32 d = R + t.radius; if (t.standing && len2(flat(t.p - p)) <= d * d) n++; } EXPECT(n == ids.size()); } } EXPECT(all > 1000); }
+TEST("forest: a trunk hides, an open field does not") { if (!loaded()) return; std::vector<forest::Tree> o; forest::near({-300, 0, 0}, 40, o); u32 hid = 0, n = 0; for (auto& t : o) { if (t.radius < .1f) continue; V3 a = t.p + V3{-1.2f, 1.2f, .02f}, b = t.p + V3{1.2f, 1.2f, -.02f}; n++; if (forest::cover(a, b) == 1) hid++; } EXPECT(n > 20 && hid == n); }
+TEST("forest: sight falls with the way through the wood and is quick") { if (!loaded()) return; Rng r(7); f64 sum[3] = {}; const f32 L[3] = {10, 30, 60}; std::vector<V3> a; for (int i = 0; i < 4000; i++) { V3 p{r.range(-420, 380), 0, r.range(-250, 180)}; p.y = land::height(p.x, p.z) + 1.6f; a.push_back(p); } for (int k = 0; k < 3; k++) for (auto& p : a) { f32 w = r.range(0, TAU); V3 q = p + V3{std::cos(w), 0, std::sin(w)} * L[k]; q.y = land::height(q.x, q.z) + 1.4f; sum[k] += forest::cover(p, q) / a.size(); } printf("     wood: hidden at 10 m %.2f, 30 m %.2f, 60 m %.2f\n", sum[0], sum[1], sum[2]); EXPECT(sum[0] < sum[1] && sum[1] < sum[2] && sum[0] < .5 && sum[2] > .6);
+    f64 t0 = clk::now(); f32 s = 0; for (int k = 0; k < 5; k++) for (auto& p : a) s += forest::cover(p, {p.x + 42, p.y, p.z + 42}); f64 us = (clk::now() - t0) / (5 * a.size()) * 1e6; printf("     wood: 60 m of sight cost %.2f us (%g)\n", us, s); EXPECT(us < 6); }
+TEST("forest: a felled tree is gone and the save brings it back") { if (!loaded()) return; std::vector<forest::Tree> o; forest::near({-300, 0, 0}, 30, o); EXPECT(!o.empty()); u32 id = o[0].id; Out out; f32 before = forest::roof(o[0].p); forest::fell(id, {1, 0, 0}, .4f); EXPECT(!forest::tree(id).standing); EXPECT(forest::roof(o[0].p) <= before); forest::save(out); forest::start(); EXPECT(forest::tree(id).standing); In in{out.b}; forest::load(in); EXPECT(!forest::tree(id).standing && !in.bad); forest::start(); }

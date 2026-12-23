@@ -1,0 +1,6 @@
+    {"No. No, I am at work. ... Outside. ... A farm. ... I cannot say what kind of farm.", "Because I do not know what kind of farm, Deb."},
+    {"Did he eat? ... What do you mean, he ate the box.", "No. No, leave him, he is thinking about it."},
+    {"It is two hundred a day. ... For standing. ... No, you would hate it.", "There is nobody to talk to. They have robots. They are not talkers."},
+    {"Tell him his father is guarding something. ... No, do not tell him what. ... Because I do not know what."},
+    {"I will be home for the pumpkins. I said I would. ... I know what I said last year."},
+    {"Okay. Say goodnight to the dog. ... No, put her on. ... Hey. Hey, stupid. Who is a good dog."},

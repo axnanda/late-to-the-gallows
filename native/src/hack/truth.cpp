@@ -1,0 +1,58 @@
+// A lie lives until something else disagrees. Two tellers contradict each other: ASKED, spoken aloud; ten seconds later the nearest body goes to look. If the trick is still running then, it is PROVEN and WARDEN learns.
+#include "in.h"
+#include "../mission/mission.h"
+#include "../player/player.h"
+#include <cstdio>
+namespace hack {
+T t; using mind::Says; using mind::NodeKind; using mind::NodeState;
+u32 lies() { return t.told; } u32 proven() { return t.lies; } bool changingWords() { return W.time < t.words; } bool asksTwice(NodeKind k) { return W.time < t.twice[(int)k & 7]; }
+u32 witness(u32 no, V3 at) { u32 best = NONE; f32 m = 1e9f; for (auto& n : mind::nodes()) { if (n.id == no || n.state == NodeState::Doubted || (n.kind != NodeKind::Eye && n.kind != NodeKind::Body && n.kind != NodeKind::Man)) continue; f32 q = dist2(n.at, at); if (q > 60 * 60 || q >= m) continue; bool fed = false; for (auto& p : t.plays) fed |= p.link < mind::links().size() && far_(link(p.link)) == n.id; if (fed || !covers(n.id, at)) continue; best = n.id; m = q; } return best; }
+void ask(u32 n, u32 l, V3 at) {
+    auto& x = node(n); if (x.state != NodeState::Fine) return; for (auto& a : t.asks) if (a.node == n) return; if (t.asks.size() >= 12) return; x.state = NodeState::Asked; Asking a; a.node = n; a.link = l; a.at = at; t.asks.push_back(a); cue(Cue::Asked, x.at, l); ev::send(Said{node(g.core).body, node(g.mast).at, "warden.asked", 200}); char b[64]; snprintf(b, sizeof b, "%s: asked", nameOfNode(n)); act(b);
+}
+static void newWords() { t.words = W.time + 3; for (auto& r : d.reel) { r.kind = Tape::None; r.life = 0; r.plays = 0; r.label.clear(); } d.playing = 0; for (auto& p : t.plays) p.left = 0; cue(Cue::NewWords, node(g.mast).at); ev::send(Said{node(g.core).body, node(g.mast).at, "warden.words", 200}); act("New words. All tapes are blank"); }
+void makeBait() { if (t.baitDev != NONE || mind::nodes().size() + 2 > MaxNodes) return; Device v{}; v.id = makeId(Kind::Device, (u32)g.dev.size() + 1); v.kind = Dev::Bait; v.key = "bait"; v.name = "Hand 21"; f32 k = dice().f(); V3 p = k < .5f ? V3{-30, 0, 414} : V3{-122, 0, 388}; p.y = node(g.core).at.y; v.at = p; mind::Node n{}; n.kind = NodeKind::Body; n.body = v.id; n.at = p; n.name = v.name; v.node = mind::addNode(n); v.link = mind::addLink(v.node, g.mast, mind::LinkType::Radio); link(v.link).beads.reserve(8); ex(v.link).bait = ex(v.link).mine = true; g.dev.push_back(v); t.baitDev = (u32)g.dev.size() - 1; t.nextBait = W.time + 5; }
+void baitStep() { if (t.baitDev >= g.dev.size()) return; auto& v = g.dev[t.baitDev]; if (W.time >= t.nextBait) { t.nextBait += 5.; auto& b = link(v.link).beads; if (b.size() < 4 && link(v.link).alive) b.push_back({{v.node, Says::Clear, v.at, 0, .1f, W.time, {}, 0, false}, 0, 1.2f}); } }   // exactly every 5.0 s: real ones stutter
+static void makeThreads() { u32 n = 0; for (auto& l : mind::links()) { if (n >= 6) break; if (l.type != mind::LinkType::Radio || ex(l.id).bait || node(far_(l)).kind != NodeKind::Body || dist(node(far_(l)).at, node(g.core).at) > 90) continue; auto* m = robots::find(node(far_(l)).body); if (!m || m->type != robots::Type::Hand) continue; l.type = mind::LinkType::Thread; n++; } t.threads = n; }
+void prove(u32 n, u32 l, V3 at) {
+    t.lies++; auto& x = node(n); t.twice[(int)x.kind & 7] = W.time + 600; if (x.state == NodeState::Asked) x.state = NodeState::Fine; for (size_t i = t.asks.size(); i-- > 0;) if (t.asks[i].node == n) t.asks.erase(t.asks.begin() + (ptrdiff_t)i); if (l != NONE) { ex(l).burnt = W.time + 600; stopPlay(l); }
+    ev::send(Lied{n, W.player, true}); cue(Cue::Proven, at, l); act("A proven lie"); ev::send(Said{node(g.core).body, node(g.mast).at, t.lies == 1 ? "warden.twice" : "warden.lie", 200});
+    if (t.lies == 3) { newWords(); makeBait(); } if (t.lies == 5) makeThreads();
+}
+// three empty looks and a teller is out of service until the technician has stood at it
+static void mistake(u32 n, u32 l, V3 at) { auto& x = node(n); if (x.state == NodeState::Asked) x.state = NodeState::Fine; x.strikes = (u8)std::min(3, x.strikes + 1); x.trust = 100.f - 33.f * x.strikes; t.mistakes++; if (x.strikes >= 3 && (x.kind == NodeKind::Eye || x.kind == NodeKind::Body)) { x.state = NodeState::Doubted; x.stateAt = W.time; ev::send(Said{node(g.core).body, node(g.mast).at, "warden.fault", 200}); } ev::send(Lied{n, W.player, false}); cue(Cue::Mistake, at, l); char b[64]; snprintf(b, sizeof b, "%s: put down as a fault", nameOfNode(n)); act(b); }
+void arrived(const mind::Arrived& a) {
+    if (a.link >= mind::links().size()) return; const auto& c = a.c; u32 f = far_(link(a.link));
+    if (c.says == Says::Order) {
+        if (auto* v = find(c.about)) { v->want = clampf(c.order / 100.f); if (v->kind == Dev::Phone) v->on = v->want; if (v->kind == Dev::Horn && c.lie) ev::send(Noise{v->id, v->at, 300, Noise::Horn}); if (v->kind == Dev::Gate && c.lie && v->want > .5f) g.gateShut = W.time + 30; if (v->kind == Dev::Lamp) for (auto& o : g.dev) if (&o != v && o.kind == Dev::Lamp && !strcmp(o.key, v->key)) o.want = v->want; ev::send(Told{v->key, v->want, c.lie}); char b[80]; sentence(c, NONE, b, sizeof b); if (c.lie) act(b); }
+        else if (auto* car = kindOf(c.about) == Kind::Car ? cars::find(c.about) : nullptr) { car->lights = c.order > 50; if (car->lights) { car->horn = true; g.hornCar = car->id; g.hornTill = W.time + 4; ev::send(Noise{car->id, car->at.p, 160, Noise::Horn}); } act(car->lights ? "Lights and horn" : "Its lights go out"); }
+        else if (c.lie && robots::find(c.about)) { robots::order(c.about, c.at, (u8)c.order); char b[80]; snprintf(b, sizeof b, "%s goes to %s", nameOfNode(f), whereIs(c.at)); act(b); }
+        else if (auto* m = c.lie ? mind::man(c.about) : nullptr) { if (send(m->id, c.at)) { char b[80]; snprintf(b, sizeof b, "%s goes to %s", nameOfNode(f), whereIs(c.at)); act(b); } } return;
+    }
+    if (c.lie) { if (c.says == Says::Person || c.says == Says::Noise || c.says == Says::Warm) if (u32 w = witness(f, c.at); w != NONE) ask(f, a.link, c.at); return; }
+    if (c.says != Says::Person && c.says != Says::Warm) return;
+    for (auto& p : t.plays) if (p.r.kind == Tape::Scene || p.r.kind == Tape::SceneWithYou) { u32 e = far_(link(p.link)); if (e == f) continue; V3 eye, dir; f32 r, ch; if (!viewOf(e, eye, dir, r, ch)) { if (auto* m = robots::find(node(e).body)) eye = m->p + V3{0, 1.6f, 0}, dir = rot(m->q, {0, 0, -1}), r = 18, ch = .8f; else continue; } V3 to = c.at + V3{0, 1, 0} - eye; f32 m = len(to); if (m < r && (m < 6 || dot(to, dir) > (ch - .15f) * m)) ask(e, p.link, c.at); }
+}
+// The mind sends whoever looks back to his routine while all is calm, so we keep the men we called on their way: until they have stood there 5 s, 60 s at most. Any alarm of their own goes first.
+struct Sent { Id man; V3 at; f32 left = 0, there = 0; }; static Sent sent[4]; void sentStart() { for (auto& s : sent) s = {}; }
+static bool willing(const mind::Man& m) { return m.alive && !m.down && !m.tied && !m.heldBy && m.seat < 0 && (m.doing == mind::Do::Routine || m.doing == mind::Do::Look || m.doing == mind::Do::Talk || m.doing == mind::Do::Warm); }
+bool send(Id man, V3 at) { auto* m = mind::man(man); if (!m || !willing(*m) || W.alarm >= Alarm::Hunt) return false; Sent* s = &sent[0]; for (auto& x : sent) { if (x.man == man && x.left > 0) { s = &x; break; } if (x.left < s->left) s = &x; } *s = {man, at, 60, 0}; m->goal = at; m->doing = mind::Do::Look; return true; }
+void sentStep() { for (auto& s : sent) { if (s.left <= 0) continue; s.left -= W.dt; auto* m = mind::man(s.man); if (!m || !willing(*m) || W.alarm >= Alarm::Look) { s.left = 0; continue; } if (dist(flat(m->p), flat(s.at)) < 3) s.there += W.dt; if (s.there > 5) { s.left = 0; m->doing = mind::Do::Routine; continue; } m->goal = s.at; m->doing = mind::Do::Look; } }
+static bool tricked(u32 l) { for (auto& p : t.plays) if (p.link == l && p.left > .7f) return true; return d.holding && d.link == l; }
+void truthStep() {
+    baitStep(); sentStep();
+    for (size_t i = 0; i < t.asks.size(); i++) {
+        auto& a = t.asks[i]; a.t += W.dt; if (a.t < 10) continue; V3 look = kindOf(node(a.node).body) == Kind::Device ? node(a.node).at : a.at;
+        if (!a.sent) { a.sent = true; a.checkAt = look; f32 m = 160; for (auto& r : robots::all()) if ((r.type == robots::Type::Hand || r.type == robots::Type::Dog || r.type == robots::Type::Hunter) && alive(r.node) && r.node != a.node && r.drive != robots::Drive::Rider && r.drive != robots::Drive::Player && dist(r.p, look) < m) m = dist(r.p, look), a.checker = r.id; f32 mm = m; Id man; for (auto& p : mind::men()) if (p.alive && !p.down && !p.tied && !p.inside && p.seat < 0 && dist(p.p, look) < mm) mm = dist(p.p, look), man = p.id; if (man) a.checker = man; if (kindOf(a.checker) != Kind::Person && a.checker) robots::order(a.checker, look, 0); else if (a.checker) mind::tell({g.core, Says::Order, look, 0, 1, W.time, a.checker, 0, false}); }
+        V3 at = a.at; bool here = false; if (auto* r = robots::find(a.checker)) here = dist(flat(r->p), flat(a.checkAt)) < 9; else if (auto* p = mind::man(a.checker)) here = dist(flat(p->p), flat(a.checkAt)) < 9; if (here) a.there += W.dt;
+        if (a.there > 2 || a.t > 45) { u32 n = a.node, l = a.link; bool tr = tricked(l); t.asks.erase(t.asks.begin() + (ptrdiff_t)i); i--; if (tr) prove(n, l, at); else mistake(n, l, at); }
+    }
+}
+static const struct { f32 x, z; const char* name; } wheres[] = {{-94.6f, 384.9f, "the barn"}, {-56.8f, 405.4f, "the house"}, {-62.2f, 412, "the kitchen"}, {-67.8f, 417.4f, "the woodshed"}, {-74.8f, 427, "the long shed"}, {-96, 394.9f, "the milk house"}, {-42.9f, 403.2f, "the hen house"}, {-86.5f, 367.3f, "the generator"}, {-70.4f, 357.4f, "the machine shed"}, {-35.3f, 394.5f, "the trailer"}, {-118.7f, 406, "the server"}, {-50.8f, 361.9f, "the gate"}, {-131, 403, "the mast"}, {-103.8f, 388.8f, "the silo"}, {-67.4f, 406.5f, "the well"}, {-52.6f, 401.8f, "the woodpile"}, {-60, 440, "the orchard"}, {-90, 440, "the south wall"}, {-120, 350, "the north field"}, {-30, 370, "the road"}, {-397, 363, "the fuse pole"}, {160, 250, "the log landing"}, {-429, -9, "the camp"}, {-392, 172, "the sugarhouse"}, {-70, 120, "Split Rock"}, {-30, 250, "the blowdown"}, {134, 360, "the burying ground"}, {-340, 268, "the dam"}, {-5, -311, "the summit"}};
+const char* whereIs(V3 p) { f32 m = 1e18f; const char* n = "the woods"; for (auto& w : wheres) { f32 q = sq(w.x - p.x) + sq(w.z - p.z); if (q < m) m = q, n = w.name; } return m > 60 * 60 ? "the woods" : n; }
+void sentence(const mind::Claim& c, u32 from, char* o, size_t n) {
+    const char* w = whereIs(c.at); const char* who = c.about.v ? nullptr : "Unit"; if (c.about.v) { if (auto* v = find(c.about)) who = v->name; else if (auto* x = mind::nodeOf(c.about)) who = x->name; if (!who) who = "Unit"; }
+    switch (c.says) { case Says::Person: snprintf(o, n, "\"Somebody at %s!\"", w); break; case Says::Warm: snprintf(o, n, "\"Something warm at %s.\"", w); break; case Says::Noise: snprintf(o, n, "\"I heard something at %s.\"", w); break; case Says::Help: snprintf(o, n, "\"Help, please, at %s.\"", w); break; case Says::Clear: snprintf(o, n, "\"It was leaves.\""); break; case Says::Fault: snprintf(o, n, "\"Something is wrong at %s.\"", w); break;
+        case Says::Order: if (auto* v = find(c.about)) { snprintf(o, n, v->kind == Dev::Lamp ? c.order > 50 ? "\"%s on.\"" : "\"%s off.\"" : v->kind == Dev::Phone || v->kind == Dev::Horn ? "\"%s, ring.\"" : c.order > 50 ? "\"%s, open.\"" : "\"%s, close.\"", v->name); } else snprintf(o, n, c.order == 4 ? "\"%s, go home.\"" : c.order == 3 ? "\"%s, stand at %s.\"" : "\"%s, look at %s.\"", who, w); break; }
+}
+}

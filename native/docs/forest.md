@@ -1,0 +1,62 @@
+# The wood (`src/forest`, `shaders/forest*`)
+
+130,691 trees (about 600 stems a hectare in hardwoods), 93,337 saplings and bushes, 17,674 logs and stumps, and on top of them loose leaves, twigs, grass and ferns that are never stored.
+
+## Data
+| what | bytes | from |
+|---|---|---|
+| `forest-place.bin` | 5.7 MB (3.8 in the repository) | rules of the first version, run once in node: `tools/export/forest.mjs OLD OUT place` |
+| `forest-mesh.bin` | 6.7 MB: 73 shapes, 3 levels, 222,148 corners of 20 bytes | tree generator of the first version: `... mesh`; cards cut to the outline of the leaves, 55 % of the card is left |
+| `forest-floor.bin` | 4 MB: kind of wood, openness, path, litter every 2 m | same |
+| pictures | 62 MB: leaves, bark (8 layers), ground sheet, trees far away (8 directions, 2 heights) | `tools/cook_forest.py` |
+
+A plant is 32 bytes on the chip and goes up once; only felled trees are sent again.
+
+## One picture
+1. **Which plants.** The processor finds squares of 32 m in view (4,096 balls). Then either the chip (`forest_cull.cs`, groups of 64 plants, near squares first: ball in view, box behind the depth of the last picture, level by distance) or the processor (`cullHere`, the twin, `--cpucull`) writes lists: one number per plant, with 6 bits of how far a change of level has come. Both use the same rules (`choose`).
+2. **Bark, then things on the ground, then leaves, then far pictures**, each level near to far. Bark and litter have no holes at all, so the early depth test works for them and for everything behind.
+3. **Sun maps**: one level coarser per map, the last map holds only far pictures turned to the sun.
+
+Change of level: no screen dither. Each leaf card has its own number; while one level goes its cards vanish one by one and the same share of the other comes. Bark changes once in the middle, where it is 2 to 3 pixels wide.
+
+Wind: trunk, bough and leaf swing on top of each other in the vertex shader; the same function runs again with the time and gust of the last picture, so the motion vector is exact. The gust is the same as `sky::wind()`.
+
+Floor: a fixed grid in the world; the number of the square decides what lies there. Rings: leaves to 9 m (.17 m apart) and to 24 m, twigs 17 m, grass 40 m, ferns 42 m. Nothing pops in: size grows from zero in the outer fifth of a ring.
+
+Game side: `near` = squares of 8 m, `cover` = trunks exactly plus a veil of brush in squares of 2 m, `roof` = squares of 4 m. Measured on a busy test machine (one core, load 15 on 4): 60 m of sight 3.4 to 5 microseconds.
+
+## Why this suits the Series X
+- Vertices are fetched by number from one buffer: no input layouts, one index buffer, few pipeline changes (9 pipelines).
+- 64 plants = one group = one wave of 64.
+- No typed UAV reads, no mesh shaders: two byte buffers and `InterlockedAdd`.
+- Leaves are the dear part. `discard` stops early depth WRITES, but the test still refuses hidden pixels; near to far order and tight outlines keep the number of shaded, thrown away pixels low.
+
+## Counted
+Counted from the data with the rules of `choose` (camera at eye height, 60 degrees, 16:9, picture of 1224 lines, all trees in view, nothing hidden taken away):
+
+| place | near | middle | lean | far pictures | triangles |
+|---|---|---|---|---|---|
+| deep hardwoods (-300, 0) | 88 | 291 | 912 | 24,058 | 1.16 M |
+| edge of a hemlock hollow (-120, -60) | 51 | 148 | 730 | 30,049 | 0.87 M |
+| road by the van (20, -300) | 1 | 54 | 194 | 58,952 | 0.50 M |
+
+A tree: 2,000 to 10,800 triangles near (mostly 4,000 to 6,000), about 1,000 to 1,500 in the middle, 150 to 1,400 lean, 6 as a picture (one eight-sided outline). Draws on the processor's path: one per kind and level that is in view, at most 174 for bark, 174 for leaves, 30 for the floor, 1 for pictures, the same again per sun map. On the chip's path: 3 calls per view.
+
+Bytes sent per picture: lists 4 bytes per plant in view (about 0.1 MB for the camera), floor 20 bytes per leaf or tuft.
+
+Texture reads per pixel: bark 2 (8 to 1 anisotropic), leaf 2 (the second only behind the cut), far picture 3, floor 1. Sun maps 1 to 3 read none for near trees: cards are drawn whole and 38 % of them left out, which gives the same shade.
+
+## Open
+- Culling on the chip (`--gpucull=1`) is written and compiles, but no picture was made with it yet; the processor's path is the default. When it is proven, ask `scene::indirectWorks()`.
+- The last sun map holds 115,000 trees and is drawn in every picture: draw it every eighth picture, the sun moves slowly.
+- Leaves in the g-buffer are drawn once with `discard`. A depth pass first, then `Equal` without `discard`, is worth a measurement on the console.
+- No hero level: a trunk an arm's length away has 12 sides.
+- Test machines draw on a processor and unpack BC7 by hand: `slow()` in `forest_draw.cpp` shortens distances, leaves far pictures out of the sun maps and reads single texels there. `--fullforest=1` switches this off. `--nowood=1`, `--woodparts=BITS`, `--woodsun=BITS` help to find what costs.
+
+## Read (search results and the pages themselves where the network allowed; gpuopen.com, guerrilla-games.com were closed to this machine)
+- Sousa, *Vegetation Procedural Animation and Shading in Crysis*, GPU Gems 3 ch. 16: main bending plus detail bending with phases of object, branch and vertex: https://developer.nvidia.com/gpugems/GPUGems3/gpugems3_ch16.html
+- Zioma, *GPU-Generated Procedural Wind Animations for Trees*, GPU Gems 3 ch. 6: https://developer.nvidia.com/gpugems/GPUGems3/gpugems3_ch06.html
+- Wohllaib, *Procedural Grass in Ghost of Tsushima*, GDC 2021 (overview): https://gdcvault.com/play/1027214/ ; a lecture that follows it (a compute pass places, culls and drops blades; 15 and 7 corners): https://projet.liris.cnrs.fr/origami/topics/gdl/gdl_talk_49/GDL26.03_2025.pdf
+- Pettineo, *To Early-Z, or Not To Early-Z* (discard only makes the depth write conditional, the test can still come first): https://therealmjp.github.io/posts/to-earlyz-or-not-to-earlyz
+- Wyman, McGuire, *Hashed Alpha Testing*, 2017: https://research.nvidia.com/sites/default/files/pubs/2017-02_Hashed-Alpha-Testing/Wyman2017Hashed.pdf
+- Epic, *Impostor Baker* (hemisphere pictures for all Fortnite trees where Nanite is off): https://dev.epicgames.com/documentation/en-us/unreal-engine/impostor-baker-plugin-in-unreal-engine

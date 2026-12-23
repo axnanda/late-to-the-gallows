@@ -1,0 +1,138 @@
+#include <functional>
+#include "bot.h"
+#include "../cars/cars.h"
+#include "../core/clock.h"
+#include "../farm/farm.h"
+#include "../forest/forest.h"
+#include "../guns/guns.h"
+#include "../hack/hack.h"
+#include "../land/land.h"
+#include "../mind/mind.h"
+#include "../mission/inside.h"
+#include "../phys/phys.h"
+#include "../player/player.h"
+#include "../robots/robots.h"
+#include <cstdarg>
+#include <cstdio>
+#include <queue>
+namespace bot {
+using namespace mission; enum class Who : u8 { Quiet, Digital, Loud, Ways /* asks the minds for the ways between all places of the evening and prints them */, Fail /* is caught twice, goes back, plays the next night: proves that failing works */ };
+struct Todo { enum What : u8 { Go /* be there */, Act /* X, this offer */, Wait /* until or so long */, Away /* out of the valley */, Shelter } what; V3 at; f32 r = 2; u32 code = 0; f32 secs = 0; bool (*until)() = nullptr; const char* name = ""; bool sneak = false; bool (*skip)() = nullptr; };
+static Who who; static std::vector<Todo> plan; static size_t at; static f64 since, began, stillAt, hideUntil, runUntil, toldAt, talkAt, restAt; static std::vector<V3> way_; static size_t wp; static V3 wayGoal, last, hideAt; static f32 stuck, side; static f64 stuckAt; static u32 tries, seenTimes, hits, stuckTimes, byHand; static Alarm alarm; static Phase phase; static bool over; static f32 worst; static std::vector<f32> all; static u32 handle = NONE; static f32 blood;
+bool wanted() { static bool w = !plat::option("bot").empty(); return w; }
+static f32 flatDist(V3 a, V3 b) { return std::sqrt(sq(a.x - b.x) + sq(a.z - b.z)); }
+static void tell(const char* f, ...) { char t[300]; va_list a; va_start(a, f); vsnprintf(t, sizeof t, f, a); va_end(a); i32 m = i32(W.hour * 60) % 1440; V3 p = player::me().p; printf("BOT %5.1f min %02d:%02d (%4.0f,%4.0f) %s\n", (W.time - began) / 60, m / 60, m % 60, p.x, p.z, t); fflush(stdout); }
+
+// ---- ways through the woods: all pencil lines of the map together, joined where they come near each other
+struct Net { std::vector<V3> p; std::vector<std::vector<std::pair<u32, f32>>> to; }; static Net net;
+static void build() { net = {}; for (auto& w : ways()) { u32 before = NONE; for (size_t i = 0; i < w.line.size(); i++) { V3 a = w.line[i]; u32 steps = i ? std::max(1u, (u32)(flatDist(a, w.line[i - 1]) / 20)) : 1; for (u32 k = 1; k <= steps; k++) { V3 q = i ? mix(w.line[i - 1], a, f32(k) / f32(steps)) : a; net.p.push_back(q); net.to.emplace_back(); u32 n = (u32)net.p.size() - 1; if (before != NONE) { f32 d = flatDist(net.p[before], q) * (w.key == "road" ? 1.6f : 1); net.to[n].push_back({before, d}); net.to[before].push_back({n, d}); } before = n; } } } size_t n = net.p.size(); for (u32 i = 0; i < n; i++) for (u32 k = i + 2; k < n; k++) if (f32 d = flatDist(net.p[i], net.p[k]); d < 70) { net.to[i].push_back({k, d * 1.5f}); net.to[k].push_back({i, d * 1.5f}); } }
+static f32 danger(V3 a) { f32 k = 1; if (who == Who::Loud) return k; if (flatDist(a, {-80, 0, 400}) < 90) k += 2; if (flatDist(a, {160, 0, 250}) < 45) k += 1.5f; for (auto& m : mind::men()) if (m.alive && !m.down && !m.inside && flatDist(a, m.p) < 75) k += 1.6f; return k; }
+static void route(V3 from, V3 goal) {
+    way_.clear(); wp = 0; wayGoal = goal; f32 direct = flatDist(from, goal); if (direct < 60 || net.p.empty()) { way_.push_back(goal); return; }
+    u32 n = (u32)net.p.size(); std::vector<f32> d(n, 1e9f); std::vector<u32> pre(n, NONE); using Q = std::pair<f32, u32>; std::priority_queue<Q, std::vector<Q>, std::greater<Q>> q; for (u32 i = 0; i < n; i++) if (f32 k = flatDist(from, net.p[i]); k < 140) { d[i] = k * 1.7f; q.push({d[i], i}); }
+    while (!q.empty()) { auto [c, i] = q.top(); q.pop(); if (c > d[i]) continue; for (auto [k, l] : net.to[i]) if (f32 e = c + l * danger(net.p[k]); e < d[k]) { d[k] = e; pre[k] = i; q.push({e, k}); } } u32 best = NONE; f32 most = direct * 2.2f; for (u32 i = 0; i < n; i++) if (f32 k = d[i] + flatDist(net.p[i], goal) * 1.7f; k < most) { most = k; best = i; } for (u32 i = best; i != NONE; i = pre[i]) way_.push_back(net.p[i]); std::reverse(way_.begin(), way_.end()); way_.push_back(goal);
+}
+
+// ---- what it wants to do
+static bool noMast() { return !now().mast; } static bool haveDrive() { return (now().legs & Drive) != 0 || now().driveDead; } static bool open() { return now().shutter < .5f; } static bool noPower() { return !now().power; }
+enum : u32 { FUSE = 0x4d0001, LINE, GEN, NEST, GUY, CHARGE, FIRE, LIFT, WEDGE, FEEL, OPEN, TIN, SMASHPOLE = 0x4d0017, SMASHGEN };
+static void go(const char* n, V3 p, f32 r, bool sneak = false, bool (*skip)() = nullptr) { Todo t{Todo::Go, p, r}; t.name = n; t.sneak = sneak; t.skip = skip; plan.push_back(t); } static void act(const char* n, u32 code, bool (*skip)() = nullptr) { Todo t{Todo::Act, {}, 1, code}; t.name = n; t.skip = skip; plan.push_back(t); } static void wait(const char* n, f32 s, bool (*u)()) { Todo t{Todo::Wait}; t.name = n; t.secs = s; t.until = u; plan.push_back(t); }
+static bool night() { return W.hour > 17.8f || W.hour < 5; }
+static V3 spot(const char* k) { auto* p = place(k); return p ? p->at : V3{-80, 299, 400}; }
+static void drive() { V3 b = spot("barn"); go("into the barn", b, 1.6f, true); act("lift the shutter", LIFT, open); act("wedge the shutter", WEDGE, [] { return now().wedged; }); for (int i = 0; i < 3; i++) { f32 k = (f32(i) - 1) * 1.3f; V3 q = b + V3{.72f * k, 0, -.694f * k}; go("to a rack", q, .5f, true, haveDrive); act("feel the case", FEEL, haveDrive); act("open the latches", OPEN, haveDrive); } act("shut it in tin", TIN, [] { return now().silent || !now().hasDrive || !loadout().has("tin"); }); }
+static void plans() {
+    plan.clear(); at = 0; V3 f = spot("fuse"), g = spot("generator"), m = spot("mast"); static bool dark_; dark_ = plat::option("bot") == "dark";
+    if (dark_) { go("to the fuse pole", f, 1.5f); act("cut the line", LINE); act("break the box", SMASHPOLE); go("to the generator", g, 1.8f, true); act("break the engine", SMASHGEN); go("back to the dark", spot("lonepine"), 4, true); wait("for the mast to die", 400, noMast); drive(); }
+    if (who == Who::Quiet && !dark_) { go("down the gully", {18, 0, 193}, 6); go("along the brook", {-111, 0, 200}, 6); go("to the end of the hemlocks", {-146, 0, 316}, 4, true); wait("rest until it is dark", 400, night); drive(); go("to the mast", m + V3{1.2f, 0, .8f}, 1.2f, true, noMast); act("set a charge", CHARGE, noMast); go("away from it", spot("lonepine"), 6); wait("for the bang", 45, noMast); }
+    if (who == Who::Digital) { go("to the landing", spot("landing"), 2.2f, true); act("stop the pads", NEST); go("along the old road", {205, 0, 392}, 6); go("past the burying ground", {4, 0, 523}, 6); wait("rest until it is dark", 400, night); go("behind the farm", {-66, 0, 460}, 3, true); drive(); go("to the mast", m + V3{1.2f, 0, .8f}, 1.2f, true, noMast); act("set a charge", CHARGE, noMast); go("away from it", spot("lonepine"), 6); wait("then fire", 4, noMast); act("fire", FIRE, noMast); wait("for the bang", 20, noMast); }
+    if (who == Who::Loud) { go("to the mast", m + V3{1.2f, 0, .8f}, 1.2f); act("set a charge", CHARGE, noMast); go("behind the silo", spot("lonepine"), 5); wait("for the bang", 60, noMast); go("into the barn", spot("barn"), 1.6f); act("charge on the shutter", CHARGE, open); go("behind the wall", spot("generator"), 3); wait("for the shutter", 60, open); drive(); }
+    Todo a{Todo::Away}; a.name = "out of the valley"; plan.push_back(a);
+}
+void begin() {
+    auto n = plat::option("bot"); who = n == "loud" ? Who::Loud : n == "digital" ? Who::Digital : n == "ways" ? Who::Ways : n == "fail" ? Who::Fail : Who::Quiet; loadout() = ready()[who == Who::Quiet ? 0 : who == Who::Digital ? 1 : 3]; game::startMission((u32)atoi(plat::option("seed", "1").c_str()), Hard(atoi(plat::option("hard", "1").c_str()) & 3)); mission::leaveVan(); began = W.time; since = W.time; build(); plans(); all.clear(); all.reserve(200000); over = false; phase = now().phase; alarm = W.alarm; stuckAt = W.time; last = player::me().p; blood = player::me().strength; printf("BOT %s, seed %u, level %d, van at (%.0f, %.0f)\n", n.c_str(), W.seed, (int)W.hard, last.x, last.z);
+}
+
+// ---- hands and feet: the same Controls a pad makes
+static void press(Act& a, bool d) { f32 dt = 1.f / 60; a.pressed = d && !a.down; a.released = !d && a.down; if (d) a.held = a.pressed ? dt : a.held + dt; else if (!a.released) a.held = 0; a.down = d; }
+struct Want { V2 move; f32 yaw = 0, pitch = 0; bool turn = false, run = false, hands = false, crouch = false, strike = false, climb = false, body = false, swap = false, nextR = false; f32 aim = 0, fire = 0; }; static Want w;
+static bool quietAir() { return who == Who::Digital && !hack::deck().dark && flatDist(player::me().p, {-80, 0, 400}) < 330 && now().mast; }
+static void send() { static Controls mine; C = mine; /* the real pad has already said "let go" in this step: my own buttons go on from my last step */ auto& p = player::me(); f32 dy = w.turn ? wrapAngle(w.yaw - p.yaw) : 0; C.look = {-clampf(dy, -.1f, .1f), -clampf(w.pitch - p.pitch, -.06f, .06f)}; C.move = w.move; C.aim = w.aim; C.fire = w.fire; press(C.aimA, w.aim > .3f); press(C.fireA, w.fire > .35f); press(C.hands, w.hands); press(C.crouch, w.crouch); press(C.run, w.run); press(C.strike, w.strike); press(C.climb, w.climb); press(C.body, w.body); press(C.swap, w.swap); press(C.nextR, w.nextR); press(C.dark, quietAir() && std::fmod(W.time, 1) < .05); for (Act* a : {&C.left, &C.leftUse, &C.ask, &C.nextL, &C.map, &C.menu, &C.lean}) press(*a, false); C.leanX = 0; C.pick = -1; mine = C; }
+static f32 yawTo(V3 d) { return std::atan2(-d.x, -d.z); }
+static void stance(f32 s) { static f64 till, wait; static bool hold; f32 is = player::me().stance; if (W.time < till) { w.crouch = true; return; } if (std::abs(is - s) < .45f || W.time < wait) return; hold = s > 1.5f; till = W.time + (hold ? .62 : .1); wait = till + 1; w.crouch = true; }   // B: a tap crouches and stands up, held lies down
+static bool open(V3 a, V3 d, f32 r) { V3 b = a + d * r; return !phys::ray(a, b, phys::World) && !phys::ray(a + V3{0, .7f, 0}, b + V3{0, .7f, 0}, phys::World); }
+static void walk(V3 goal, bool run, f32 pace) {
+    auto& P = player::me(); V3 p = P.p; if (flatDist(goal, wayGoal) > 2 || way_.empty()) { route(p, goal); stuckAt = W.time; last = p; stuck = 0; }
+    while (wp + 1 < way_.size() && flatDist(p, way_[wp]) < 5) wp++; V3 to = way_[std::min(wp, way_.size() - 1)], d = norm(flat(to - p), {0, 0, -1});
+    // inside a farm yard the minds' own way finder knows doors and fences: asked again every four seconds, the old answer is good until the new one is there
+    static std::vector<V3> close_; static size_t ck; static bool found; static f64 askAt; static V3 askedFor; bool inYard = flatDist(p, goal) < 70 && wp + 1 >= way_.size(); if (!inYard || flatDist(askedFor, goal) > .5f) { if (handle != NONE) mind::dropWay(handle); handle = NONE; close_.clear(); found = false; askAt = 0; askedFor = goal; }
+    if (inYard) {
+        if (handle == NONE && W.time > askAt) { handle = mind::findWay(p, goal, .3f, who != Who::Loud); askAt = W.time + 4; } if (auto* q = handle == NONE ? nullptr : mind::way(handle); q && q->ready) { found = q->found; if (found) { close_ = q->pts; ck = 0; } mind::dropWay(handle); handle = NONE; }
+        if (!close_.empty()) { while (ck + 1 < close_.size() && flatDist(p, close_[ck]) < .55f) ck++; d = norm(flat(close_[ck] - p), d); }
+    }
+    if (W.time - stuckAt > 2.5) { f32 went = flatDist(p, last); if (went < .7f) { stuck += 1; stuckTimes++; side = side > 0 ? -1.f : 1.f; if (stuck == 6) { auto h = phys::ray(p + V3{0, .6f, 0}, p + V3{0, .6f, 0} + d * 1.5f, phys::World); auto& ss = farm::structures(); f32 m = 9; const char* n = "nothing"; for (auto& x : ss) if (f32 k = flatDist(x.at.p, p); k < m) { m = k; n = x.name.c_str(); } tell("STUCK on the way to (%.1f, %.1f): way %s, next (%.1f, %.1f), %s ahead, near %s", goal.x, goal.z, close_.empty() ? "none" : found ? "found" : "old", close_.empty() ? 0 : close_[ck].x, close_.empty() ? 0 : close_[ck].z, h ? "something" : "nothing", n); wp = std::min(wp + 1, way_.size() - 1); }
+        if (stuck > 11) { V3 q = close_.empty() ? p + d * 6 : close_[std::min(ck + 1, close_.size() - 1)]; tell("helped over the obstacle to (%.1f, %.1f)", q.x, q.z); player::teleport({q.x, land::height(q.x, q.z) + .1f, q.z}, P.yaw); byHand++; stuck = 0; askAt = 0; } } else stuck = std::max(0.f, stuck - 1); last = p; stuckAt = W.time; }
+    if (stuck > 0) { w.climb = std::fmod(W.time, 1.2) < .1; if (close_.empty() || W.time - stuckAt < .9) d = rot(yawPitchRoll(side * std::min(2.2f, .5f + .35f * stuck), 0), d); } else if (close_.empty()) { V3 e = p + V3{0, .5f, 0}; if (!open(e, d, 1.6f)) for (f32 a : {.5f, -.5f, 1.f, -1.f, 1.5f, -1.5f}) { V3 x = rot(yawPitchRoll(a, 0), d); if (open(e, x, 1.8f)) { d = x; break; } } }
+    w.turn = true; w.yaw = yawTo(d); f32 off = std::abs(wrapAngle(w.yaw - P.yaw)); w.move = {0, off > 1.2f ? 0 : pace}; w.run = run && off < .5f; w.pitch = 0;
+}
+static void next(const char* how) { tell("%s: %s", plan[at].name, how); at++; since = W.time; tries = 0; way_.clear(); }
+static bool offered(u32 code, u32& index) { auto& o = player::offers(); for (u32 i = 0; i < o.size(); i++) if ((o[i].code & 0xffffff) == code) { index = i; return true; } return false; }
+static const mind::Man* target(f32 most) { const mind::Man* b = nullptr; V3 e = player::eyes().p; for (auto& m : mind::men()) if (m.alive && !m.down && m.knows >= Alarm::Hunt) if (f32 d = dist(m.p, e); d < most && phys::clear(e, m.p + V3{0, 1.2f, 0}, m.id, W.player)) { most = d; b = &m; } return b; }
+static bool rounds() { auto& g = guns::mine(); auto& s = g.slot[g.now]; return s.spec != NONE && s.inMag + s.spare > 0; }
+static u32 stage; static f64 stageAt; static void bad(const char* t) { tell("FAILED: %s", t); byHand++; }
+static bool failing() { // the story of a bad evening, step by step
+    auto& P = player::write(); auto& s = now(); f64 t = W.time - stageAt; auto on = [&](const char* what) { tell("%s", what); stage++; stageAt = W.time; }; auto caught = [&] { P.grabbedBy[0] = P.grabbedBy[1] = W.player; P.held = true; };
+    switch (stage) {
+        case 0: if (t > 45) { player::Offer o; o.at = P.p; o.code = LINE; mission::act(o); on("a quiet minute, and the line is cut"); } break;
+        case 1: if (t > 60) { if (!canGoBack()) bad("no quiet moment was kept"); on("caught for the first time"); } break;
+        case 2: caught(); if (s.phase == Phase::Held) { if (!s.bare) bad("the things are not on the bench"); on("in the tack room"); } else if (t > 8) { bad("nobody holds me"); on("-"); } break;
+        case 3: if (t > 3) { player::Offer o; if (!mission::offering(0x4d0014, o)) bad("no hook to lift"); o.code = 0x4d0014; mission::act(o); o.code = 0x4d0015; mission::act(o); if (s.phase == Phase::Held || s.bare) bad("cannot get out"); on("out again, with my things"); } break;
+        case 4: if (t > 2) caught(); if (s.phase == Phase::Lost) on("caught twice: lost"); else if (t > 12) { bad("not lost"); on("-"); } break;
+        case 5: if (t > 0 || true) { f64 before = W.time; f64 a = clk::now(); restart(false); f64 ms = (clk::now() - a) * 1000; if (now().phase == Phase::Lost || W.over) bad("no way back"); stageAt = W.time; tell("back by %.0f s, in %.0f ms, legs %u", before - W.time, ms, now().legs); if (!(now().legs & Line)) bad("the cut line was forgotten"); stage++; phase = now().phase; } break;
+        case 6: if (t > 5) { Out a; mission::save(a); auto all_ = game::save(); f64 k = clk::now(); auto again = game::save(); f64 ms = (clk::now() - k) * 1000; if (!game::load(all_)) bad("its own save does not load"); Out b; mission::save(b); if (a.b != b.b) bad("the evening is not the same after loading"); auto third = game::save(); if (third.size() != again.size()) bad("a save grows or shrinks by loading"); tell("save %.0f kB in %.1f ms", again.size() / 1024., ms); f64 n = clk::now(); restart(true); began = stageAt = W.time; tell("next night in %.0f ms: night %u, legs %u, answers %u", (clk::now() - n) * 1000, now().night, now().legs, now().answers); if (now().night != 2 || !(now().legs & Line)) bad("the next night forgot"); mission::leaveVan(); stage++; phase = now().phase; } break;
+        case 7: if (t > 1) { tell("the count ends at %.2f", now().count); if (std::abs(now().count - 22) > .3f) bad("the count should end at 22:00"); player::hurt(player::Zone::Chest, 0, P.p, {0, 0, 1}, {}); P.dead = true; on("dead"); } break;
+        case 8: if (s.phase == Phase::Lost) { over = true; printf("BOT fail seed %u: %s\n", W.seed, byHand ? "SOMETHING IS WRONG" : "WON (failing works)"); fflush(stdout); plat::quit(); } else if (t > 8) { bad("dead and not lost"); stage = 8; over = true; plat::quit(); } break;
+    } return true;
+}
+static void waysStep() {
+    static std::vector<std::pair<const char*, V3>> to; static size_t i, j; static u32 h = NONE; static u32 none;
+    if (to.empty()) { V3 b = spot("barn"); to = {{"hemlocks", {-146, 0, 316}}, {"generator", spot("generator")}, {"mast", spot("mast") + V3{1.2f, 0, .8f}}, {"lone pine", spot("lonepine")}, {"behind the farm", spot("heap")}, {"middle of the yard", {-80, 0, 400}}, {"barn", b}}; if (auto* q = farm::spot("tackroom")) to.push_back({"tack room", q->at}); if (auto* q = farm::spot("server.inside")) to.push_back({"server", q->at}); if (auto* q = farm::spot("server.rack")) to.push_back({"rack", q->at});
+        for (auto& x : farm::structures()) if (x.sort == farm::Sort::House || x.name == "server") printf("BOT house %-10s (%.1f, %.1f) yaw %.2f box %.1f..%.1f %.1f..%.1f\n", x.name.c_str(), x.at.p.x, x.at.p.z, std::atan2(rot(x.at.q, V3{0, 0, 1}).x, rot(x.at.q, V3{0, 0, 1}).z), x.box.lo.x, x.box.hi.x, x.box.lo.z, x.box.hi.z); for (auto& d : farm::doors()) printf("BOT door %-14s (%.1f, %.1f) width %.1f open %.1f%s%s\n", d.name.c_str(), d.at.x, d.at.z, d.width, d.open, d.locked ? " locked" : "", d.slides ? " slides" : ""); }
+    if (W.time - began < 3) return; if (i == j && ++j >= to.size()) { j = 0; i++; } if (i >= to.size()) { over = true; printf("BOT ways: %u missing, %s\n", none, none ? "LOST" : "WON"); fflush(stdout); plat::quit(); return; }
+    if (h == NONE) { h = mind::findWay(to[i].second, to[j].second, .3f, true); return; } auto* q = mind::way(h); if (!q || !q->ready) return; f32 l = 0; V3 p = to[i].second; for (auto& x : q->pts) { l += flatDist(p, x); p = x; } if (!q->found) none++; printf("BOT way %-18s to %-18s %s %4.0f m (%.0f straight):", to[i].first, to[j].first, q->found ? "    " : "NONE", l, flatDist(to[i].second, to[j].second)); for (size_t k = 0; k < q->pts.size() && k < 14; k++) printf(" %.1f,%.1f", q->pts[k].x, q->pts[k].z); printf("\n"); mind::dropWay(h); h = NONE; if (++j >= to.size()) { j = 0; i++; }
+}
+void steer() {
+    w = {}; if (who == Who::Ways) { if (!over) waysStep(); return send(); } if (who == Who::Fail) { if (!over) failing(); return send(); } auto& P = player::me(); if (over) return send(); char why = 0; f32 seen = mind::attention(W.player, why); bool hunted = W.alarm >= Alarm::Hunt, held = P.grabbedBy[0] || P.grabbedBy[1];
+    if (P.load <= 0) player::write().p.y = land::height(P.p.x, P.p.z);   // the flying eye of the skeleton walks too
+    if (f32 g = land::height(P.p.x, P.p.z); P.p.y < g - 3 && !P.inCar) { static u32 fell; if (fell++ < 5) tell("FELL under the ground (%.1f m)", g - P.p.y); byHand++; player::teleport({P.p.x, g + .2f, P.p.z}, P.yaw); }
+    if (P.dead) return send(); if (held) { w.hands = std::fmod(W.time, .13) < .06; w.move = {0, -1}; return send(); }   // tear loose
+    if (P.down) { w.body = true; return send(); }
+    if (now().phase == Phase::Held) { u32 i; if (W.time - since < 25) {} else if (offered(0x4d0014, i) && W.time - since < 60) { w.hands = std::fmod(W.time, 14) < .1; } else if (W.time - since > 12) { player::Offer o; o.code = 0x4d0014; o.at = P.p; mission::act(o); byHand++; } if (i32 k = (i32)since; k < 0) since = W.time; return send(); }
+    static f64 tendFrom = -99, tendNot = -99; bool bleeds = false; for (auto& x : P.wounds) bleeds |= x.bleeds > .5f && x.care < 2; if (bleeds && seen < .3f && (who == Who::Loud ? !target(60) : !hunted) && W.time > tendNot) { if (W.time - tendFrom > 40) tendFrom = W.time; if (W.time - tendFrom > 25) { tell("no more bandages, or they do not help"); tendNot = W.time + 120; } w.body = true; return send(); }
+    if (who == Who::Loud && (hunted || W.alarm == Alarm::Loud)) if (auto* m = target(now().phase == Phase::Out ? 20.f : 70.f); m && !rounds()) w.swap = std::fmod(W.time, 1.5) < .1; else if (m) { V3 e = player::eyes().p, d = m->p + V3{0, 1.2f, 0} - e; w.turn = true; w.yaw = yawTo(d); w.pitch = std::atan2(d.y, len(flat(d))); w.aim = 1; w.move = {std::sin((f32)W.time * 1.7f), 0}; if (P.aiming > .9f && std::abs(wrapAngle(w.yaw - P.yaw)) < .02f) w.fire = std::fmod(W.time, .4) < .15 ? 1.f : 0.f; if (guns::mine().slot[guns::mine().now].inMag == 0) { w.aim = 0; w.hands = std::fmod(W.time, 1) < .1; } return send(); }
+    // seen: away from the nearest who knows, sixty metres, flat on the ground until nobody has seen me for half a minute, then on with it
+    f64 ago = 0; bool lost = mind::lost(ago); if (who != Who::Loud && hunted && W.time > runUntil && !(lost && ago > 12)) { V3 from{-80, 0, 400}; f32 most = 1e9f; for (auto& m : mind::men()) if (m.alive && !m.down) if (f32 d = flatDist(m.p, P.p); d < most) { most = d; from = m.p; } V3 a = norm(flat(P.p - from), {0, 0, -1}); hideAt = P.p + a * 60; if (std::abs(hideAt.x) > 600 || std::abs(hideAt.z) > 700) hideAt = P.p + V3{-a.z, 0, a.x} * 60; hideAt.y = land::height(hideAt.x, hideAt.z); runUntil = W.time + 16; if (W.time > toldAt) { toldAt = W.time + 30; tell("they are after me (%s): away", mind::told()); } way_.clear(); }
+    if (W.time < runUntil) { if (flatDist(P.p, hideAt) > 6) walk(hideAt, P.breath > .2f, 1); else stance(2); return send(); } if (who != Who::Loud && hunted && ago < 30) { stance(2); return send(); }
+    if (who != Who::Loud && seen > .35f && W.time > restAt) { hideUntil = W.time + 6; restAt = W.time + 14; } if (W.time < hideUntil) { stance(why == 'a' ? 0.f : 2.f); return send(); }   // something looks: lie still a moment
+    if (at >= plan.size()) return send(); Todo& t = plan[at]; if (t.skip && t.skip()) { at++; tries = 0; since = W.time; way_.clear(); return send(); }
+    switch (t.what) {
+        case Todo::Go: { f32 d = flatDist(P.p, t.at); if (d < t.r) { next("there"); break; } bool sneak = t.sneak && d < 120; if (who != Who::Loud) for (auto& m : mind::men()) sneak |= m.alive && !m.down && !m.inside && flatDist(m.p, P.p) < 80; stance(sneak ? 1.f : 0.f); walk(t.at, !sneak && P.breath > .35f && who == Who::Loud, 1); if (W.time - since > 900) next("GIVES UP"); break; }
+        case Todo::Act: { // a tap does the first offer; held, the list opens, the cross picks, letting go begins; then stand still until it is done
+            static u32 acts0; static f64 begun, tapAt;  if (tries == 0) { tries = 1; acts0 = X.acts; begun = -1; tapAt = 0; } if (X.acts != acts0 && X.lastAct == t.code) { next("done"); break; } u32 i = 0; bool there = offered(t.code, i); stance(1);
+            if (begun > 0) { if (W.time - begun < (there ? player::offers()[i].seconds * 2.5f + 3 : 3.f)) break; begun = -1; tries++; }   // it works; or it was broken off
+            if (there) { auto& o = player::offers()[i]; V3 d = o.at - player::eyes().p; if (len(flat(d)) > .3f) { w.turn = true; w.yaw = yawTo(d); w.pitch = clampf(std::atan2(d.y, len(flat(d))), -1.2f, 1.2f); }
+                if (W.time - since > .8) { if (tapAt == 0) tapAt = W.time; f64 k = W.time - tapAt; if (i == 0 && player::chosen() < 0) { w.hands = k < .1; if (k > .14) { begun = W.time; tapAt = 0; } } else if (player::chosen() < 0) { w.hands = k < 1.2; if (k > 1.3) tapAt = 0; } else if (player::chosen() == (i32)i) { begun = W.time; tapAt = 0; } else { w.hands = true; w.nextR = std::fmod(W.time, .3) < .1; if (k > 6) tapAt = 0; } } }
+            if (W.time - since > (there ? 75 : 6) || tries > 4) { player::Offer o; if (mission::offering(t.code, o)) { byHand++; mission::act(o); next(there ? "done, but only by the bot: his hands could not" : "done, but his hands did not offer it"); } else next("NOT POSSIBLE here"); } break; }
+        case Todo::Wait: { u32 rest = 0; if (t.until == night && offered(0x4d000E, rest)) w.hands = std::fmod(W.time, 3) < .1; stance(1); if (t.until && t.until()) next("yes"); else if (W.time - since > t.secs) next(t.until ? "did not happen" : "over"); break; }
+        case Todo::Away: { V3 best = P.p; f32 most = 1e9f; for (V3 e : {V3{-330, 0, 100}, V3{-420, 0, 190}, V3{10, 0, 30}, V3{-60, 0, 760}, V3{205, 0, 640}}) if (f32 d = flatDist(e, P.p); d < most) { most = d; best = e; } if (flatDist(P.p, {-80, 0, 400}) < 345) { static V3 out; if (tries == 0) { out = best; tries = 1; } stance(0); walk(out, P.breath > .3f, 1); } else stance(1); if (W.time - since > 600) { tell("cannot get away"); at++; } break; }
+        default: at++;
+    }
+    send();
+}
+void after() {
+    if (over || who == Who::Fail || who == Who::Ways) return; all.push_back(game::stepMs()); auto& s = now(); auto& P = player::me(); static u32 legs; static bool hasDrive; if (W.alarm != alarm) { static const char* n[] = {"CALM", "ASK", "LOOK", "HUNT", "LOUD"}; tell("%s%s%s", n[(int)W.alarm], mind::told()[0] ? ": " : "", mind::told()); if (W.alarm >= Alarm::Hunt && alarm < Alarm::Hunt) seenTimes++; alarm = W.alarm; }
+    if (s.phase != phase) { static const char* n[] = {"van", "down", "work", "yard", "out", "WON", "LOST", "HELD"}; tell("phase %s. %s", n[(int)s.phase], s.aim.c_str()); if (s.phase == Phase::Held) since = W.time; phase = s.phase; } if (s.legs != legs) { tell("legs %u%s%s%s%s%s%s%s", s.legs, s.legs & Power ? " power" : "", s.legs & Line ? " line" : "", s.legs & Wings ? " wings" : "", s.legs & Chairs ? " chairs" : "", s.legs & Nerve ? " nerve" : "", s.legs & Mast ? " MAST" : "", s.legs & Drive ? " DRIVE" : ""); legs = s.legs; } hasDrive = s.hasDrive; (void)hasDrive;
+    if (P.strength < blood - 4) { hits++; tell("hurt: %.0f", P.strength); blood = P.strength; } else blood = std::max(blood, P.strength); if (W.time - talkAt > 120) { talkAt = W.time; u32 men = 0, down = 0; for (auto& m : mind::men()) { men++; down += !m.alive || m.down; } tell("%s | %.0f m to the farm, men %u (%u down), machines %u, chairs %u, hours %.0f, breath %.1f, step %.2f ms", at < plan.size() ? plan[at].name : "nothing left to do", flatDist(P.p, {-80, 0, 400}), men, down, (u32)robots::all().size(), s.chairs, s.hoursSigned, P.breath, game::stepMs()); }
+    bool end = s.phase == Phase::Won || s.phase == Phase::Lost, late = (W.time - began) / 60 > atof(plat::option("minutes", "45").c_str()); if (!end && !late && at < plan.size()) return; over = true; std::sort(all.begin(), all.end()); f32 mid = all.empty() ? 0 : all[all.size() / 2], high = all.empty() ? 0 : all[all.size() * 99 / 100];
+    for (auto& d : card().did) printf("BOT   %s\n", d.c_str()); printf("BOT %s seed %u: %s after %.1f min (%s). seen %u times, hurt %u, stuck %u, helped by hand %u, step %.2f ms, slowest of a hundred %.2f\n", plat::option("bot").c_str(), W.seed, s.phase == Phase::Won ? card().half ? "WON HALF" : "WON" : s.phase == Phase::Lost ? "LOST" : late ? "LOST (time is up)" : "LOST (nothing left to try)", (W.time - began) / 60, end ? card().line.c_str() : s.aim.c_str(), seenTimes, hits, stuckTimes, byHand, mid, high); for (auto& c : game::costs()) if (c.ms > .05f) printf("BOT   %-12s %.2f ms\n", c.name, c.ms); fflush(stdout); plat::quit();
+}
+}

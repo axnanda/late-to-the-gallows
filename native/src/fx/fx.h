@@ -1,0 +1,12 @@
+// Smoke, fire, sparks, dust, splinters, leaves, rain, marks on surfaces, tracers. Simulated on the chip; a few big ones (smoke that hides, fire that burns) also exist for the game.
+#pragma once
+#include "../game/game.h"
+namespace fx {
+void start(); void step();
+enum What : u32 { Muzzle, Tracer, Impact, Dust, Splinters, Sparks, Glass, Blood, Leaves, Smoke, SmokeScreen, Flame, Embers, Blast, Splash, Breath, Exhaust, Steam, Feathers, Litter, Whats };
+struct Burst { What what; V3 at, dir{0, 1, 0}; f32 size = 1; u32 count = 0 /* 0 = as usual */; V4 color{}; u32 mat = 0; f32 seconds = 0; };
+void burst(const Burst& b); void tracer(V3 a, V3 b, f32 speed, V4 color);
+struct Source { u32 v = 0; explicit operator bool() const { return v != 0; } }; Source source(const Burst& b, f32 perSecond); void move(Source s, V3 at, V3 dir, f32 strength = 1); void stop(Source s);   // fires, chimneys, exhausts
+enum Mark : u32 { HoleWood, HoleMetal, HoleGlass, HoleEarth, HoleStone, BloodMark, Soot, Scratch, MudMark, Crack, Marks }; void mark(Mark m, V3 at, V3 normal, f32 size, Id on = {}, f32 turn = 0);   // on: sticks to that body
+f32 smokeBetween(V3 a, V3 b);                                         // 0..1 for eyes; warmth sees through most of it
+}

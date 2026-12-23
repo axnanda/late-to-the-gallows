@@ -1,0 +1,18 @@
+# What LiveFree.exe may take from outside. A name that is not here stops the packaging: a missing DLL ends the program on the console before its first line, without a word.
+# From xbox-console-profiler (tools/uwp-dlls-allow.txt), which was run on a Series X; below the line: ours, documented for UWP.
+api-ms-win-core-*
+api-ms-win-crt-*
+api-ms-win-eventing-provider-l1-1-0.dll
+d3d12.dll
+dxgi.dll
+msvcp140_app.dll
+msvcp140_1_app.dll
+msvcp140_2_app.dll
+msvcp140_atomic_wait_app.dll
+msvcp140_codecvt_ids_app.dll
+vcruntime140_app.dll
+vcruntime140_1_app.dll
+# ---- ours
+api-ms-win-gaming-deviceinformation-l1-1-0.dll
+xaudio2_9.dll
+oleaut32.dll

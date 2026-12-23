@@ -1,0 +1,100 @@
+# Builds the native game for the Xbox. Started by hand (Actions, "Xbox native", Run workflow) or from the command line. Nothing is published: the result is one download at the bottom of the finished run, kept for 14 days.
+# No secrets are used; the certificate is made fresh for each run and its private half is gone with the machine.
+name: Xbox native
+
+on:
+  workflow_dispatch:
+    inputs:
+      machine:
+        description: Windows machine (take the other one if the build itself fails)
+        type: choice
+        default: windows-latest
+        options: [windows-latest, windows-2022]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xbox-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  data:
+    name: Shaders and data
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v5
+        with:
+          path: ~/cook-cache
+          key: cook-${{ hashFiles('native/tools/cook*.py', 'native/tools/lf.py', 'native/tools/*.cpp', 'native/data/**') }}-${{ hashFiles('assets/**') }}
+          restore-keys: cook-
+      - name: Compile shaders, cook the packs
+        id: cook
+        working-directory: native
+        env:
+          COOK_CACHE: /home/runner/cook-cache
+        run: |
+          set -o pipefail; mkdir -p ~/cook-cache ~/packs ~/ext
+          python -m pip install --quiet numpy pillow scipy lz4 etcpak
+          command -v ffmpeg > /dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg > /dev/null; }
+          bash tools/fetch.sh ~/ext dxc
+          python tools/shaders.py ~/made --dxc="$HOME/ext/dxc/bin/dxc"
+          python tools/pack.py ~/packs/z-shaders.pack ~/made
+          # A part that cannot be cooked does not stop the Windows machine, so that one run shows all errors; the last step here turns the run red.
+          bad=0; python tools/cook.py ~/packs --assets=../assets --data=data --jobs=4 --loud 2>&1 | tee ~/cook.log || bad=1; echo "bad=$bad" >> "$GITHUB_OUTPUT"
+          if [ $bad = 1 ]; then { echo '**Some data could not be made; the game shows grey boxes in its place:**'; echo '```'; grep -A12 ERROR ~/cook.log | head -80 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; fi
+          ls -l ~/packs/*.pack; total=$(du -cm ~/packs/*.pack | tail -1 | cut -f1); echo "Packs: $total MB" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$total" -gt 1000 ]; then echo "::warning::the packs hold $total MB; the plan allows 700"; fi
+      # The packs go to the Windows machine through the cache, not as an artifact: they are more than a gigabyte, and artifacts count against the storage of the account.
+      - name: Hand the packs over
+        run: rm -rf packs; mkdir packs; mv ~/packs/*.pack packs/
+      - uses: actions/cache/save@v5
+        with:
+          path: packs
+          key: packs-${{ github.run_id }}-${{ github.run_attempt }}
+          enableCrossOsArchive: true
+      - name: Were all parts made?
+        if: steps.cook.outputs.bad == '1'
+        run: |
+          echo "::error::some data could not be made, see the step above"; exit 1
+
+  app:
+    name: Build and sign the program
+    needs: data
+    if: ${{ !cancelled() }}
+    runs-on: ${{ inputs.machine || 'windows-latest' }}
+    timeout-minutes: 60
+    steps:
+      - name: Keep line ends
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: native
+      - uses: actions/cache/restore@v5
+        with:
+          path: packs
+          key: packs-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: packs-${{ github.run_id }}-
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Build, pack, sign, check
+        shell: pwsh
+        run: |
+          & 'C:\Program Files\Git\bin\bash.exe' native/tools/fetch.sh ext jolt
+          if ($LASTEXITCODE -ne 0) { Write-Host '::error::Jolt could not be fetched'; exit 1 }
+          # the attempt is part of the number: "Re-run jobs" keeps the run number, and Windows does not install another package with the same version
+          pwsh -File native/tools/package.ps1 -Data packs -Ext ext -Out out -Version "1.$([int]$env:GITHUB_RUN_NUMBER).$([int]$env:GITHUB_RUN_ATTEMPT).0"
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: live-free-native
+          path: out
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: warn

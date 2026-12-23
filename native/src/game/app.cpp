@@ -1,0 +1,65 @@
+// Called by the host: loading, the fixed step, the picture between two steps.
+#include "../anim/people.h"
+#include "../cars/cars.h"
+#include "../farm/farm.h"
+#include "../forest/forest.h"
+#include "../guns/guns.h"
+#include "../hack/hack.h"
+#include "../land/land.h"
+#include "../matter/matter.h"
+#include "../mission/mission.h"
+#include "../mind/mind.h"
+#include "../phys/phys.h"
+#include "../photo/photo.h"
+#include "../player/player.h"
+#include "../render/passes.h"
+#include "../robots/robots.h"
+#include "../snd/snd.h"
+#include "../ui/ui.h"
+#include "../wild/wild.h"
+#include "../core/clock.h"
+#include "../core/jobs.h"
+#include "bot.h"
+#include "game.h"
+#include "sheet.h"
+namespace app {
+static f64 owed, pictures; static bool loaded; static jobs::Group load; static bool blind() { static bool b = !plat::option("nogpu").empty(); return b; }   // --nogpu: the whole game without a picture (bots, measuring)
+// --by=man|robot|deer|crow|owl|hen,NUMBER,METRES,DEGREES ROUND HIM,HEIGHT,FOV: a camera that stands before somebody and looks at him (0 degrees = into his face). --meet=man|robot,NUMBER,METRES,DEGREES: the player himself stands there. For pictures and tests.
+static bool who(const char* opt, f32* v, int n, V3& p, f32& yaw) {
+    auto o = plat::option(opt); if (o.empty()) return false; bool man = !o.rfind("man", 0); auto c = o.find(','); f32 i = 0; if (c != o.npos) sscanf(o.c_str() + c + 1, "%f,%f,%f,%f,%f", &i, &v[0], n > 1 ? &v[1] : &i, n > 2 ? &v[2] : &i, n > 3 ? &v[3] : &i); u32 k = (u32)atoi(c != o.npos ? o.c_str() + c + 1 : "0");
+    { static const char* const B[] = {"deer", "crow", "owl", "hen"}; for (int b = 0; b < 4; b++) if (!o.rfind(B[b], 0)) { u32 at = 0; const wild::Animal* f = nullptr; for (auto& a : wild::all()) if (int(a.kind) == b && !a.gone) { f = &a; if (at++ == k) break; } if (!f) return false; p = f->p; yaw = f->yaw; return true; } }
+    if (man) { if (mind::men().empty()) return false; auto& m = mind::men()[k % mind::men().size()]; p = m.p; yaw = m.yaw; return true; } if (robots::all().empty()) return false; auto& r = robots::all()[k % robots::all().size()]; V3 f = rot(r.q, {0, 0, -1}); p = r.p; yaw = std::atan2(-f.x, -f.z); return true;
+}
+static void picturesOf() {
+    V3 p; f32 yaw; f32 v[4] = {1, 0, 1.62f, 40}; if (!who("by", v, 4, p, yaw)) return; f32 a = yaw + v[1] * PI / 180; V3 at = p + V3{-std::sin(a), 0, -std::cos(a)} * v[0]; at.y = p.y + v[2]; draw::Camera c; c.at = {at, yawPitchRoll(a + PI, 0)}; c.fovY = v[3] * PI / 180; draw::camera(c);
+}
+// --gun=m4+glass --left=1 --third=1 --at=x,z,yaw: what is in his hands, and how he stands; may change between the places of a --places list. For pictures.
+static void posed(const Input& in) {
+    static std::string gun, at = plat::option("at"), left, third;
+    if (auto l = plat::option("left"); l != left) { left = l; auto b = player::build(); b.left = l == "1"; player::setBuild(b); } if (auto t = plat::option("third"); t != third) { third = t; player::write().third = t == "1"; }
+    if (auto a = plat::option("at"); a != at) { at = a; f32 x, z, yaw; if (sscanf(a.c_str(), "%f,%f,%f", &x, &z, &yaw) == 3) player::teleport({x, land::height(x, z), z}, yaw); }
+    if (auto g = plat::option("gun"); g != gun) { gun = g; if (auto* s = guns::find(g.substr(0, g.find('+')))) { u32 k = s->place == 4 ? 0u : std::min(u32(s->place), 2u); guns::give(g, k); guns::need(k); for (int i = 0; i < 150; i++) { game::readControls(in, 1.f / 60, 2.6f, .0022f, false); game::step(in); } /* it is taken up and, with LT held by the script, aimed, before the next picture */ } }
+}
+bool ready() { return loaded; }
+void start() {
+    res::start(); if (!blind()) render::start(); load.run([] { land::load(); forest::load(); farm::load(); }); load.run([] { phys::load(); snd::load(); });
+}
+// --screen=Map opens that page; --screen=all turns them over, a new one every eight pictures (tools/check.sh: every page draws)
+static void pages() { static const char* names[] = {"Loading", "Title", "Van", "None", "Pause", "Map", "Notebook", "Ask", "Options", "End", "Credits", "Phone"}; static const std::string want = plat::option("screen"); static u32 at, wait; if (want.empty() || at >= countOf(names)) return; if (want != "all") { for (; at < countOf(names); at++) if (want == names[at]) ui::open(ui::Screen(at)); return; } if (wait++ % 8 == 0) { if (++at < countOf(names)) { LOG("page %s", names[at]); ui::open(ui::Screen(at)); } else ui::close(); } }
+void frame(const Input& in, f64 dt) {
+    if (!loaded && blind()) load.wait();
+    if (!loaded && load.done() && (blind() || (res::ready() && gpu::pipelinesReady() == gpu::pipelinesWanted()))) { loaded = true; plat::status("playing", 1); jobs::laterAtMost(2); if (blind()) LOG("loaded after %.2f s, no picture", clk::now()); else LOG("loaded after %.2f s: %u pipelines, %.0f MB on the chip", clk::now(), gpu::pipelinesWanted(), gpu::bytesUsed() / 1048576.); if (bot::wanted()) { bot::begin(); ui::close(); } else if (auto now = plat::option("start"); now == "game" || now == "play") { game::startMission((u32)atoi(plat::option("seed", "1").c_str()), Hard::Hard); ui::close(); if (now == "play") mission::leaveVan(); auto at = plat::option("at"); f32 x, z, yaw; if (sscanf(at.c_str(), "%f,%f,%f", &x, &z, &yaw) == 3) player::teleport({x, land::height(x, z), z}, yaw); auto h = plat::option("hour"); if (!h.empty()) W.hour = (f32)atof(h.c_str()); { f32 v[2] = {40, 0}, y; V3 p; if (who("meet", v, 2, p, y)) { f32 a = y + v[1] * PI / 180; V3 q = p + V3{-std::sin(a), 0, -std::cos(a)} * v[0]; q.y = land::height(q.x, q.z); player::teleport(q, a + PI); } } } else ui::open(ui::Screen::Title); }
+    if (!loaded) plat::status("loading", res::progress());
+    if (loaded) {
+        if (!in.focused && game::running() && !bot::wanted() && ui::screen() == ui::Screen::None) ui::open(ui::Screen::Pause);   // back from the console's own menu, or from sleep
+        if (game::running()) posed(in); pages(); bool still = photo::step(in, dt); ui::step(still ? Input{} : in, dt); owed = std::min(owed + dt, 4. / 60); int n = 0; while (owed >= 1. / 60 - 1e-6 && n++ < 4) { owed -= 1. / 60; if (game::running() && !still && (bot::wanted() || !ui::blocks())) { auto& o = ui::settings(); auto& mine = ui::rest(in); game::readControls(mine, 1.f / 60, 2.6f * o.padSpeed, .0022f * o.mouseSpeed, o.invert); if (bot::wanted()) bot::steer(); game::step(mine); if (bot::wanted()) bot::after(); } }
+        if (game::running() && !blind()) { f32 part = clampf(f32(owed * 60)); phys::show(part); farm::show(part); cars::show(part); matter::show(part); robots::show(part); wild::show(part); mind::show(part); guns::show(part); people::show(part); player::show(part); hack::show(part); photo::show(); picturesOf(); }
+    }
+    if (loaded && game::running()) sheet::show();
+    if (!blind()) render::frame(dt); pictures++;
+}
+void sound(f32* s, u32 n) { jobs::quickFloats(); snd::mix(s, n); }
+void suspend() { if (game::running()) { auto b = game::save(); writeFile(plat::info().write + "suspend.bin", b); } snd::pause(true); lg::flush(); }
+void resume() { snd::pause(false); owed = 0; }
+void stop() { load.wait(); if (plat::option("times") != "") { for (auto& x : gpu::times()) LOG("%*s%-14s %7.3f ms  worst %7.3f", int(x.depth * 2), "", x.name, x.avg, x.worst); for (auto& c : game::costs()) LOG("step %-14s %7.3f ms  worst %7.3f", c.name, c.ms, c.worst); if (game::running()) LOG("step %-14s %7.3f ms  worst %7.3f", "WHOLE", game::stepMs(), game::worstStepMs()); for (auto& p : gpu::slowestPipelines(8)) LOG("pipeline %s %.1f ms", p.name, p.ms); for (auto& b : gpu::biggest(12)) LOG("%7.1f MB %s", b.bytes / 1048576., b.name); } }
+}

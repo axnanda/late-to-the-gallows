@@ -1,0 +1,4 @@
+#include "bind.hlsli"
+// What lighting one pixel costs: five pictures read, twenty comparisons with a shadow map, one 64-bit store
+cbuffer K : register(b0) { uint color, normal, misc, depth, shadow, dst, w, h; };
+[RootSignature(ROOT)][numthreads(8, 8, 1)] void main(uint3 i : SV_DispatchThreadID) { if (any(i.xy >= uint2(w, h))) return; int3 p = int3(i.xy, 0); float4 c = T2[color].Load(p), n = T2[normal].Load(p), m = T2[misc].Load(p); float d = T2[depth].Load(p).x; float2 uv = (i.xy + .5) / float2(w, h); float lit = 0; for (uint k = 0; k < 20; k++) { float a = k * 2.4, r = sqrt(k + .5) * .0006; lit += T2[shadow].SampleCmpLevelZero(sShadow, uv + r * float2(cos(a), sin(a)), d); } float3 N = float3(n.xy * 2 - 1, .5); float3 col = c.rgb * c.rgb * (saturate(dot(N, float3(.4, .6, .3))) * lit / 20 + .2 * m.g); float rough = n.z * n.z; col += pow(saturate(dot(N, float3(.1, .9, .2))), 2 / max(rough * rough, .001) - 2) * lit * .01; W2[dst][i.xy] = float4(col, 0); }

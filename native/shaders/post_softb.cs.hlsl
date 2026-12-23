@@ -1,0 +1,7 @@
+// Spreads what is out of focus: three rings of 6, 12 and 18 points, round as a pupil. Near things run over what lies behind them, far things never over what is sharp before them. Alpha: how much of the point is covered. Half size.
+#include "post.hlsli"
+cbuffer K : register(b0) { uint src, dst; float2 size; };
+[RootSignature(ROOT)][numthreads(8, 8, 1)] void main(uint3 id : SV_DispatchThreadID) { if (any(id.xy >= uint2(size))) return; Texture2D<float4> s = T2[src]; float2 uv = (id.xy + .5) / size, to = float2(1 / cam.w, 1) / 1080; float4 me = s.Load(int3(id.xy, 0)); float R = abs(me.a); [unroll] for (int i = 0; i < 8; i++) { float a = i * .7854 + .4; R = max(R, s.SampleLevel(sClamp, uv + float2(cos(a), sin(a)) * to * (i & 1 ? 7 : 14), 0).a); }
+    if (R < .5) { W2[dst][id.xy] = float4(me.rgb, 0); return; }
+    float rot = ign(id.xy) * 1.047, own = me.a != 0 ? 1 : .02, w = own, n = 1, cover = me.a > .4; float3 c = squash(me.rgb) * own; [loop] for (int g = 1; g <= 3; g++) { int m = g * 6; [loop] for (int i = 0; i < m; i++) { float a = 6.28318 * i / m + rot / g, r = (g - .15) / 2.85 * R; float4 t = s.SampleLevel(sClamp, uv + float2(cos(a), sin(a)) * r * to, 0); float k = t.a > 0 ? t.a : min(-t.a, max(-me.a, 0)), q = k > .4 ? smoothstep(r - 1.2, r + 1.2, k) : 0; c += squash(t.rgb) * q; w += q; cover += t.a > 0 ? q : 0; n++; } }
+    W2[dst][id.xy] = float4(unsquash(c / max(w, 1e-4)), max(saturate(cover / n * (me.a > .4 ? 2 : 1.25)), me.a < 0 ? saturate(-me.a - .3) : 0)); }

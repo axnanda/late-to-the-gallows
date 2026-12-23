@@ -1,0 +1,53 @@
+# Post: from the lit picture to the screen
+
+`src/post/post.cpp`, `shaders/post_*`. Input: the lit picture of inner size (1224 lines for a 4K screen, steps 900 to 1440), depth, motion. Output: the back buffer. 13 pipelines (10 compute, 3 pixel). Nothing is read from what is written (no typed UAV reads): history, lock and eye notes swap places every picture; only the byte buffer of the eye is read and written.
+
+| Step | Size | Reads per pixel | Writes | What |
+|---|---|---|---|---|
+| prepare | inner, 2.66 M | 9 depth, 9 colour, 1 motion, 1 gather | 10 B | motion of the nearest of nine; hidden a picture ago (view distance expected against the farthest of four); thin ridges; smoke from hdr.a |
+| put together | output, 8.29 M | 9 inner colours, 5 history, 1 lock, 2 notes, 1 motion | 9 B | samples weighted by distance in output pixels; box of the neighbours in YCoCg; locks for twigs and wires; at most 9 weights remembered (some 20 pictures), 2.2 in motion |
+| glare | 1/4, then five halvings and back | 4, then 13; back 9 | 4 B | mixed, never added: 3.4 % of all light |
+| eye | 64 x 36 groups | 64 samples each | small | 128 counters over 32 stops; light grid 64 x 36 x 32; afterimages 128 x 72; one group adapts |
+| motion tiles | 1/32 | 144 | 4 B | fastest motion near each tile |
+| near blur | 1/2, only when aiming or for a photograph | 5 + 44 | 16 B | three rings, near over far |
+| film | output | 5 picture, 1 glare, 2 grid, 1 wide mean, 1 tile, 3 noise | back buffer once | lens, sharpening, local exposure, print, grain, dither |
+
+Sum at 4K from 1224 lines: 53 M + 149 M + 116 M = 320 M reads, 27 + 75 + 33 = 135 MB written: 8 GB/s at 60 pictures. AMD measured FSR 2 (quality, to 4K) at 1.4 ms on an RX 6800 (60 units) and 2.0 ms on an RX 6700 XT (40 units, higher clock); the Series X lies between them, so 1.5 to 2 ms is to be expected for ours, which has two passes in place of FSR's five. **Not measured on the console.** Output of 1440 lines: 3.7 M in place of 8.3 M pixels, about half.
+
+Memory at 4K: history 2 x 66 MB, locks 2 x 8, notes 15, motion 15, near distance 2 x 7, near blur 2 x 17, glare 6, grid .6: 230 MB. At 1440 lines out: 120 MB.
+
+Why it is quick on RDNA 2: groups of 8 x 8 (one wave of 64), one store per lane at its own pixel; no groupshared except in the meter; small formats (R11G11B10 for glare, R8 locks); branches only on constants or on whole tiles without motion; the film is a pixel shader into the back buffer, so the screen is written once and stays compressed; noise from a 128 x 128 texture, because whole-number multiplications take four times as long.
+
+Rounding: the chip cuts off when it stores small floats. History rounds by chance (blue noise), glare to the nearest step; otherwise a still picture gets darker every frame.
+
+## The eye
+Measured: mean of the stops between the darkest 12 % and the brightest 8 %, the ground counts more than the sky. Into the light 63 % in .4 s; into the dark the pupil gives 1.2 stops in 1.5 s, the rest comes with a time of 10 s. A place of 1 nit is shown one stop darker than by day, moonlight 2.4. If the brightest fortieth of the picture lies more than 2.6 stops over 1, half of the excess is taken back: windows and sky are not blown without reason. Exposure happens on the chip in the same picture; the processor gets it two or three pictures later (`post::exposure()`) only to keep the numbers of the HDR picture in range.
+
+Local exposure: what lies in deep shade is lifted up to a third of the way to grey, what lies in the light is pressed by a quarter, each judged among what is about as bright (bilateral grid) and by the wide mean; only when bright and dark lie far apart; off at night.
+
+## Sights
+`src/player/sights.cpp` says where the line of sight lies on every gun, `post_sight.ps` draws what a telescope shows, the dot is drawn by the interface so that it stays sharp.
+- Iron: the line goes through notch and post (points `sight` and `front`), not along the barrel. The eye stands 17 cm behind the grip (cheek on the stock), a pistol at arm's length, 46 cm.
+- Dot: hangs far away on the line of the gun and is seen only while that line goes through the little window.
+- Glass, small screen, heat: `look().glass` (0..1), `glassKind`, `eyeOff`, `scope`. While the eye is at the tube the camera goes with the barrel: the cross stands in the middle of the picture and the round goes there; the wandering moves the world, not the cross. Gun and near blur are left out. Dots under the cross stand two thousandths of the distance apart (20 cm at 100 m).
+- Wandering turns the gun about the eye, so notch, post and round never part; recoil turns it about the shoulder.
+- Proof: `lf_tests sight` fires every gun, right- and left-handed, and from behind over the shoulder.
+
+Streaks of the open shutter take each pixel's own motion, not that of the nearest of nine: otherwise the background next to a near edge stays sharp in a fast turn and stands there like a hair.
+
+## The print
+l^a / (l^(a d) b + c) per layer, fitted to L* 2, 5, 17, 30, 50, 66, 82, 92, 95 for -4 to +4 stops (how a real camera falls and rises: `photo.md` of the first version). Each layer sees 12 % of the others before the curve, so bright colours go white the way film does; half of the turn of hue is taken back (evening sun does not become lemon yellow). Neutral: no tint in shade or light.
+
+## Tests
+`lf_tests post`: 384 x 216 from 256 x 144, a photograph all round, 26 twigs, a moving ball, something close: distance to the truth (36 samples a pixel). `LF_POST=folder` writes pictures, `LF_LOOKS=1` all looks, `LF_SWEEP=abc` tries the numbers of the upscaler, `LF_PANO=file` 4096 x 2048 RGBA16F.
+
+Measured on the software driver at 384 x 216 with a photographed wood (03:40 UTC): standing 33.8 dB against 26.0 for one picture simply made larger, turning and walking 29.7 against 26.3. The eye (run of 03:17 UTC, before the last change of local exposure, not repeated since): a grey wall ends at 110 of 255; eight times brighter it jumps to 223 and is at 139 after .7 s; ten times darker it starts at 24 and is at 37 after .7 s. Times on the console are NOT measured; everything above about milliseconds is counted or taken from AMD's own cards.
+
+## Sources
+- [FidelityFX Super Resolution 2](https://github.com/GPUOpen-Effects/FidelityFX-FSR2) (AMD, MIT): read in source: dilation, disocclusion, locks, rectification, length of the jitter row, times per card. No line copied; ideas credited in the shaders.
+- [FidelityFX CAS](https://github.com/GPUOpen-Effects/FidelityFX-CAS) (AMD, MIT): sharpening limited by the room that the neighbours leave.
+- Karis, *High Quality Temporal Supersampling*, SIGGRAPH 2014: squash before filtering, clip to the neighbours. (Slides known, page not reachable tonight.)
+- Jimenez, [*Next Generation Post Processing in Call of Duty: Advanced Warfare*](https://www.iryoku.com/next-generation-post-processing-in-call-of-duty-advanced-warfare/), SIGGRAPH 2014: 13 reads down, mixed glare without threshold, streaks. (Read in extract.)
+- [MiniEngine](https://github.com/microsoft/DirectX-Graphics-Samples/tree/master/MiniEngine) (Microsoft, MIT): histogram in groupshared memory, one byte buffer, exposure on the chip. Read in source.
+- [Auto exposure and local exposure in Unreal Engine](https://dev.epicgames.com/documentation/en-us/unreal-engine/auto-exposure-in-unreal-engine): percentages, speeds in stops (extract). Chen, Paris, Durand, *Real-time Edge-Aware Image Processing with the Bilateral Grid*, 2007.
+- Test photographs: Poly Haven, CC0 (not in the repository).

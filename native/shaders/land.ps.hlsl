@@ -1,0 +1,57 @@
+// What the ground looks like: up to twelve scanned materials at true scale, chosen by the maps of the land, torn at their edges by noise, the higher grain of one lying over the lower grain of the other.
+#include "land.hlsli"
+struct Lay { float3 c; float r; float2 n; float h; };
+static const float SIZE[13] = {2.1, 1.5, 1.9, 3.0, 2.0, 2.51, 2.0, 1.3, 2.9, 1.8, 3.0, 3.15, 230};
+Lay read(uint k, float2 uv, float2 dx, float2 dy, float turn, float2 shift) {
+    float s, c; sincos(turn, s, c); float2x2 R = float2x2(c, -s, s, c); float3 u = float3(mul(R, uv) + shift, k); float4 a = TA[tColor].SampleGrad(sWrap, u, mul(R, dx), mul(R, dy)), b = TA[tRelief].SampleGrad(sWrap, u, mul(R, dx), mul(R, dy));
+    Lay o; o.c = a.rgb; o.r = a.a; float2 n = float2(b.r * 2 - 1, 1 - b.g * 2); o.n = mul(n, R); o.h = b.b; return o;                      // the normal is turned back; y of the picture runs along +z
+}
+// The same picture never lies twice the same way: a slow noise picks one of many places and turns; where two meet the higher grain wins (a second read only there).
+Lay layer(uint k, float2 p, float2 dx, float2 dy, float pick) {
+    float z = 1 / SIZE[k]; p *= z; dx *= z; dy *= z; float i = floor(pick), f = pick - i; float3 a = float3(h01(uint(i + 64) * 31 + k * 977), h01(uint(i + 64) * 57 + k * 131 + 5), h01(uint(i + 64) * 91 + k * 17 + 9)), b = float3(h01(uint(i + 65) * 31 + k * 977), h01(uint(i + 65) * 57 + k * 131 + 5), h01(uint(i + 65) * 91 + k * 17 + 9));
+    bool two = f > .38 && f < .62; float3 q = f < .62 ? a : b; Lay o = read(k, p, dx, dy, q.z * 6.283, q.xy); if (two) { Lay r = read(k, p, dx, dy, b.z * 6.283, b.xy); f = (f - .38) / .24; f = smoothstep(.25, .75, f + (r.h - o.h) * .8 * (1 - abs(f * 2 - 1))); o.c = lerp(o.c, r.c, f); o.r = lerp(o.r, r.r, f); o.n = lerp(o.n, r.n, f); o.h = lerp(o.h, r.h, f); } return o;
+}
+[RootSignature(ROOT)] GOut main(float4 sp : SV_Position, float3 P : P, float inside : I) {
+    float2 xz = P.xz, dx = ddx(xz), dy = ddy(xz); float D = distance(P, eye.xyz); Surf s = (Surf)0; s.motion = motionOf(P, P); s.heat = 0; Texture2D<float4> NT = T2[tNoise];
+    float4 n1 = NT.Sample(sWrapSoft, xz / 190), n2 = NT.Sample(sWrapSoft, xz / 29 + .37), n3 = NT.Sample(sWrapSoft, xz / 6.3 + .71), n5 = NT.Sample(sWrapSoft, xz / 1.4 + .19);
+    if (inside < .5) {                                                                                               // the hills beyond: October woods from above
+        float4 n0 = NT.Sample(sWrapSoft, xz / 1700 + .13); float3 N = farNormal(xz); Lay c = layer(12, xz, dx, dy, n1.r * 3); float con = smoothstep(.45, .62, n0.g * .6 + n1.g * .4 + (P.y - 420) * .0006); float3 col = c.c * lerp(float3(.92, .93, 1.0), float3(.42, .60, .55), con) * (.75 + .5 * n0.b); col = lerp(lum(col).xxx, col, .72);
+        s.color = col; s.n = normalize(N + float3(c.n.x, 0, c.n.y) * .9); s.rough = .95; s.occl = saturate(.45 + .75 * c.h); return pack(s);
+    }
+    float2 muv = (xz + 1024) / 2048; float4 A = T2[tKindsA].Sample(sClamp, muv), B = T2[tKindsB].Sample(sClamp, muv); float2 nt = T2[tNormal].Sample(sClamp, (xz + 1024.5) / 2049).rg; float3 G = normalize(float3(nt.x, sqrt(saturate(1 - dot(nt, nt))), nt.y));
+    float rs = roadAt(xz), as_ = abs(rs), near5 = smoothstep(60, 20, D), ed = (n3.g - .5) * .30 + (n5.g - .5) * .30 * near5 + (n2.r - .5) * .16, wetG = wet.x, away = smoothstep(20, 110, D);   // far off nobody sees which grain wins: there the edges between materials are soft mixtures, not coast lines
+    // ---- which materials, how much of each
+    float grass = smoothstep(.35 - .17 * away, .65 + .17 * away, A.y + ed), rock = smoothstep(.35, .62, A.w + ed * .8), mud = smoothstep(.30, .62, A.z + ed), needle = smoothstep(.30 - .1 * away, .70 + .1 * away, A.x + ed), leafy = 1 - grass, bare = smoothstep(.22, .55, B.x + ed * .7), moss = smoothstep(.55, .80, B.z + ed * 1.1 + (n2.b - .5) * .3), gravel = smoothstep(.3, .6, B.y + ed * .6), damp = B.w;
+    float mixl = smoothstep(.44, .74, n1.g * .6 + n2.b * .3 + n3.r * .2), mat = smoothstep(.42, .76, damp * .55 + n2.g * .45 + (n3.b - .5) * .4), green = smoothstep(.24, .86, n1.b * .4 + n2.r * .35 + n3.b * .25 + (n5.b - .5) * .30 * near5);   // green blades stand among the dry ones over a stride or two; no islands
+    float w[12] = (float[12])0; w[0] = leafy * (1 - needle) * (1 - mixl) * (1 - mat); w[1] = leafy * needle; w[2] = leafy * (1 - needle) * mixl * (1 - mat) * .8; w[3] = leafy * (1 - needle) * mat; w[4] = grass * lerp(.92, .56, green); w[5] = grass * lerp(.40, .70, green);   // October: dead stalks over what is still green, one through the other
+    w[6] = 0; w[7] = mud; w[8] = gravel; w[9] = 0; w[10] = moss * .95; w[11] = bare;
+    { float k = (1 - w[7] * .9) * (1 - w[10] * .75) * (1 - w[11] * .8) * (1 - w[8] * .9); for (int i = 0; i < 6; i++) w[i] *= k; w[10] *= 1 - mud; }
+    // ---- the yard of the farm: packed earth, mud, gravel, leaves in the lee, at 25 cm
+    float2 yp = xz - yard.xy, yq = float2(yp.x * .72 - yp.y * .694, -yp.x * .694 - yp.y * .72) + float2(62, 46); float2 yuv = yq * yard.zw; float puddly = 0;
+    if (yard.z > 0 && all(yuv > 0) && yuv.x < .96875 && yuv.y < 1) { float4 y = T2[tYard].Sample(sClamp, yuv); float fine = (n5.g - .5) * .44 * near5 + (n3.b - .5) * .3, b = smoothstep(.36, .56, y.r + fine), m = b * smoothstep(.34, .6, y.g + (n5.r - .5) * .5), g = smoothstep(.3, .55, y.b + (n5.b - .5) * .5), l = smoothstep(.36, .6, y.a + (n5.r - .5) * .5) * (1 - .55 * b);
+        for (int i = 0; i < 12; i++) w[i] *= 1 - max(b * .95, l * .8); w[0] = max(w[0], l); w[11] = max(w[11], b * (1 - m) * (1 - .5 * g)); w[6] = max(w[6], g * .8 * (1 - .6 * m)); w[7] = max(w[7], m); puddly = m * .5; }
+    // ---- the town road: packed gravel, a crown with grass and leaves, loose stones at the sides, a ditch
+    float3 rf = 0; float2 form = 0; if (as_ < 7) {
+        float on = smoothstep(2.9, 2.3, as_ + ed * .9), side = smoothstep(1.6, 2.3, as_ + ed) * on, lv = on * smoothstep(.50, .74, n3.r * .55 + n2.g * .45 + side * .30 - .22 * exp(-sq((as_ - .8) / .35)) + (n5.b - .5) * .2), ditch = exp(-sq((as_ - 4.9) / .9)) * smoothstep(.42, .62, n2.r * .6 + n3.b * .4);
+        for (int i = 0; i < 12; i++) w[i] *= 1 - on; w[6] = max(w[6], on * (1 - lv) * (.55 + .45 * side)); w[11] = max(w[11], on * (1 - lv) * (1 - side) * .8); w[0] += lv * .8; w[3] += lv * .3 + ditch * .6; w[7] = max(w[7], ditch * .5);
+        rf = as_ < 3.2 ? roadForm(rs, xz) : 0; if (as_ < 3.2 && D < 40) { float q = .10; form = float2(roadForm(roadAt(xz + float2(q, 0)), xz + float2(q, 0)).x - rf.x, roadForm(roadAt(xz + float2(0, q)), xz + float2(0, q)).x - rf.x) / q * smoothstep(40, 20, D); } }
+    for (int j = 0; j < 12; j++) w[j] *= 1 - rock; w[9] = rock;
+    // ---- read what is there: a material that cannot reach a thirtieth of the strongest is not read
+    float top = 0; for (int i1 = 0; i1 < 12; i1++) top = max(top, w[i1]); float sharp = 3.4 / (.16 + .45 * smoothstep(12, 140, D)), least = lerp(max(.04, top - .40), top * .12, away), ws = 0, hh = 0, rr = 0; float2 nn = 0; float3 col = 0; float grain = 1 + .35 * smoothstep(8, 60, D);
+    [loop] for (uint i2 = 0; i2 < 12; i2++) { [branch] if (w[i2] > least) {
+        float2 p = xz, px = dx, py = dy; float4 pl = 0; bool wall = i2 == 9 && G.y < .80 + (n3.a - .5) * .1; if (wall) { bool x = abs(G.x) > abs(G.z); p = x ? P.zy : P.xy; px = ddx_coarse(p); py = ddy_coarse(p); if (x) { px = float2(dx.y, ddx(P.y)); py = float2(dy.y, ddy(P.y)); } else { px = float2(dx.x, ddx(P.y)); py = float2(dy.x, ddy(P.y)); } }
+        Lay l = layer(i2, p, px * grain, py * grain, (i2 < 6 ? n2.r + n1.g : n2.b * 1.4) * 6 + i2 * 3); float q = max(lerp(exp((w[i2] - top + (l.h - .5) * .55 * min(w[i2] * 4, 1)) * sharp), w[i2] / top, away), 1e-4); ws += q; col += l.c * q; rr += l.r * q; nn += (wall ? l.n * .6 : l.n) * q; hh += l.h * q; } }
+    col /= ws; rr /= ws; nn /= ws; hh /= ws; float lf = saturate(w[0] + w[1] + w[2] + w[3]), gf = saturate(w[4] + w[5]), dT = smoothstep(130, 30, D);
+    { float hi = max(0, lum(col) - .11) * lf; col /= 1 + hi * 3.2; col = lerp(col, lum(col) * float3(1.26, .97, .64), .42 * lf); rr = lerp(rr, max(rr, .84), lf); nn *= 1 - .25 * lf; }                          // dry leaves are dull: no chalk, no gloss
+    // ---- slow changes of tone and hue: real ground is never one colour
+    float tone = .74 + .28 * n1.b + .22 * n2.r + (n3.b - .5) * .34 * smoothstep(3, 14, D) + (n5.r - .5) * .18; col *= tone; col *= lerp(1, lerp(float3(.93, .97, 1.05), float3(1.08, .98, .84), smoothstep(.3, .7, n1.g * .55 + n2.g * .45)), max(lf, gf * .6)); col = lerp(col, lum(col) * float3(1.10, 1.0, .78), .12 * lf);
+    col *= lerp(1, saturate(.52 + .95 * hh), .55 * lf * smoothstep(40, 6, D)); col *= 1 - .18 * rf.z; col = lerp(col, col * float3(.80, .78, .80), damp * .35 * lf);
+    // ---- water: first the ground drinks and darkens, then the hollows fill
+    float flatG = smoothstep(.05, .012, 1 - G.y), hollow = n3.b * .55 + n2.b * .45, level = (mud * .55 + puddly + damp * .12 + wet.z * .9 + wetG * .25 + rf.y * (.35 + 1.2 * wet.z + .5 * wetG) + rf.z * .30 * (wetG + wet.z)) - hh * .45 - .52 + (hollow - .5) * .8, pool = smoothstep(.02, .14, level) * flatG * dT * (1 - rock) * (1 - .85 * gf), por = saturate((rr - .3) / .5), W = saturate(max(max(wetG * .9, mud * .75), damp * .45) * (.75 + .5 * (1 - hh)));
+    col *= lerp(1, lerp(.72, .50, por), max(W * .85, pool)); rr = lerp(rr, lerp(.42, .60, por), W * .8); float rim = smoothstep(-.18, .02, level) * flatG * dT * (1 - pool) * (1 - rock); col *= 1 - .30 * rim; rr = lerp(rr, .5, rim * .6); col = lerp(col, col * .35 + float3(.010, .008, .005), pool); rr = lerp(rr, .05 + .08 * mud, pool);
+    // ---- stains the game left
+    if (stainMap.w > 0) { float2 su = (xz - stainMap.xy) * stainMap.z; if (all(su > .004) && all(su < .996)) { float4 t = T2[tStain].Sample(sClamp, su); float e = (hh - .5) * .5; float bl = smoothstep(.25, .6, t.r + e * step(.05, t.r)), so = smoothstep(.15, .7, t.g + e * step(.05, t.g)), pr = t.b; col = lerp(col, float3(.030, .004, .003) * (.6 + hh), bl * .85); rr = lerp(rr, .32, bl * .6); col = lerp(col, float3(.010, .009, .008) * (.7 + hh), so * .92); rr = lerp(rr, .95, so); col *= 1 - .35 * pr; nn *= 1 - .6 * pr; col = lerp(col, float3(.012, .010, .008), t.a * .8); rr = lerp(rr, .18, t.a * .8); } }
+    // ---- the normal: the land's own, the ruts', the grain's
+    float nk = lerp(1.15, .7, smoothstep(10, 80, D)); nn = nn * nk * (1 - pool) + form; float3 T = normalize(float3(G.y, -G.x, 0)), Bt = cross(T, G); s.n = normalize(G + T * nn.x + Bt * nn.y); if (dot(s.n, normalize(eye.xyz - P)) < 0) s.n = normalize(s.n + normalize(eye.xyz - P) * .2);
+    s.color = clamp(col, .004, .8); s.rough = saturate(rr); s.occl = lerp(1, saturate(.30 + 1.05 * hh), dT * .9) * lerp(1, .8, gf * .4); s.wet = max(pool, W * .7); return pack(s);
+}

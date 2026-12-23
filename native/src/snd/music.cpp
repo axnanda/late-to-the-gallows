@@ -1,0 +1,39 @@
+// Music, written while you play: a few real strings, a cello, a felt piano, breath-long beds and a lot of nothing.
+// calm: a phrase of guitar now and then, minutes of woods between. watched: one low note that should not be there. hunted: skins and a muted string, faster the hotter it gets. after: one tired piece, once.
+#include "desk.h"
+#include "../mission/mission.h"
+#include "../ui/ui.h"
+#include <cstdio>
+namespace snd {
+struct Key { const char* name; int semi; }; // semitones from C0
+static const Key GTR[] = {{"mu_gtr_D2", 26}, {"mu_gtr_A2", 33}, {"mu_gtr_D3", 38}, {"mu_gtr_G3", 43}, {"mu_gtr_A3", 45}, {"mu_gtr_D4", 50}}, CEL[] = {{"mu_cel_D2", 26}, {"mu_cel_A2", 33}, {"mu_cel_D3", 38}, {"mu_cel_F3", 41}, {"mu_cel_A3", 45}}, PNO[] = {{"mu_pno_D3", 38}, {"mu_pno_A3", 45}, {"mu_pno_D4", 50}, {"mu_pno_F4", 53}};
+struct Note { f32 wait /* beats after the last one */; int semi; f32 hard; };
+static const Note CALM[6][8] = {{{0, 26, .9f}, {1, 33, .6f}, {1, 38, .7f}, {1.5f, 41, .6f}, {.5f, 40, .5f}, {2, 38, .7f}, {2, 33, .5f}, {}}, {{0, 38, .7f}, {1, 45, .6f}, {.5f, 43, .5f}, {1.5f, 41, .6f}, {1, 38, .5f}, {2, 36, .5f}, {2, 26, .8f}, {}}, {{0, 33, .7f}, {1, 40, .5f}, {1, 43, .6f}, {2, 45, .6f}, {1.5f, 50, .5f}, {2.5f, 38, .5f}, {}, {}}, {{0, 26, .8f}, {2, 38, .5f}, {.5f, 40, .45f}, {.5f, 41, .55f}, {1, 45, .6f}, {2, 43, .5f}, {3, 38, .5f}, {}}, {{0, 31, .8f}, {1, 38, .5f}, {1, 43, .5f}, {1, 47, .55f}, {2, 45, .5f}, {3, 26, .7f}, {.06f, 33, .5f}, {.06f, 38, .4f}}, {{0, 50, .5f}, {2, 48, .45f}, {1, 45, .5f}, {2, 41, .45f}, {1, 43, .45f}, {3, 38, .5f}, {}, {}}};
+static const Note AFTER[] = {{0, 38, .6f}, {2, 45, .5f}, {2, 53, .6f}, {3, 52, .5f}, {1, 50, .5f}, {3, 45, .5f}, {2, 48, .45f}, {3, 47, .45f}, {2, 43, .5f}, {4, 38, .55f}, {.1f, 50, .4f}, {4, 53, .4f}, {3, 50, .35f}};
+enum Mood { Off, Calm, Watched, Hunted, After }; static Mood mood; static f64 clock_, t, until, nextBeat; static f32 heat = .4f, bedG; static u32 step_; static int lastPhrase = -1; static bool done; static Keep bed; static const char* bedName; static f64 stung; static mission::Phase phaseWas; static u32 legsWas; static Alarm alarmWas;
+static Voice mu(const char* n, f32 db, f32 g = 1, f32 delay = 0, f32 pitch = 1, f32 vary = 0) { Play p; p.inHead = true; p.bus = 2; p.db = db; p.gain = g; p.delay = delay; p.pitch = pitch; p.vary = vary; return play(n, p); }
+template <size_t N> static void note(const Key (&set)[N], int semi, f32 db, f32 g, f32 delay) { const Key* b = &set[0]; for (auto& k : set) if (std::abs(k.semi - semi) < std::abs(b->semi - semi)) b = &k; mu(b->name, db, g, delay, std::pow(2.f, f32(semi - b->semi) / 12)); } // the nearest recorded string, bent by a few semitones
+static void setBed(const char* n, f32 g) { if (bedName != n) { bed.off(4); bedName = n; bedG = 0; } if (n) { bedG += (g - bedG) * .008f; bed.play(n, {}, {}, bedG * lin(-9), 1, {}, 2); } }
+static void change(Mood m) { if (m == mood) return; Mood was = mood; mood = m; step_ = 0; done = false; f64 n = clock_; if (m == Hunted) { mu("mu_swell", -24, .8f); t = n + .9; nextBeat = 0; } else if (m == Watched) { t = n + R.range(3, 7); until = n + R.range(50, 80); } else if (m == Calm) t = n + (was == Off ? R.range(4, 9) : R.range(25, 50)); else if (m == After) t = n + 3; }
+static void sting(const char* n) { if (clock_ - stung < 3) return; stung = clock_; mu(n, !strcmp(n, "sting_seen") ? -25.f : -23.f); }
+static void calm() {
+    setBed(nullptr, 0); if (clock_ < t) return; int i = (int)R.below(6); if (i == lastPhrase) i = (i + 1) % 6; lastPhrase = i; f32 beat = R.range(.86f, 1.02f), soft = R.range(.75f, 1), at = .2f; if (R.chance(.16f)) mu("mu_slide", -29, .8f, .4f); else for (auto& q : CALM[i]) { if (q.semi == 0) break; at += q.wait * beat * R.range(.97f, 1.05f); note(GTR, q.semi, -28, q.hard * soft * R.range(.9f, 1.1f), at); }
+    if (R.chance(.35f)) mu(R.chance(.5f) ? "mu_har_A5" : "mu_har_D6", -37, 1, at + beat * 1.5f); if (R.chance(.3f)) note(CEL, R.chance(.6f) ? 26 : 33, -34, 1, std::max(.2f, at - beat * 3)); step_++; t = clock_ + at + (step_ % 3 == 0 ? R.range(70, 150) : R.range(5, 22)); // two or three phrases, then the woods have the word
+}
+static void watched() {
+    if (clock_ > until) { setBed("mu_bed_watch", 0); if (clock_ > until + 25) until = clock_ + R.range(40, 70); } else setBed("mu_bed_watch", .35f + heat * .4f); if (clock_ < t) return; f32 r = R.f(); static const int LOW[4] = {26, 26, 27, 33};
+    if (r < .3f) note(CEL, LOW[R.below(4)], -31, R.range(.7f, 1), 0); else if (r < .5f) mu(R.chance(.6f) ? "mu_trem_D3" : "mu_trem_A3", -34); else if (r < .66f) mu(R.chance(.5f) ? "mu_har_Eb6" : "mu_har_D6", -38); else if (r < .82f) { int n = 3 + (int)R.below(3); f32 a = 0; for (int i = 0; i < n; i++) { mu("mu_tick", -37, .6f + f32(i) * .1f, a); a += R.range(.62f, .66f); } } else { note(CEL, 38, -34, 1, 0); note(CEL, 39, -36, 1, 1.6f); } t = clock_ + R.range(6, 17) * (1.3f - heat * .6f);
+}
+static struct { f32 drum, tick, pluck; } bar[8]; static const char* stab; static bool rest;
+static void hunted() { // 3 + 3 + 2, 84 to 104 beats a minute. What plays is dealt anew every bar; at low heat most of the bar is empty
+    setBed("mu_bed_hunt", .5f + heat * .5f); if (clock_ < t) return; if (nextBeat < clock_) nextBeat = clock_ + .08; f64 e = 60 / (84. + heat * 20) / 2; while (nextBeat < clock_ + .25) { u32 i = step_ % 8; if (!i) { for (int k = 0; k < 8; k++) { bool s = k == 0 || k == 3 || k == 6; bar[k].drum = s ? (k == 0 ? 1 : .72f) * (R.chance(.5f + heat * .5f) ? 1.f : 0.f) : R.chance(heat * .25f) ? .35f : 0; bar[k].tick = R.chance(.25f + heat * .5f) ? .4f + (s ? .4f : 0) : 0; bar[k].pluck = R.chance((s ? .5f : .28f) * heat) ? .6f : 0; } static const char* ST[5] = {"mu_stab_D2", "mu_stab_D2", "mu_stab_F2", "mu_stab_Eb2", "mu_stab_A2"}; stab = R.chance(.12f + heat * .22f) ? ST[R.below(5)] : nullptr; rest = R.chance(.14f * (1.2f - heat)); }
+        f32 d = f32(nextBeat - clock_); auto& b = bar[i]; if (!rest) { if (b.drum > 0) mu("mu_drum", -25, b.drum * (.6f + heat * .5f), d, 1, .015f); if (b.tick > 0) mu("mu_tick", -34, b.tick, d + R.f() * .006f); if (b.pluck > 0) mu("mu_plk_D2", -30, b.pluck, d, i == 6 && R.chance(.3f) ? 1.0595f : 1.f); if (!i && stab) mu(stab, -26, 1, d); } step_++; nextBeat += e; }
+}
+static void after() { setBed("mu_bed_calm", done && clock_ > t + 34 ? 0 : .35f); if (clock_ < t || done) return; done = true; f32 a = .2f; for (auto& q : AFTER) { a += q.wait * .92f * R.range(.97f, 1.06f); note(PNO, q.semi, -27, q.hard * R.range(.92f, 1.06f), a); } note(CEL, 26, -32, 1, 6); note(CEL, 33, -33, 1, 14); note(CEL, 41, -34, 1, 21); }
+void startMusic() { mood = Off; t = until = nextBeat = 0; clock_ = 0; bed = {}; bedName = nullptr; bedG = 0; stung = -9; step_ = 0; done = false; phaseWas = mission::now().phase; legsWas = mission::now().legs; alarmWas = W.alarm; heat = .4f; }
+void stepMusic(f32 dt) {
+    clock_ += dt; auto& m = mission::now(); if (W.alarm != alarmWas) { if (W.alarm >= Alarm::Hunt && alarmWas < Alarm::Hunt) sting("sting_seen"); alarmWas = W.alarm; } if (m.legs != legsWas) { if (m.legs & ~legsWas) sting("sting_done"); legsWas = m.legs; } if (m.phase != phaseWas) { if (m.phase == mission::Phase::Down) sting("sting_night"); if (m.phase == mission::Phase::Lost || m.phase == mission::Phase::Held) sting("sting_lost"); phaseWas = m.phase; }
+    f32 want = W.alarm == Alarm::Loud ? 1.f : W.alarm == Alarm::Hunt ? .55f : .3f; heat += (want - heat) * std::min(1.f, dt * .3f); using P = mission::Phase; change(m.phase == P::Won || m.phase == P::Lost || m.phase == P::Held ? After : W.alarm >= Alarm::Hunt ? Hunted : W.alarm >= Alarm::Ask ? Watched : Calm);
+    if (mood == Calm) calm(); else if (mood == Watched) watched(); else if (mood == Hunted) hunted(); else if (mood == After) after(); else setBed(nullptr, 0);
+}
+}

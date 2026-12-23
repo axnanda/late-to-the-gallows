@@ -1,0 +1,5 @@
+*.cmake.log
+*.pack
+__pycache__/
+build/
+vkd3d-proton.cache*
