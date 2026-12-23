@@ -158,7 +158,7 @@ static void openFill() {
 }
 static void sendFill() { if (!fillAlloc) return; HR(fillList->Close()); ID3D12CommandList* ls[] = {fillList}; cq->ExecuteCommandLists(1, ls); HR(cq->Signal(cfence, ++cfenceNow)); fillAllocs.push_back({fillAlloc, cfenceNow}); fillAlloc = nullptr; if (stage) { stage->fence = cfenceNow; stage = nullptr; } u64 done = cfence->GetCompletedValue(); for (size_t i = 0; i < bigStages.size();) { if (!bigStages[i].second) bigStages[i].second = cfenceNow; if (bigStages[i].second <= done) { bigStages[i].first->Release(); bigStages.erase(bigStages.begin() + (long)i); } else i++; } }
 static u32 fillAge;
-void flushFills() { std::lock_guard l(fillMx); if (!cq) return; sendFill(); if (++fillAge == 600 && !stages.empty()) { u64 done = cfence->GetCompletedValue(); size_t n = std::erase_if(stages, [&](Stage* s) { if (s->fence > done) return false; s->r->Release(); delete s; return true; }); LOG("graphics: %u loading blocks given back", (u32)n); } }
+void flushFills() { std::lock_guard l(fillMx); if (!cq) return; sendFill(); if (++fillAge == 1200 && !stages.empty()) { u64 done = cfence->GetCompletedValue(); size_t n = std::erase_if(stages, [&](Stage* s) { if (s->fence > done) return false; s->r->Release(); delete s; return true; }); LOG("graphics: %u loading blocks given back", (u32)n); } }
 struct Room { ID3D12Resource* r; u8* p; u64 at; };
 static Room room(u64 size) { // under fillMx
     openFill(); if (size > STAGE / 2) { auto* r = committed(D3D12_HEAP_TYPE_UPLOAD, bufDesc(size), D3D12_RESOURCE_STATE_GENERIC_READ); u8* p; HR(r->Map(0, nullptr, (void**)&p)); bigStages.push_back({r, 0}); return {r, p, 0}; }
@@ -200,7 +200,8 @@ static Pso add(PsoRec* r) { u32 id; bool more = false; { u64 n = 0; for (auto& s
     { std::lock_guard l(mx); if (psos.capacity() < 512) psos.reserve(512); CHECK(psos.size() < 512, "far too many pipelines"); psos.push_back(r); id = u32(psos.size() - 1); psoQueue.push_back(r); if (psoThreads < 2) psoThreads++, more = true; } if (more) jobs::later(buildAll); return {id}; }
 Pso pso(const GfxDesc& d) { auto* r = new PsoRec; r->g = d; r->vs = d.vs; r->ps = d.ps ? d.ps : ""; r->name = d.name ? d.name : d.ps ? d.ps : d.vs; return add(r); }
 Pso pso(const char* cs) { auto* r = new PsoRec; r->cs = true; r->name = cs; return add(r); }
-u32 pipelinesWanted() { return u32(psos.size() - 1); } u32 pipelinesReady() { return psoReady; } void waitForPipelines() { while (psoReady < pipelinesWanted()) std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+u32 pipelinesWanted() { return u32(psos.size() - 1); } u32 pipelinesReady() { return psoReady; } static Pso pClear; void startPipes() { if (!pClear) pClear = pso("clear.cs"); }   // the ones this layer needs itself
+void waitForPipelines() { while (psoReady < pipelinesWanted()) std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
 std::vector<const char*> refused() { std::vector<const char*> v; std::lock_guard l(mx); for (auto* p : psos) if (p && p->broken) v.push_back(p->name.c_str()); return v; }
 std::vector<PsoTime> slowestPipelines(u32 n) { std::vector<PsoTime> v; for (auto* p : psos) if (p) v.push_back({p->name.c_str(), p->ms}); std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.ms > b.ms; }); if (v.size() > n) v.resize(n); return v; }
 
@@ -235,7 +236,7 @@ void Cmd::targets(std::initializer_list<Tex> color, Tex depth, u32 slice, bool r
 }
 void Cmd::clear(Tex t, u32 slice) { clear(t, desc(t).clear, slice); }
 void Cmd::clear(Tex t, V4 c, u32 slice) { if (desc(t).use & Depth) { to(t, St::Depth); barriers(); l->ClearDepthStencilView(at(dsvs, dsvOf(t, slice, false), stepDsv), D3D12_CLEAR_FLAG_DEPTH, c.x, 0, 0, nullptr); } else { to(t, St::Target); barriers(); l->ClearRenderTargetView(at(rtvs, rtvOf(t, 0, slice), stepRtv), &c.x, 0, nullptr); } }
-void Cmd::clearBuf(Buf b, u32 v) { static Pso p = pso("clear.cs"); to(b, St::Write); use(p); struct { u32 uav, words, value, pad; } k{uav(b), u32(desc(b).size / 4), v, 0}; push(k); dispatch((k.words + 255) / 256 > 65535 ? 65535 : (k.words + 255) / 256); again(b); }
+void Cmd::clearBuf(Buf b, u32 v) { startPipes(); to(b, St::Write); use(pClear); struct { u32 uav, words, value, pad; } k{uav(b), u32(desc(b).size / 4), v, 0}; push(k); dispatch((k.words + 255) / 256 > 65535 ? 65535 : (k.words + 255) / 256); again(b); }
 void Cmd::viewport(f32 x, f32 y, f32 w, f32 h, f32 a, f32 b) { D3D12_VIEWPORT v{x, y, w, h, a, b}; l->RSSetViewports(1, &v); } void Cmd::scissor(i32 x, i32 y, i32 w, i32 h) { D3D12_RECT r{x, y, x + w, y + h}; l->RSSetScissorRects(1, &r); }
 static bool csNow;
 void Cmd::use(Pso p) { ASSERT(p.id); PsoRec* r = psos[p.id]; ID3D12PipelineState* s = r->p.load(std::memory_order_acquire); if (!s && !r->broken.load(std::memory_order_acquire)) { WARN("pipeline %s is wanted before it is ready", r->name.c_str()); while (!(s = r->p.load(std::memory_order_acquire)) && !r->broken.load(std::memory_order_acquire)) std::this_thread::sleep_for(std::chrono::milliseconds(1)); } csNow = r->cs; skipNow = !s; if (!s) return; if (psoBound != p.id) { l->SetPipelineState(s); psoBound = p.id; } if (!r->cs) l->IASetPrimitiveTopology(r->g.points ? D3D_PRIMITIVE_TOPOLOGY_POINTLIST : r->g.lines ? D3D_PRIMITIVE_TOPOLOGY_LINELIST : D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST); }
@@ -267,7 +268,7 @@ Cmd& begin() {
 }
 void end() {
     Tex b = backBuffer(); if (b) cmd.to(b, St::Common); cmd.barriers(); cmd.end(); CHECK(passStack.empty(), "a pass was not ended"); if (F->nStamps) list->ResolveQueryData(stampHeap, D3D12_QUERY_TYPE_TIMESTAMP, u32(F - frames) * STAMPS, F->nStamps, F->stamps, 0);
-    HR(list->Close()); ID3D12CommandList* ls[] = {list}; q->ExecuteCommandLists(1, ls); if (surface) surface->present(); HR(q->Signal(fence, ++fenceNow)); F->fence = fenceNow; frameNo++;
+    HR(list->Close()); flushFills(); if (cfenceNow) HR(q->Wait(cfence, cfenceNow)); /* what this picture filled is there before it is drawn */ ID3D12CommandList* ls[] = {list}; q->ExecuteCommandLists(1, ls); if (surface) surface->present(); HR(q->Signal(fence, ++fenceNow)); F->fence = fenceNow; frameNo++;
 }
 const std::vector<Time>& times() { return lastTimes; } f32 frameMs() { return lastMs; }
 void readBack(Cmd& c, Buf b, u64 o, u32 n, void (*f)(void*, std::span<const u8>), void* who) { u32 a = (F->backAt + 15) & ~15u; if (a + n > BACK) { WARN("too much to read back in one frame"); return; } c.to(b, St::CopyFrom); c.barriers(); c.l->CopyBufferRegion(F->back, a, B(b).r, o, n); F->backAt = a + n; F->backs.push_back({f, who, a, n}); }

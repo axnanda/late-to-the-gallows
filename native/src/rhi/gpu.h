@@ -53,7 +53,7 @@ enum class Cmp : u8 { Off, GreaterEqual, Equal, Always, Greater, LessEqual };   
 struct GfxDesc { const char* vs = nullptr; const char* ps = nullptr; Fmt rt[8] = {}; Fmt ds = Fmt::None; Cmp depth = Cmp::GreaterEqual; bool depthWrite = true; Cull cull = Cull::Back; Blend blend[8] = {}; f32 slopeBias = 0; i32 bias = 0; bool lines = false, points = false, wire = false, clipDepth = true; u8 mask = 15; const char* name = nullptr; bool rows = false /* the vertex shader gets  uint row : ROW  out of the buffer given with c.rows(): one number per instance, counted from firstInstance */; };
 Pso pso(const GfxDesc& d);                                         // vs, ps: names of files in shaders/, without ending: "forest.vs" -> pack "shader/forest.vs"
 Pso pso(const char* cs);                                           // a compute shader
-void waitForPipelines(); u32 pipelinesWanted(); u32 pipelinesReady();
+void waitForPipelines(); void startPipes(); u32 pipelinesWanted(); u32 pipelinesReady();
 struct PsoTime { const char* name; f32 ms; }; std::vector<PsoTime> slowestPipelines(u32 n); std::vector<const char*> refused();   // those that the driver did not take: they draw nothing
 
 // ---- memory that lives for this frame only: constants, instance lists, vertices of the interface

@@ -14,7 +14,7 @@ constexpr u32 LINES[] = {1440, 1332, 1224, 1080, 900}; static u32 step = 2; stat
 Options& options() { return O; } const View& view() { return V; } Shots& shots() { return S; } bool loading() { return false; } FrameCB& constants() { return K; } void setExposure(f32 e) { if (e > 0 && std::isfinite(e)) wantExposure = e; }
 static bool madePipes(void (*f)()) { u32 n = pipelinesWanted(); f(); return pipelinesWanted() > n; }
 void start() {
-    hasLand = madePipes(land::startDraw); forest::startDraw(); hasSky = madePipes(sky::startDraw); fx::startDraw(); hasPost = madePipes(post::startDraw); ui::startDraw(); scene::startDraw(); light::start(); (void)hasSky;
+    startPipes(); hasLand = madePipes(land::startDraw); forest::startDraw(); hasSky = madePipes(sky::startDraw); fx::startDraw(); hasPost = madePipes(post::startDraw); ui::startDraw(); scene::startDraw(); light::start(); (void)hasSky;
     GfxDesc g; g.vs = "light_plain.vs"; g.ps = "light_plain.ps"; g.rt[0] = Fmt::RGBA8; g.rt[1] = Fmt::RGB10A2; g.rt[2] = Fmt::RGBA8; g.rt[3] = Fmt::RG16f; g.rt[4] = Fmt::RGBA16f; g.ds = Fmt::D32; g.cull = Cull::None; g.name = "plain"; plain = !hasLand || plat::option("plain") != "";
     if (plain) { pGround = pso(g); GfxDesc s; s.vs = "light_plain.vs"; s.ds = light::fmtSun; s.cull = Cull::None; s.slopeBias = -1.5f; s.bias = -1; s.clipDepth = false; s.name = "plain sun"; pGroundSun = pso(s); }
     GfxDesc e; e.vs = "full.vs"; e.ps = "light_end.ps"; e.rt[0] = screen().x ? desc(backBuffer()).fmt : Fmt::RGB10A2; e.depth = Cmp::Off; e.depthWrite = false; e.cull = Cull::None; e.name = "end"; pEnd = pso(e);

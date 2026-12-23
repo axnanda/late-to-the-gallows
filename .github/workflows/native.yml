@@ -10,6 +10,10 @@ on:
         type: choice
         default: windows-latest
         options: [windows-latest, windows-2022]
+      packs:
+        description: Number of an earlier run whose cooked data is taken again (only when neither data nor assets have changed)
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -33,18 +37,28 @@ jobs:
           path: ~/cook-cache
           key: cook-${{ hashFiles('native/tools/cook*.py', 'native/tools/lf.py', 'native/tools/*.cpp', 'native/data/**') }}-${{ hashFiles('assets/**') }}
           restore-keys: cook-
+      - name: Take the data of an earlier run
+        if: inputs.packs != ''
+        uses: actions/cache/restore@v5
+        with:
+          path: packs
+          key: packs-${{ inputs.packs }}-1
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
       - name: Compile shaders, cook the packs
         id: cook
+        timeout-minutes: 20
         working-directory: native
         env:
           COOK_CACHE: /home/runner/cook-cache
         run: |
           set -o pipefail; mkdir -p ~/cook-cache ~/packs ~/ext
-          python -m pip install --quiet numpy pillow scipy lz4 etcpak
-          command -v ffmpeg > /dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg > /dev/null; }
-          bash tools/fetch.sh ~/ext dxc
+          timeout 100 python -m pip install --quiet numpy pillow scipy lz4 etcpak || timeout 200 python -m pip install --quiet numpy pillow scipy lz4 etcpak
+          command -v ffmpeg > /dev/null || ls ../packs/*.pack > /dev/null 2>&1 || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg > /dev/null; }
+          timeout 240 bash tools/fetch.sh ~/ext dxc || timeout 240 bash tools/fetch.sh ~/ext dxc
           python tools/shaders.py ~/made --dxc="$HOME/ext/dxc/bin/dxc"
           python tools/pack.py ~/packs/z-shaders.pack ~/made
+          if ls ../packs/*.pack > /dev/null 2>&1; then rm -f ../packs/z-shaders.pack; mv ../packs/*.pack ~/packs/; ls -l ~/packs/*.pack; echo "bad=0" >> "$GITHUB_OUTPUT"; echo 'Data of an earlier run, shaders new' >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
           # A part that cannot be cooked does not stop the Windows machine, so that one run shows all errors; the last step here turns the run red.
           bad=0; python tools/cook.py ~/packs --assets=../assets --data=data --jobs=4 --loud 2>&1 | tee ~/cook.log || bad=1; echo "bad=$bad" >> "$GITHUB_OUTPUT"
           if [ $bad = 1 ]; then { echo '**Some data could not be made; the game shows grey boxes in its place:**'; echo '```'; grep -A12 ERROR ~/cook.log | head -80 || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; fi

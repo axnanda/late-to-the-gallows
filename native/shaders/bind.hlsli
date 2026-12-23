@@ -14,10 +14,9 @@
  "StaticSampler(s2, filter=FILTER_MIN_MAG_MIP_POINT, addressU=TEXTURE_ADDRESS_CLAMP, addressV=TEXTURE_ADDRESS_CLAMP, addressW=TEXTURE_ADDRESS_CLAMP)," \
  "StaticSampler(s3, filter=FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT, comparisonFunc=COMPARISON_GREATER_EQUAL, addressU=TEXTURE_ADDRESS_BORDER, addressV=TEXTURE_ADDRESS_BORDER, addressW=TEXTURE_ADDRESS_BORDER, borderColor=STATIC_BORDER_COLOR_OPAQUE_BLACK)," \
  "StaticSampler(s4, filter=FILTER_MIN_MAG_MIP_LINEAR)," \
- "StaticSampler(s5, filter=FILTER_ANISOTROPIC, maxAnisotropy=4, addressU=TEXTURE_ADDRESS_CLAMP, addressV=TEXTURE_ADDRESS_CLAMP, addressW=TEXTURE_ADDRESS_CLAMP)," \
- "StaticSampler(s6, filter=FILTER_MINIMUM_MIN_MAG_LINEAR_MIP_POINT, addressU=TEXTURE_ADDRESS_CLAMP, addressV=TEXTURE_ADDRESS_CLAMP, addressW=TEXTURE_ADDRESS_CLAMP)"
+ "StaticSampler(s5, filter=FILTER_ANISOTROPIC, maxAnisotropy=4, addressU=TEXTURE_ADDRESS_CLAMP, addressV=TEXTURE_ADDRESS_CLAMP, addressW=TEXTURE_ADDRESS_CLAMP)"
 Texture2D<float4> T2[] : register(t0, space1); Texture3D<float4> T3[] : register(t0, space2); TextureCube<float4> TC[] : register(t0, space3); Texture2DArray<float4> TA[] : register(t0, space4); ByteAddressBuffer BB[] : register(t0, space5); Texture2D<uint4> TU[] : register(t0, space6);
 RWTexture2D<float4> W2[] : register(u0, space1); RWTexture3D<float4> W3[] : register(u0, space2); RWTexture2DArray<float4> WA[] : register(u0, space3); RWByteAddressBuffer WB[] : register(u0, space4); RWTexture2D<uint4> WU[] : register(u0, space5);
-SamplerState sWrap : register(s0) /* 8x, for surfaces; .8 of a mip sharper, because 1224 lines are drawn for a screen of 2160 (log2 of the share) */; SamplerState sClamp : register(s1); SamplerState sPoint : register(s2); SamplerComparisonState sShadow : register(s3) /* 1 = lit; depth is reversed */; SamplerState sWrapSoft : register(s4) /* plain trilinear */; SamplerState sClampSharp : register(s5); SamplerState sMin : register(s6) /* smallest of four: farthest depth */;
+SamplerState sWrap : register(s0) /* 8x, for surfaces; .8 of a mip sharper, because 1224 lines are drawn for a screen of 2160 (log2 of the share) */; SamplerState sClamp : register(s1); SamplerState sPoint : register(s2); SamplerComparisonState sShadow : register(s3) /* 1 = lit; depth is reversed */; SamplerState sWrapSoft : register(s4) /* plain trilinear */; SamplerState sClampSharp : register(s5);
 #define NU(i) NonUniformResourceIndex(i)   // needed when the number differs between pixels or instances of one draw
 #endif

@@ -55,7 +55,7 @@ static void refresh() { // plants that fell or were set on the ground again
 }
 // ---- which plant in which level. `reach`: metres at which a level ends for this plant
 struct Want { V3 eye; f32 d0, d1, d2, scale; const Frustum* f; bool sun; u32 least; bool picturesOnly; f32 minSize; };
-struct Pick { u32 bucket, entry; };
+namespace { struct Pick { u32 bucket, entry; }; }
 static void choose(const Plant& p, u32 id, const Want& w, std::vector<Pick>& out) {
     if (((p.c >> 16) & Gone)) return; u32 k = (p.b >> 16) & 255; auto& K = kinds[k]; f32 H = K.H * p.s, R = std::max(K.R * p.s, H * .3f); Sphere ball{p.p + V3{0, H * .5f, 0}, std::max(R, H * .5f) * 1.15f}; if (!w.f->sees(ball)) return;
     f32 d = dist(ball.p, w.eye) * w.scale, a, b, c; bool low = k >= 29; if (low) { c = k >= 46 ? (K.R > 4 ? 130.f : 80.f) : std::min(120.f, 40 + 18 * H); a = c * .17f; b = c * .5f; } else { f32 z = clampf(H / 18, .45f, 1.35f); a = w.d0 * z; b = w.d1 * z; c = w.d2 * z; }
