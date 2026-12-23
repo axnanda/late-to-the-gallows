@@ -11,5 +11,6 @@ f32 silence(V3 p);                                                    // 0..1: h
 const char* reason(V3 p, f32 r);                                      // is there something innocent near p that explains a noise or a warm spot? "deer", "hens", "crows"; null = nothing
 void warm(V3 p, f32 r, std::vector<V3>& out);                         // warm bodies that are nobody's: for heat eyes of machines and heat glasses
 void scare(V3 p, f32 r);                                              // everything within r is off
+bool drive(V3 to, V3 near_you, f32 r, V3& at);                         // the nearest calm herd within r of near_you runs, and it runs towards `to`; at = where it stood
 bool openHens(bool open); bool hensOut();                             // the hen house by the barn
 }

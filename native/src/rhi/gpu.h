@@ -53,6 +53,7 @@ enum class Cmp : u8 { Off, GreaterEqual, Equal, Always, Greater, LessEqual };   
 struct GfxDesc { const char* vs = nullptr; const char* ps = nullptr; Fmt rt[8] = {}; Fmt ds = Fmt::None; Cmp depth = Cmp::GreaterEqual; bool depthWrite = true; Cull cull = Cull::Back; Blend blend[8] = {}; f32 slopeBias = 0; i32 bias = 0; bool lines = false, points = false, wire = false, clipDepth = true; u8 mask = 15; const char* name = nullptr; bool rows = false /* the vertex shader gets  uint row : ROW  out of the buffer given with c.rows(): one number per instance, counted from firstInstance */; };
 Pso pso(const GfxDesc& d);                                         // vs, ps: names of files in shaders/, without ending: "forest.vs" -> pack "shader/forest.vs"
 Pso pso(const char* cs);                                           // a compute shader
+u32 remake(bool (*changed)(const std::string&));                  // tools (--live): makes pipelines again whose shader files have changed
 void waitForPipelines(); void startPipes(); u32 pipelinesWanted(); u32 pipelinesReady();
 struct PsoTime { const char* name; f32 ms; }; std::vector<PsoTime> slowestPipelines(u32 n); std::vector<const char*> refused();   // those that the driver did not take: they draw nothing
 
@@ -99,7 +100,9 @@ struct DrawRow { u32 indices, instances, firstIndex; i32 baseVertex; u32 firstIn
 Cmd& begin(); void end(); u64 frameNumber();
 struct Pass : NoCopy { Cmd& c; Pass(Cmd& c, const char* n) : c(c) { c.begin(n); } ~Pass() { c.end(); } };
 #define GPU_PASS(c, name) gpu::Pass LF_CAT(gpass_, __LINE__)(c, name)
-struct Time { const char* name; u32 depth; f32 ms, avg, worst; };    // worst: of the last 120 frames
+void noIndirect();                                                     // from now on indirect draws and runs are left out with a warning: no console has shown yet that it can do them (scene, when it culls on the processor)
+struct Work { u32 draws, points /* indices and vertices sent, in thousands when shown */, runs /* of compute shaders */, stops /* places where the chip waits for itself */, changes /* of state, inside these */; };   // the same on every machine: tools/speed.sh compares them
+struct Time { const char* name; u32 depth; f32 ms, avg, worst, cpu = 0 /* ms the main thread took to record it, smoothed */; Work work{}; };    // worst: of the last 120 frames
 const std::vector<Time>& times(); f32 frameMs();                      // the whole frame on the chip
 // Reads a small buffer or a picture back, a few frames later: tests, exposure, picking. The function is called on the main thread.
 void readBack(Cmd& c, Buf b, u64 at, u32 size, void (*f)(void*, std::span<const u8>), void* who);

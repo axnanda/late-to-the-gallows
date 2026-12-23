@@ -7,6 +7,7 @@
 #include "../core/jobs.h"
 #include "../core/log.h"
 #include "../core/pack.h"
+#include "../core/here.h"
 #include "../probe/probe.h"
 #include "../rhi/d3d.h"
 #include "../rhi/gpu.h"
@@ -17,10 +18,13 @@
 #include <map>
 #include <sstream>
 #include <thread>
+#include <csignal>
+#include <execinfo.h>
+#include <unistd.h>
 #include <zlib.h>
 static std::map<std::string, std::string> opts; static plat::Info inf; static bool over;
 namespace plat {
-const Info& info() { return inf; } void rumble(const Rumble&) {} void quit() { over = true; } void status(const char*, f32) {}
+const Info& info() { return inf; } void rumble(const Rumble&) {} void quit() { over = !opts.count("monkey"); /* it presses "leave" too */ } void status(const char*, f32) {}
 u64 memoryUsed() { FILE* f = fopen("/proc/self/statm", "r"); long a = 0, b = 0; if (f) { if (fscanf(f, "%ld %ld", &a, &b) != 2) b = 0; fclose(f); } return u64(b) * 4096; } u64 memoryLimit() { return 5120ull << 20; }
 std::string option(const char* n, const char* o) { auto i = opts.find(n); return i == opts.end() ? o : i->second; }
 void askText(const char*, const std::string& now, void (*done)(void*, const std::string&), void* who) { done(who, option("text", now.c_str())); }
@@ -32,8 +36,13 @@ static bool png(const std::string& path, u32 w, u32 h, const u8* rgba) {
     fwrite("\x89PNG\r\n\x1a\n", 1, 8, f); u8 h13[13]; be(h13, w); be(h13 + 4, h); h13[8] = 8; h13[9] = 2; h13[10] = h13[11] = h13[12] = 0; part("IHDR", h13, 13); part("IDAT", z.data(), (u32)n); part("IEND", nullptr, 0); return fclose(f) == 0;
 }
 struct Off : gpu::Surface { gpu::Tex t[3]; ID3D12Resource* r[3]{}; u32 n = 0; ID3D12Resource* back(u32 i) override { return r[i]; } u32 current() override { return n % count; } void present() override { n++; } };
+// A fall says where: the part of the step, the pass, and the calls as offsets (tools/calls.sh turns them into lines)
+static void fell(int sig) { signal(sig, SIG_DFL); fflush(stdout); char t[400]; int n = snprintf(t, sizeof t, "CRASH: signal %d%s; step \"%s\", pass \"%s\", scene %u\nCALLS:\n", sig, jobs::isMain() ? " on the main thread" : "", here::part.load(), here::pass.load(), here::scene.load()); if (n > 0 && write(2, t, (size_t)n)) {} void* a[48]; int k = backtrace(a, 48); backtrace_symbols_fd(a, k, 2); raise(sig); }
 struct Step { f64 at; std::vector<std::string> w; };
 int main(int argc, char** argv) {
+#if !defined(LF_SAN_address) && !defined(LF_SAN_thread)
+    { void* a[2]; backtrace(a, 2); for (int s : {SIGSEGV, SIGABRT, SIGFPE, SIGILL, SIGBUS}) signal(s, fell); }
+#endif
     for (int i = 1; i < argc; i++) { std::string a = argv[i]; if (a.rfind("--", 0)) continue; auto e = a.find('='); opts[a.substr(2, e == a.npos ? a.npos : e - 2)] = e == a.npos ? "1" : a.substr(e + 1); }
     auto slash = [](std::string s) { return s.empty() || s.back() == '/' ? s : s + "/"; }; inf.data = slash(plat::option("data", ".")); inf.write = slash(plat::option("write", "/tmp/livefree")); inf.machine = "test machine"; std::filesystem::create_directories(inf.write); lg::open(inf.write + "log.txt");
     inf.threads = std::min(6u, std::max(2u, std::thread::hardware_concurrency())); pack::open(inf.data); jobs::start(u32(std::stoi(plat::option("workers", std::to_string(inf.threads - 1).c_str()))));
@@ -42,12 +51,19 @@ int main(int argc, char** argv) {
     std::vector<Step> script; if (auto p = plat::option("script"); !p.empty()) { std::vector<u8> b; CHECK(readFile(p, b), "%s", p.c_str()); std::istringstream f(std::string(b.begin(), b.end())); std::string l; while (std::getline(f, l)) { std::istringstream g(l); Step t; std::string w; if (!(g >> t.at)) continue; while (g >> w) t.w.push_back(w); script.push_back(t); } }
     static const std::map<std::string, u32> names{{"A", PadA}, {"B", PadB}, {"X", PadX}, {"Y", PadY}, {"Up", PadUp}, {"Down", PadDown}, {"Left", PadLeft}, {"Right", PadRight}, {"LB", PadLB}, {"RB", PadRB}, {"L3", PadL3}, {"R3", PadR3}, {"Menu", PadMenu}, {"View", PadView}};
     static const std::map<std::string, u8> keyNames{{"Esc", KeyEsc}, {"Tab", KeyTab}, {"Enter", KeyEnter}, {"Shift", KeyShift}, {"Ctrl", KeyCtrl}, {"Alt", KeyAlt}, {"Space", KeySpace}, {"MouseL", KeyMouseL}, {"MouseR", KeyMouseR}, {"Up", KeyUp}, {"Down", KeyDown}, {"Left", KeyLeft}, {"Right", KeyRight}};
-    bool probing = plat::option("probe") == "1"; if (probing) probe::start(); else app::start(); Input in; in.pad.on = true; f64 dt = std::stod(plat::option("dt", "0.016666667")), t = 0; long frames = std::stol(plat::option("frames", plat::option("bot").empty() ? "60" : "99999999")), from = std::stol(plat::option("from", "0")), every = std::stol(plat::option("every", "0")); size_t at = 0; std::string shot = plat::option("shot"), wav = plat::option("wav"); std::vector<f32> heard, piece; f64 soundDue = 0;
+    bool probing = plat::option("probe") == "1"; if (probing) probe::start(); else app::start(); Input in; in.pad.on = true; f64 dt = std::stod(plat::option("dt", "0.016666667")), t = 0; long frames = std::stol(plat::option("frames", plat::option("bot").empty() && plat::option("monkey").empty() ? "60" : "99999999")), from = std::stol(plat::option("from", "0")), every = std::stol(plat::option("every", "0")); if (!plat::option("monkey").empty()) frames = long(std::stod(plat::option("minutes", "10")) * 60 / dt); size_t at = 0; std::string shot = plat::option("shot"), wav = plat::option("wav"); std::vector<f32> heard, piece; f64 soundDue = 0;
     auto save = [&](std::string path) { u32 i = (s.n + s.count - 1) % s.count; gpu::setSurface(&s); auto num = [&](u32 k) { u32 keep = s.n; s.n = k; gpu::Tex b = gpu::backBuffer(); s.n = keep; return b; }; auto px = gpu::readNow(num(i)); if (!png(path, s.w, s.h, px.data())) WARN("cannot write %s", path.c_str()); else LOG("saved %s", path.c_str()); };
     struct Place { std::string shot; long n; f32 hour; std::vector<std::string> o; }; std::vector<Place> places; if (auto p = plat::option("places"); !p.empty()) { std::vector<u8> b; CHECK(readFile(p, b), "%s", p.c_str()); std::istringstream f(std::string(b.begin(), b.end())); std::string l, w; while (std::getline(f, l)) { std::istringstream g(l); Place q; if (!(g >> q.shot >> q.n >> q.hour)) continue; while (g >> w) q.o.push_back(w); places.push_back(q); } frames = 1 << 30; }
     size_t placeAt = 0; long placeK = 0;
+    // --live=FOLDER (with --places): stays loaded after its pictures and waits for more. FOLDER/go: lines  =name value  (options) and lines of --places; shaders that have changed in FOLDER/shader are taken over. FOLDER/done says ready. Ends after five idle minutes. tools/live.sh does the rest
+    const std::string live = plat::option("live"); static std::filesystem::file_time_type since = std::filesystem::file_time_type::clock::now(); static std::string liveAt; liveAt = live;
+    auto nextPlaces = [&] { namespace fs = std::filesystem; std::error_code e; { std::vector<u8> one{'1'}; writeFile(live + "/done", one); } f64 from = clk::now(); while (!fs::exists(live + "/go", e)) { if (clk::now() - from > 300) return false; std::this_thread::sleep_for(std::chrono::milliseconds(100)); }
+        std::vector<u8> b; readFile(live + "/go", b); fs::remove(live + "/go", e); places.clear(); placeAt = 0; std::istringstream f(std::string(b.begin(), b.end())); std::string l, w; while (std::getline(f, l)) { std::istringstream g(l); if (l[0] == '=') { std::string v; g >> w; std::getline(g >> std::ws, v); opts[w.substr(1)] = v; continue; } Place q; if (!(g >> q.shot >> q.n >> q.hour)) continue; while (g >> w) q.o.push_back(w); places.push_back(q); }
+        auto now = fs::file_time_type::clock::now(); u32 n = gpu::remake([](const std::string& s) { std::error_code x; auto t = std::filesystem::last_write_time(liveAt + "/shader/" + s, x); return !x && t > since; }); since = now; LOG("live: %u pipelines made again, %u places", n, (u32)places.size()); return !places.empty(); };
+    // --soundthread=1 (always with --monkey): the sound is mixed on a thread of its own as on the console, a piece of 10 ms about every millisecond, and thrown away. So the checkers of memory and threads see what a shot does to it
+    std::atomic<bool> quiet{false}; std::thread ears; if (!probing && wav.empty() && plat::option("soundthread", plat::option("monkey").empty() ? "0" : "1") == "1") ears = std::thread([&] { static f32 out[960]; u32 bad = 0, n = 0; f64 slowest = 0; for (; !quiet; n++) { memset(out, 0, sizeof out); f64 a = clk::now(); app::sound(out, 480); slowest = std::max(slowest, clk::now() - a); for (f32 v : out) if (!(std::fabs(v) < 1e6f)) { if (bad++ < 5) WARN("sound: a piece without numbers in it"); break; } std::this_thread::sleep_for(std::chrono::milliseconds(1)); } LOG("sound: %u pieces of 10 ms, %u without numbers, slowest %.2f ms", n, bad, slowest * 1e3); });
     f64 began = clk::now(); long k = 0; for (; k < frames && !over; k++) {
-        if (!places.empty() && game::running()) { auto& q = places[placeAt]; if (placeK == q.n - 1) { auto a = q.shot; a.insert(a.size() - 4, "-1"); save(a); } if (placeK == q.n) { save(q.shot); placeK = 0; if (++placeAt == places.size()) break; } if (placeK == 0) { auto& r = places[placeAt]; opts.erase("cam"); opts.erase("by"); for (auto& o : r.o) if (auto e = o.find('='); e != o.npos) opts[o.substr(0, e)] = o.substr(e + 1); W.hour = r.hour; sky::setWeather(W.weather, 0); } placeK++; }
+        if (!places.empty() && game::running()) { auto& q = places[placeAt]; if (placeK == q.n - 1) { auto a = q.shot; a.insert(a.size() - 4, "-1"); save(a); } if (placeK == q.n) { save(q.shot); placeK = 0; if (++placeAt == places.size()) { if (live.empty() || !nextPlaces()) break; } } if (placeK == 0) { auto& r = places[placeAt]; opts.erase("cam"); opts.erase("by"); for (auto& o : r.o) if (auto e = o.find('='); e != o.npos) opts[o.substr(0, e)] = o.substr(e + 1); W.hour = r.hour; sky::setWeather(W.weather, 0); } placeK++; }
         in.mouse = {}; in.typed.clear(); in.wheel = 0;
         for (; at < script.size() && script[at].at <= t; at++) { auto& w = script[at].w; if (w.empty()) continue; auto num = [&](size_t i) { return i < w.size() ? std::stof(w[i]) : 0.f; }; if (w[0] == "quit") over = true; else if (w[0] == "L") in.pad.l = {num(1), num(2)}; else if (w[0] == "R") in.pad.r = {num(1), num(2)}; else if (w[0] == "LT") in.pad.lt = num(1); else if (w[0] == "RT") in.pad.rt = num(1); else if (w[0] == "mouse") in.mouse = {num(1), num(2)}; else if (w[0] == "type") { for (size_t i = 1; i < w.size(); i++) in.typed += (i > 1 ? " " : "") + w[i]; }
             else if (w[0][0] == '+' || w[0][0] == '-') { bool d = w[0][0] == '+'; std::string n = w[0].substr(1); if (!n.rfind("key:", 0)) { n = n.substr(4); auto f = keyNames.find(n); in.keys[f != keyNames.end() ? f->second : (u8)n[0]] = d; in.padLast = false; } else if (auto f = names.find(n); f != names.end()) in.pad.buttons = d ? in.pad.buttons | f->second : in.pad.buttons & ~f->second; else WARN("script: %s?", n.c_str()); } else WARN("script: %s?", w[0].c_str()); }
@@ -57,5 +73,5 @@ int main(int argc, char** argv) {
     }
     f64 took = clk::now() - began; if (gfx && !shot.empty()) save(shot);
     if (!wav.empty()) { FILE* f = fopen(wav.c_str(), "wb"); if (f) { u32 n = u32(heard.size() * 2); u32 h[11] = {0x46464952, 36 + n, 0x45564157, 0x20746d66, 16, 0x00020001, 48000, 192000, 0x00100004, 0x61746164, n}; fwrite(h, 4, 11, f); for (f32 v : heard) { i16 s16 = i16(clampf(v, -1, 1) * 32767); fwrite(&s16, 2, 1, f); } fclose(f); } }
-    if (!probing) app::stop(); if (gfx) gpu::stop(); LOG("%ld pictures in %.2f s (%.1f ms each)", k, took, k ? took * 1000 / f64(k) : 0.); jobs::stop(); lg::flush(); fflush(stdout); std::_Exit(0);
+    quiet = true; if (ears.joinable()) ears.join(); if (!probing) app::stop(); if (gfx) gpu::stop(); LOG("%ld pictures in %.2f s (%.1f ms each)", k, took, k ? took * 1000 / f64(k) : 0.); jobs::stop(); lg::flush(); fflush(stdout); std::_Exit(0);
 }

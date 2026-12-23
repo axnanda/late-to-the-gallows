@@ -10,12 +10,13 @@ static const float E1 = .5 - 2 / (3 * PI), E2 = 2.0 / 3 - 28 / (15 * PI);
 float eonE(float mu, float r) { float m = 1 - mu; return (1 + r * m * (.0571085289 + m * (.491881867 + m * (-.332181442 + m * .0714429953)))) / (1 + E1 * r); }
 float3 eon(float3 c, float r, float nl, float nv, float lv) { float af = 1 / (1 + E1 * r), s = lv - nl * nv; s = s > 0 ? s / max(max(nl, nv), 1e-3) : s; float ea = af * (1 + E2 * r); float3 ms = c * c * ea / (1 - c * (1 - ea)); return (c * af * (1 + r * s) + ms * max(1e-7, 1 - eonE(nv, r)) * max(1e-7, 1 - eonE(nl, r)) / max(1e-7, 1 - ea)) / PI; }
 // A surface made ready once per pixel, then used for every light
-struct Lit { float3 n, v, diff /* what is scattered, without mirror and metal */, f0, thruColor, comp; float nv, rough, a, a2, thru, soft, mir; uint kind; };
+struct Lit { float3 n, v, diff /* what is scattered, without mirror and metal */, f0, thruColor, comp; float nv, rough, a, a2, thru, soft, mir; uint kind; float3 bounce; /* light from what is near (light_near.cs), nits like the other light of lightAround; x < 0: not known, then bright corners are guessed */ };
 Lit ready(Surf s, float3 v) {
-    Lit o; o.n = s.n; o.v = v; o.kind = s.kind; o.thru = s.thru; float w = s.wet, film = saturate(w * 1.5 - .5); float3 c = s.color * lerp(1, .5 + .25 * s.color, w * (1 - s.metal));   // water in the pores darkens and deepens the colour (J. Lekner, M. Dorf 1988)
+    Lit o; o.n = s.n; o.v = v; o.kind = s.kind; o.thru = s.thru; o.bounce = -1; float w = s.wet, film = saturate(w * 1.5 - .5); float3 c = s.color * lerp(1, .5 + .25 * s.color, w * (1 - s.metal));   // water in the pores darkens and deepens the colour (J. Lekner, M. Dorf 1988)
     o.rough = lerp(s.rough, min(s.rough, .16), max(film, w * .35)); o.a = max(sq(o.rough), .002); o.a2 = o.a * o.a; o.nv = abs(dot(s.n, v)) + 1e-4; o.f0 = lerp(lerp(.04, .022, film).xxx, s.color, s.metal); if (s.kind == 2 && s.thru > 0) o.f0 = .028; o.diff = c * (1 - s.metal);
     float2 ab = envAB(o.rough, min(o.nv, 1)); o.comp = 1 + o.f0 * (1 / max(ab.x + ab.y, .05) - 1); o.diff *= 1 - (o.f0 * ab.x + ab.y) * .8; o.thruColor = c * float3(.95, .9, .55); o.soft = 0;
-    o.mir = lerp(1, .12, smoothstep(.5, .85, o.rough) * (1 - s.metal)); return o;   // earth, litter, bark and cloth are heaps of grains and threads, not one rough skin: they swallow nearly all of the mirror. Without this, dry grass towards a low sun mirrors 9 times what it scatters and looks like wet clay
+    o.mir = lerp(1, .12, smoothstep(.5, .85, o.rough) * (1 - s.metal)); if (s.kind == 1) o.mir *= .22; return o;   // a spray of leaves is drawn as one plane but stands at all angles: as one mirror towards a low sun it went white
+      // earth, litter, bark and cloth are heaps of grains and threads, not one rough skin: they swallow nearly all of the mirror. Without this, dry grass towards a low sun mirrors 9 times what it scatters and looks like wet clay
 }
 // light of e lux from L (towards the light); shade = share that arrives
 float3 lightFrom(Lit s, float3 L, float3 e, float shade) {
@@ -30,6 +31,6 @@ float3 skyFrom(float3 d) { float t = d.y * .5 + .5; return lerp(skyDown.rgb, sky
 float3 aoColor(float ao, float3 c) { float3 a = 2.0404 * c - .3324, b = -4.7951 * c + .6417, d = 2.7552 * c + .6903; return max(ao, ((ao * a + b) * ao + d) * ao); }   // J. Jimenez et al. 2016: light bounces about in bright corners
 float specOccl(float nv, float ao, float rough) { return saturate(pow(nv + ao, exp2(-16 * rough - 1)) - 1 + ao); }   // S. Lagarde 2014
 float3 lightAround(Lit s, float ao, float3 irr /* nits, mean from the side of n */, float3 irrBack, float3 mirror /* nits from the mirror direction */) {
-    float2 ab = envAB(s.rough, min(s.nv, 1)); float3 r = s.diff * irr * aoColor(ao, s.diff); if (s.kind == 1) r += s.thruColor * s.thru * irrBack * ao; return r + s.mir * mirror * (s.f0 * ab.x + ab.y) * s.comp * specOccl(min(s.nv, 1), ao, s.rough);
+    float2 ab = envAB(s.rough, min(s.nv, 1)); float3 r = s.bounce.x < 0 ? s.diff * irr * aoColor(ao, s.diff) : s.diff * (irr * ao + s.bounce); if (s.kind == 1) r += s.thruColor * s.thru * irrBack * ao; return r + s.mir * mirror * (s.f0 * ab.x + ab.y) * s.comp * specOccl(min(s.nv, 1), ao, s.rough);
 }
 #endif

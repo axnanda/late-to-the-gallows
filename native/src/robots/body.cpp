@@ -203,7 +203,7 @@ void fall(Doll& d, Type t, const Ctl& c, V3 v, V3 kick) {
 bool tumble(Doll& d, Type t, f32 dt, Ground H, f32& thud) {
     const Sticks& S = sticks(t); bool hand = t == Type::Hand; u32 n = hand ? 15 : 14; const f32* rad = hand ? RAD_H : RAD_D; f32 h = 1.f / 120, fast = 0; thud = 0; d.t += dt; u32 loops = std::max(1u, (u32)(dt * 120 + .5f));
     for (u32 q = 0; q < loops; q++) {
-        for (u32 i = 0; i < n; i++) { V3 v = (d.p[i] - d.o[i]) * .9995f; d.o[i] = d.p[i]; d.p[i] += v; d.p[i].y -= 9.81f * h * h; }
+        for (u32 i = 0; i < n; i++) { V3 v = (d.p[i] - d.o[i]) * .9995f; if (f32 l = len(v); l > 25 * h) v *= 25 * h / l; d.o[i] = d.p[i]; d.p[i] += v; d.p[i].y -= 9.81f * h * h; }
         for (u32 it = 0; it < 6; it++) {
             for (u32 k = 0; k < S.n; k++) { const Stick& s = S.s[k]; V3 e = d.p[s.b] - d.p[s.a]; f32 l = std::max(1e-5f, len(e)), w = l < s.lo ? s.lo : l > s.hi ? s.hi : 0; if (w == 0) continue; V3 m = e * ((l - w) / l * .5f); d.p[s.a] += m; d.p[s.b] -= m; }
             if (it & 1) continue; for (u32 i = 0; i < n; i++) { V3& p = d.p[i]; f32 g = H(p.x, p.z, p.y) + rad[i]; if (p.y >= g) continue; V3& o = d.o[i]; f32 deep = g - p.y, vy = (o.y - p.y) / h; p.y = g; if (vy > 1.4f && it == 0) thud = std::max(thud, clampf(vy / 5)); f32 f = clampf(.35f + deep * 20, 0, .8f); o.x += (p.x - o.x) * f; o.z += (p.z - o.z) * f; o.y = p.y; }

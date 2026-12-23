@@ -27,7 +27,7 @@ V3 ground(f32 x, f32 z) { return {x, land::height(x, z), z}; }
 V3 spotOr(const char* name, V3 mine, f32 most) { auto* s = farm::spot(name); if (!s) return mine; if (sq(s->at.x - mine.x) + sq(s->at.z - mine.z) > most * most) { WARN("mission: spot %s is %.0f m from where the design has it", name, std::sqrt(sq(s->at.x - mine.x) + sq(s->at.z - mine.z))); } return s->at; }
 static i32 look[8]; static const char* names[8]; static u32 looked;
 bool fallen(const char* n) { for (u32 i = 0; i < looked; i++) if (names[i] == n) return look[i] >= 0 && !farm::standing((u32)look[i]); if (looked == 8) return false; names[looked] = n; look[looked++] = farm::structure(n); return false; }
-void feeds() { if (farm::power(farm::Feed::Line) != S.grid) farm::power(farm::Feed::Line, S.grid); if (farm::power(farm::Feed::Generator) != S.generator) farm::power(farm::Feed::Generator, S.generator); bool b = S.mastBattery > 0 && !S.power; if (farm::power(farm::Feed::Battery) != b) farm::power(farm::Feed::Battery, b); }
+void feeds() { bool line = S.grid && X.dim <= 0; if (farm::power(farm::Feed::Line) != line) farm::power(farm::Feed::Line, line); if (farm::power(farm::Feed::Generator) != S.generator) farm::power(farm::Feed::Generator, S.generator); bool b = S.mastBattery > 0 && !S.power; if (farm::power(farm::Feed::Battery) != b) farm::power(farm::Feed::Battery, b); }
 void farmStart() { looked = 0; }
 #else
 V3 spotOr(const char*, V3 mine, f32) { return mine; } bool fallen(const char*) { return false; } void feeds() {} void farmStart() {}
@@ -53,5 +53,6 @@ static const Sky skies[] = {
 static u32 kind; static bool turned; const char* forecast() { return skies[kind].says; }
 void weatherStart(u32 seed) { kind = hash32(seed, 77) % 4; if (seed == 1) kind = 1 /* the first evening ever: low sun, everything wet, wind to move with */; turned = false; sky::setWeather(skies[kind].now, 0); }
 void weatherStep() { f32 h = W.hour < 12 ? W.hour + 24 : W.hour; if (!turned && h >= skies[kind].at) { turned = true; sky::setWeather(skies[kind].later, 180); } }
+Weather evening() { return turned ? skies[kind].later : skies[kind].now; }
 void weatherSave(Out& o) { o.put(kind); o.put(turned); } void weatherLoad(In& i) { kind = i.get<u32>() % 4; turned = i.get<bool>(); }
 }

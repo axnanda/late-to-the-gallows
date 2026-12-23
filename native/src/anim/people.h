@@ -7,6 +7,7 @@
 #include "anim.h"
 #include "../game/world.h"
 #include "../render/draw.h"
+#include <string>
 namespace people {
 using Who = u32;                                                       // 0 = nobody. A handle stays valid until drop
 void start(); void step(); void show(f32 part);                        // game.cpp and app.cpp call these
@@ -30,5 +31,7 @@ struct Outfit { std::string head = "beanie", top = "wool", legs = "canvas", feet
 void build(Who w, f32 height, f32 muscle /* 0..1 */, f32 fat /* 0..1 */);
 void view(Who w, bool first, const Pose& camera);                      // from player::show(): the last word before the picture; the arms are bent again for this very camera
 draw::Obj handsObj(Who w);
+void noArms(Who w, bool on);                                            // his arms are not drawn (the eye is at a telescope); their shadow stays
+std::string sheet(Who w);                                              // one line per drawn piece: name of the model, 12 numbers per bone; for tools/look_hands.py
 enum Bone : i32 { Pelvis, Spine, Spine1, Spine2, Neck, Head, ClavL, ArmL, ForeL, HandL, ClavR, ArmR, ForeR, HandR, ThighL, CalfL, FootL, ToeL, ThighR, CalfR, FootR, ToeR, Jaw, EyeL, EyeR, LidL, LidR, FingersL = 27, FingersR = 42, Bones = 57 };
 }

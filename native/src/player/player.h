@@ -36,7 +36,7 @@ void spend(f32 breath); void warm(f32 degrees); void soak(f32 wet); void smear(f
 void rumble(f32 low, f32 high, f32 lt, f32 rt, f32 seconds);          // everybody's knocks go through here, the strongest wins
 bool lamp() /* his hand lamp burns */; bool gunOut() /* something that looks like a weapon is in his hands */; f32 bodyYaw() /* where his body looks: from behind it goes its own way */;
 bool tending(); const std::string& saying();                          // one line about the body when it changes: "Left leg, spurting. Strap it."
-f32 fell() /* m/s of the last landing, one step */; bool indoors(); V3 marked() /* what the middle of the picture is on */; bool behind() /* the picture is from behind him now */;
+f32 fell() /* m/s of the last landing, one step */; bool indoors(); V3 marked() /* what the middle of the picture is on */; bool behind() /* the picture is from behind him now */; bool canClimb(), climbsNow();   // for the line that names the button
 struct Options { f32 fov = 90 /* degrees across, 16:9 */, shake = 1, bend = 1, blur = 1, rumble = 1, padSpeed = 2.6f, mouseSpeed = .0022f; bool bodyCam = false, invert = false, holdAim = true; }; Options& options();   // ui sets them
 struct Traits { f32 kg, tall, wide, run, walk, crouch, crawl, windSecs, restSecs, sway, recoil, noise, seen, cold, work, reach /* highest edge he climbs */, strong, blood, breath; }; const Traits& traits(); Traits traitsOf(const Build& b, f32 loadKg);   // what a body and a load make of him: for the mirror and the board
 }

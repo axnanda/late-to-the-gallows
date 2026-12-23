@@ -3,6 +3,7 @@
 #define LF_BODY 1
 #endif
 #include "kit.h"
+#include "../tales/gear.h"
 #include "../core/log.h"
 #include "../guns/guns.h"
 #include "../hack/hack.h"
@@ -68,7 +69,7 @@ static void hands(f32 dt) { // what the hands could do now: one line; the list o
 static void weapon(f32 dt) { // what is in the magazine: only for the moments you would look at it
     auto& r = guns::mine(); const guns::Spec* s = guns::held(); static f32 whyShow; static u8 whyWas; u8 why = r.jammed ? 3 : r.why; if (why && (why != whyWas || C.fireA.pressed)) whyShow = 1.8f; whyWas = why; f32 x = W_ - 96 - set().hudSafe * 60, y = H_ - 150;
     if (whyShow > 0 && s) { whyShow -= dt; static const char* w[] = {"", "Too heavy to fire standing. Rest it.", "Empty", "Jammed", "No room for the barrel", "Too hot"}; f32 a = clampf(whyShow * 3), z = 29 * set().textSize; const char* t = w[std::min<u8>(whyWas ? whyWas : 0, 5)]; V2 m = measure(t, z); if (*t) { shadow({x - m.x, y - 52, m.x, m.y}, {0, 0, 0, .45f * a}, 20); text({x, y - 52}, t, z, a_(INK, a), Font::Body, Align::Right); } }
-    static u8 leftWas; static f32 leftShow; if (r.left != leftWas) leftWas = r.left, leftShow = 2.4f; if (leftShow > 0) { leftShow -= dt; static const char* n[] = {"Frag", "Flash", "Smoke", "Fire bottle", "Stone", "Charge", "Trigger", "Mine"}; if (r.left < 8) { char t[48]; u32 c = r.pouch[r.left]; if (r.left == guns::Stone || r.left == 6) snprintf(t, sizeof t, "%s", n[r.left]); else snprintf(t, sizeof t, "%s, %u", n[r.left], c); f32 a = clampf(leftShow * 2.5f); V2 m = measure(t, 29); f32 lx = 96 + set().hudSafe * 60; shadow({lx, H_ - 94, m.x + 60, m.y}, {0, 0, 0, .4f * a}, 20); hint({lx, H_ - 94}, Btn::RB, t, 29, a); } }
+    static u8 leftWas; static f32 leftShow; if (r.left != leftWas) leftWas = r.left, leftShow = 2.4f; if (gear::now() >= 0) leftShow = 0; if (leftShow > 0) { leftShow -= dt; static const char* n[] = {"Frag", "Flash", "Smoke", "Fire bottle", "Stone", "Charge", "Trigger", "Mine"}; if (r.left < 8) { char t[48]; u32 c = r.pouch[r.left]; if (r.left == guns::Stone || r.left == 6) snprintf(t, sizeof t, "%s", n[r.left]); else snprintf(t, sizeof t, "%s, %u", n[r.left], c); f32 a = clampf(leftShow * 2.5f); V2 m = measure(t, 29); f32 lx = 96 + set().hudSafe * 60; shadow({lx, H_ - 94, m.x + 60, m.y}, {0, 0, 0, .4f * a}, 20); hint({lx, H_ - 94}, Btn::RB, t, 29, a); } }
     if (!s || r.now > 2) { gunShow = 0; slotWas = r.now; return; } auto& c = r.slot[r.now]; if (r.now != slotWas || c.spare != spareWas || r.doing == guns::Doing::Reload || (c.inMag == 0 && magWas)) gunShow = 2.6f; if (C.hands.down && C.hands.held > .25f && player::offers().empty()) gunShow = std::max(gunShow, .6f); slotWas = r.now; spareWas = c.spare; magWas = c.inMag; if (gunShow <= 0) return; gunShow -= dt;
     f32 a = clampf(gunShow * 2.5f); char t[24], u_[96]; snprintf(t, sizeof t, "%u", c.inMag); auto* l = guns::heldLoad(); snprintf(u_, sizeof u_, "%u more%s%s", c.spare, l && s->load.size() > 1 ? ", " : "", l && s->load.size() > 1 ? l->name : ""); V2 n = measure(u_, 26); shadow({x - 260, y, 260, 84}, {0, 0, 0, .42f * a}, 26); text({x - n.x - 18, y - 8}, t, 44, a_(c.inMag ? INK : meaning(BAD), a), Font::Mono, Align::Right); text({x, y + 14}, u_, 26, a_(DIM, a), Font::Body, Align::Right); text({x, y + 50}, s->name.c_str(), 26, a_(DIM, a), Font::Body, Align::Right);
 }
@@ -88,7 +89,7 @@ void subtitles() {
         text({x, y}, v.who.c_str(), z, a_({.80f, .77f, .68f, 1}, a), Font::Bold); text({x + n.x, y}, v.text.c_str(), z, a_(INK, a), Font::Body, Align::Left, 1000); }
 }
 void hud() {
-    f32 dt = N.dt; auto& me = player::me(); if (hack::deck().hand) { hack::drawLines(); hack::drawWrist(96 + set().hudSafe * 60, H_ - 420, 440, 300); } noticing(dt); if (!me.dead) { hands(dt); weapon(dt); body(dt); glass(); }
+    f32 dt = N.dt; auto& me = player::me(); if (hack::deck().hand) { hack::drawLines(); hack::drawWrist(96 + set().hudSafe * 60, H_ - 420, 440, 300); } noticing(dt); if (!me.dead) { hands(dt); weapon(dt); body(dt); glass(); gearHud(dt); coach(dt); }
     for (auto& p : pain) if (p.t > 0) { f32 a = -PI / 2 - p.yaw; arcSoft(MID, RING - 60, a, .26f, 12, a_(meaning(BAD), p.t * p.t * .85f), .24f); }
     if (me.third && me.aiming > .1f) { rect({MID.x - 2.5f, MID.y - 2.5f, 5, 5}, a_(INK, .85f * me.aiming), 2.5f); frame({MID.x - 3.5f, MID.y - 3.5f, 7, 7}, {0, 0, 0, .4f * me.aiming}, 1, 3.5f); }
     if (hitShow > 0) { f32 a = hitShow * .42f, r0 = 9, r1 = 9 + 5 * hitShow; for (int i = 0; i < 2; i++) { f32 s = i ? 1.f : -1.f; line({MID.x + s * r0, MID.y + r0}, {MID.x + s * r1, MID.y + r1}, 2, a_(INK, a)); if (hitHard > 0) line({MID.x + s * r0, MID.y - r0}, {MID.x + s * r1, MID.y - r1}, 2, a_(INK, a)); } }

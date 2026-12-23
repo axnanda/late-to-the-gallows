@@ -1,5 +1,6 @@
 // Two men who meet stop and talk; one alone is on the phone. Half of it is only October. The other half is true and can be used: a tip counts as learned when you have heard it to the end.
 #include "inner.h"
+#include "gear.h"
 #include "../fx/fx.h"
 #include "../hack/hack.h"
 #include "../matter/matter.h"
@@ -44,7 +45,7 @@ void talksStep() {
     if (K.alone >= 0) { const char* s = K.line < 2 ? ALONE[K.alone][K.line] : nullptr; if (!s) return finish(false); say(a->id, a->p + V3{0, 1.6f, 0}, s); K.wait = W.time + seconds(s) + 2.5; K.line++; return; }
     auto& t = TALKS[K.talk]; if (K.line >= 5 || !t.l[K.line].text) { if (K.parts && K.parts * 4 >= K.said * 3) { K.heard++; if (t.tip && !knows(t.id)) { note(std::string(t.tip) + (std::string_view(t.id) == "word" ? std::string(" It is ") + word() + "." : ""), 1, a->p); learn(t.id); } } return finish(false); }
     auto& l = t.l[K.line++]; auto* m = l.who ? b : a; const char* s = l.text; if (strchr(s, '{')) { std::string x = s; for (auto [k, v] : {std::pair<const char*, const char*>{"{w}", word()}, {"{o}", (l.who ? a : b)->name ? (l.who ? a : b)->name : "man"}}) if (size_t i = x.find(k); i != x.npos) x.replace(i, 3, v); s = keep(x); }
-    V3 mouth = m->p + V3{0, 1.6f, 0}; say(m->id, mouth, s); f32 d = dist(mouth, P.p + V3{0, P.eye, 0}); K.said++; if (d < 24 * (1 - .6f * snd::masking(P.p)) * (1 - .8f * clampf(P.deaf))) K.parts++; K.wait = W.time + seconds(s) + .3;
+    V3 mouth = m->p + V3{0, 1.6f, 0}; say(m->id, mouth, s); f32 d = dist(mouth, P.p + V3{0, P.eye, 0}); K.said++; if (d < 24 * (1 - .6f * snd::masking(P.p)) * (1 - .8f * clampf(P.deaf)) || gear::hears(mouth)) K.parts++; K.wait = W.time + seconds(s) + .3;
 }
 void talksSave(::Out& o) { o.put(K); } void talksLoad(In& i) { K = i.get<Now>(); tick = 0; }
 }

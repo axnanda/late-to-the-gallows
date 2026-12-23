@@ -58,7 +58,7 @@ Doll doll(std::span<const DollBone> sk, const Pose& root, std::span<const Pose> 
     // joints: frames taken at rest, written down in each body's own space
     for (u32 p = 1; p < d.parts; p++) {
         i32 up = d.part[p].parent; if (up < 0 || !d.part[p].body || !d.part[up].body) continue; u32 b = (u32)d.part[p].bone; Sort s = so[b]; auto inBody = [&](u32 part) { return inverse(rest[d.part[part].bone] * inverse(d.part[part].boneInBody)); }; Pose ia = inBody((u32)up), ib = inBody(p); V3 pin = rest[b].p; V3 dir = norm(Bq[p] - A[p], {0, -1, 0});
-        J::BodyID ids[2] = {J::BodyID(d.part[up].body.v), J::BodyID(d.part[p].body.v)}; J::BodyLockMultiWrite l(S.ps->GetBodyLockInterface(), ids, 2); J::TwoBodyConstraint* c;
+        J::BodyID ids[2] = {bodyId(d.part[up].body.v), bodyId(d.part[p].body.v)}; J::BodyLockMultiWrite l(S.ps->GetBodyLockInterface(), ids, 2); J::TwoBodyConstraint* c;
         if (s == Shin || s == LowerArm) { V3 updir = norm(Bq[up] - A[up], {0, -1, 0}); V3 bendTo = s == Shin ? -fwd : fwd; V3 ax = norm(cross(updir, bendTo), right); f32 bent = std::asin(clampf(dot(cross(updir, dir), ax), -1, 1)); V3 nn = norm(cross(ax, V3{.37f, .61f, .23f}));
             J::HingeConstraintSettings h; h.SetEmbedded(); h.mSpace = J::EConstraintSpace::LocalToBodyCOM; h.mPoint1 = to(ia * pin); h.mPoint2 = to(ib * pin); h.mHingeAxis1 = to(rot(ia.q, ax)); h.mHingeAxis2 = to(rot(ib.q, ax)); h.mNormalAxis1 = to(rot(ia.q, nn)); h.mNormalAxis2 = to(rot(ib.q, nn)); h.mLimitsMin = clampf(-bent - .02f, -PI, 0); h.mLimitsMax = clampf((s == Shin ? 2.4f : 2.5f) - bent, 0, PI); h.mMaxFrictionTorque = 3 * k * k; c = h.Create(*l.GetBody(0), *l.GetBody(1));
         } else {

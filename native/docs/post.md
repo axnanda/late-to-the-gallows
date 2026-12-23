@@ -21,9 +21,9 @@ Why it is quick on RDNA 2: groups of 8 x 8 (one wave of 64), one store per lane 
 Rounding: the chip cuts off when it stores small floats. History rounds by chance (blue noise), glare to the nearest step; otherwise a still picture gets darker every frame.
 
 ## The eye
-Measured: mean of the stops between the darkest 12 % and the brightest 8 %, the ground counts more than the sky. Into the light 63 % in .4 s; into the dark the pupil gives 1.2 stops in 1.5 s, the rest comes with a time of 10 s. A place of 1 nit is shown one stop darker than by day, moonlight 2.4. If the brightest fortieth of the picture lies more than 2.6 stops over 1, half of the excess is taken back: windows and sky are not blown without reason. Exposure happens on the chip in the same picture; the processor gets it two or three pictures later (`post::exposure()`) only to keep the numbers of the HDR picture in range.
+Measured: mean of the stops between the darkest 12 % and the brightest 8 %, the ground counts more than the sky. Into the light 63 % in .4 s; into the dark the pupil gives 1.2 stops in 1.5 s, the rest comes with a time of 10 s. A place of 1 nit is shown one stop darker than by day, moonlight 2. If the brightest fortieth of the picture lies more than 2.6 stops over 1, half of the excess is taken back: windows and sky are not blown without reason. Exposure happens on the chip in the same picture; the processor gets it two or three pictures later (`post::exposure()`) only to keep the numbers of the HDR picture in range.
 
-Local exposure: what lies in deep shade is lifted up to a third of the way to grey, what lies in the light is pressed by a quarter, each judged among what is about as bright (bilateral grid) and by the wide mean; only when bright and dark lie far apart; off at night.
+Local exposure: what lies in deep shade is lifted up to a third of the way to grey, what lies in the light is pressed by a quarter, each judged among what is about as bright (bilateral grid) and by the wide mean; only when bright and dark lie far apart; at night less than half.
 
 ## Sights
 `src/player/sights.cpp` says where the line of sight lies on every gun, `post_sight.ps` draws what a telescope shows, the dot is drawn by the interface so that it stays sharp.
@@ -37,6 +37,14 @@ Streaks of the open shutter take each pixel's own motion, not that of the neares
 
 ## The print
 l^a / (l^(a d) b + c) per layer, fitted to L* 2, 5, 17, 30, 50, 66, 82, 92, 95 for -4 to +4 stops (how a real camera falls and rises: `photo.md` of the first version). Each layer sees 12 % of the others before the curve, so bright colours go white the way film does; half of the turn of hue is taken back (evening sun does not become lemon yellow). Neutral: no tint in shade or light.
+
+Chosen again on 23 December against AgX (T. Sobotka) and a fit of ACES, both read as numbers: AgX lifts the blacks and needs a second look on top, the ACES fit ends within two L* of ours. So the curve stayed; what changed is less lift in deep shade, lights pressed by .40, a little more colour. The pale pictures came from the light, not from the print: the light grid did not know the trees yet (docs/frame.md).
+
+Single bright pixels: a point that stands alone no longer gets a lock in `prepare`, sharpening may only go 3 % of the room above the brightest neighbour, and a lone pixel under white is drawn towards its neighbours. Lamps and the sun on metal lie far over white and stay.
+
+Teeth on the edges of trunks while walking (every second row kept what stood there before, because no sample fell near it): while things move such a pixel takes a smooth picture of the nine samples with a least weight (`join3`). Test world, 384 x 216 from 256 x 144, no photograph round it: standing 45.4 -> 45.6 dB, quick turn 40.8 -> 41.3, walking 40.4 -> 40.8, teeth 1.09 -> .99 of what the truth has.
+
+Body camera: red and blue part a little towards the corners (2 reads more, only there).
 
 ## Tests
 `lf_tests post`: 384 x 216 from 256 x 144, a photograph all round, 26 twigs, a moving ball, something close: distance to the truth (36 samples a pixel). `LF_POST=folder` writes pictures, `LF_LOOKS=1` all looks, `LF_SWEEP=abc` tries the numbers of the upscaler, `LF_PANO=file` 4096 x 2048 RGBA16F.

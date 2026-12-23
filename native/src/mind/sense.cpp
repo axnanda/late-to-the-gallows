@@ -37,7 +37,7 @@ f32 earAt(V3 ear, f32 keen, const Heard& h) { // k of one sound at one ear
 }
 f32 hears(V3 ear, f32 keen, V3& where) { f32 best = 0; for (auto& h : loud) { f32 k = earAt(ear, keen, h); if (k > best) { best = k; where = h.at; } } return best; }
 f32 sees(Id who, V3 eye, V3 dir, const Sense& s) {
-    auto& P = B_; if (!P.on || P.visible <= 0) return 0; V3 to = P.mid - eye; f32 d = std::max(.3f, len(to)), vis = P.visible; if (P.car) vis = std::max(vis, 1.f) * 1.6f; if (s.night) vis = std::max(vis, .8f); f32 k = s.range * vis / d; if (k <= 1) return 0;
+    auto& P = B_; if (!P.on || P.visible <= 0) return 0; V3 to = P.mid - eye; f32 d = std::max(.3f, len(to)), vis = P.visible; if (P.car) vis = std::max(vis, 1.f) * 1.6f; if (s.night) { f32 flat_ = clampf(P.stance - 1) * clampf(1 - len(flat(P.v)) * 2); vis = std::max(vis, mix(.8f, .35f, flat_)); if (flat_ > 0) vis = std::min(vis, mix(9.f, .6f, flat_)); }   /* a lamp on somebody shows him; flat and still among leaves it slides over him */ f32 k = s.range * vis / d; if (k <= 1) return 0;
     f32 c = dot(norm(flat(to)), norm(flat(dir), {0, 0, -1})), half = s.fovDeg * PI / 360; if (d > 1.1f) { if (c < std::cos(half)) return 0; f32 a = std::acos(clampf(c, -1, 1)); if (a > half * .5f) k *= mix(1, .5f, (a / half - .5f) * 2); } if (k <= 1) return 0;
     f32 open = 1 - forest::cover(eye, P.mid); if (d < 2.2f) open = std::max(open, .7f); k *= open * (1 - fx::smokeBetween(eye, P.mid)); if (k <= 1) return 0; k *= 1 - sky::fogBetween(eye, P.mid); if (k <= 1) return 0;
     Id skip = P.car ? P.car : W.player; bool mid = phys::clear(eye, P.mid, who, skip), head = phys::clear(eye, P.head, who, skip); if (!mid && !head) return 0; if (!mid) k *= .55f; if (k <= 1) return 0; // only his head looks over the wall

@@ -4,6 +4,6 @@
 namespace matter {
 struct Adopt { Pose at; V3 half; Mat mat; f32 mass, joule; bool foot, pane, loose; u32 farm; }; struct AdoptBond { u32 a, b; f32 newton; V3 at; };
 void frameRoom(size_t nodes, size_t bonds); void frameAdopt(u32 building, const char* name, std::span<const Adopt> parts, std::span<const AdoptBond> bonds); void frameGuyed(u32 building); void frameTopple(u32 building, f32 foot /* height above which it breaks off */, V3 to);
-void frameBreakLoose(u32 building, const Pose& moved, V3 v, V3 at, V3 dir, f32 joule, Id by); void farmTake() /* once, as soon as the farm is there */; void farmReset(); void farmStep() /* mast, guy wires, cables */; void farmRemove(u32 part); u32 farmLook(u32 part) /* its material, NONE = unknown */; void farmLoose(i32 part, V3 at, V3 dir, f32 joule) /* a crate, a drum: breaks as a whole */;
+void frameBreakLoose(u32 building, const Pose& moved, V3 v, V3 at, V3 dir, f32 joule, Id by); void farmTake() /* once, as soon as the farm is there */; void farmReset(); void farmStep() /* mast, guy wires, cables */; void farmRemove(u32 part); u32 farmLook(u32 part) /* its material, NONE = unknown */; void farmDoorStruck(i32 part, V3 at, V3 dir, f32 joule, Id by, bool bullet) /* a lock gives way, a leaf flies open */; void farmLoose(i32 part, V3 at, V3 dir, f32 joule) /* a crate, a drum: breaks as a whole */;
 constexpr u32 BuildsPerStep = 10;                                      // pictures made in one step (each .05 to .2 ms): the longest queue of rubble must not make the step long
 }

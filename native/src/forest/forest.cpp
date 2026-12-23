@@ -25,7 +25,8 @@ void load() {
     S.floorKeep = pack::find("data/forest-floor.bin"); S.floor = S.floorKeep.bytes; S.plants.resize(rows.size() + dead.size()); T.resize(S.trees);
     // plants keep the order of the file (the ids of the trees) but the file is sorted by cell for both groups
     jobs::each((u32)rows.size(), 4096, [&](u32 from, u32 to) { for (u32 i = from; i < to; i++) { auto& r = rows[i]; auto& p = S.plants[i]; auto& v = S.variants[std::min<size_t>(r.variant, S.variants.size() - 1)]; f32 s = r.s / 8192.f, y = r.y / 64.f; p.p = {r.x / 31.25f, y, r.z / 31.25f}; p.s = s;
-        p.a = r.yaw | u32(r.girth) << 8 | u32(r.lean) << 16 | u32(r.dir) << 24; p.b = r.bow | u32(r.keep) << 8 | u32(r.variant) << 16; p.tint = r.red | u32(r.green) << 8 | u32(r.blue) << 16 | 255u << 24; p.c = (hash32(i) & 255) | 255u << 8 | u32(r.biome) << 24;
+        p.a = r.yaw | u32(r.girth) << 8 | u32(r.lean) << 16 | u32(r.dir) << 24; static const f32 LEFT[17] = {1, 1, 1, 1, .7f, .7f, .85f, .92f, .6f, .75f, 1, .9f, .6f, 1, .55f, .5f, 1};   // the place file stands at the 18th of October; a week of wind later maples and birches are nearly bare, oaks and young beeches hold on
+        p.b = r.bow | u32(r.keep * LEFT[std::min<u32>(r.species, 16)]) << 8 | u32(r.variant) << 16; p.tint = r.red | u32(r.green) << 8 | u32(r.blue) << 16 | 255u << 24; p.c = (hash32(i) & 255) | 255u << 8 | u32(r.biome) << 24;
         if (i < S.trees) { auto& t = T[i]; t = {}; t.id = i; t.p = p.p; t.radius = std::max(.03f, r.radius / 1000.f) * 1.05f; t.height = v.H * s; t.crown = v.R * s; t.kind = r.species; t.evergreen = r.species <= 3; t.standing = true; t.lean = r.lean / 255.f; } } });
     // logs, stumps, slash
     logs.clear(); for (u32 i = 0; i < dead.size(); i++) { auto& d = dead[i]; auto& p = S.plants[rows.size() + i]; f32 s = d.s / 8192.f, hh = d.h / 255.f, age = d.age / 255.f, moss = d.moss / 255.f, yaw = d.yaw * (TAU / 256); p.p = {d.x / 31.25f, d.y / 64.f, d.z / 31.25f}; p.s = s;

@@ -45,3 +45,8 @@ TEST("ui: the board gives what it shows: a gun in the long slot, a pouch, a heav
     l = keep; ui::close(); run(3);
 }
 #endif
+#include "../src/player/player.h"
+TEST("ui: a button is shown until it was used once, and a won evening is kept") {
+    fresh(); mission::leaveVan(); W.over = false; ui::close(); auto& s = ui::set(); auto was = s; s.hints = true; s.taught = 0; in = {}; W.time = 0; run(3); auto go = [&](int n) { for (int i = 0; i < n; i++) { W.time += 1. / 60; run(1); } }; go(420); u32 with = ui::quads(); s.taught = ~0u; go(40); EXPECT(with >= ui::quads() + 4); s.taught = 0;   // "Walk", with its sign
+    EXPECT(!(s.taught >> 7 & 1)); player::write().stance = 1; for (int i = 0; i < 3; i++) run(1); EXPECT(s.taught >> 7 & 1); player::write().stance = 0; s.taught = ~0u; for (int i = 0; i < 700; i++) { W.time += 1. / 60; run(1); } EXPECT(s.taught == ~0u); s = was; ui::keep();
+}

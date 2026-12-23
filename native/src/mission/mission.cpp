@@ -24,7 +24,8 @@ static void voice(bool on) { // the mast speaks, or not
     if (S.mast == on) return; S.mast = on; mind::mast(on); if (auto* n = relay()) { n->power = on; n->state = on ? mind::NodeState::Fine : mind::NodeState::Dead; for (auto& l : mind::links()) if ((l.a == n->id || l.b == n->id) && l.type == mind::LinkType::Radio) l.alive = on; }
     if (on) { S.legs &= ~u32(Mast); say("mast.back", true); } else { leg(Mast, X.t[TMast].dead ? "You felled the mast" : "The mast ran out of battery"); }
 }
-static void current(bool on) { if (S.power == on) return; S.power = on; for (auto& n : mind::nodes()) if ((n.kind == mind::NodeKind::Eye || n.kind == mind::NodeKind::Lamp || n.kind == mind::NodeKind::Gate) && flatDist(n.at, FARM) < 150) n.power = on; if (!on) leg(Power, "Their lights went out"); else if (S.legs & Power) { S.legs &= ~u32(Power); say("power.back"); } }
+static void current(bool on) { if (S.power == on) return; S.power = on; for (auto& n : mind::nodes()) if ((n.kind == mind::NodeKind::Eye || n.kind == mind::NodeKind::Lamp || n.kind == mind::NodeKind::Gate) && flatDist(n.at, FARM) < 150) n.power = on; if (X.dim > 0) return; if (!on) leg(Power, "Their lights went out"); else if (S.legs & Power) { S.legs &= ~u32(Power); say("power.back"); } }
+void flicker(f32 s) { if (S.grid && S.power && !S.generator && s > 0) { X.dim = std::min(s, 40.f); current(false); } }
 static void report(V3 at, f32 sure) { if (auto* n = relay(); n && S.mast) mind::tell({n->id, mind::Says::Fault, at, 8, sure, W.time, {}, 0, false}); }   // something of theirs stopped: a man with a tool box comes, no hunt
 void leg(u32 which, const char* how) { if (S.legs & which) return; S.legs |= which; ev::send(::Leg{which}); mark(Mark::Leg, player::me().p, how); X.how = how; if (S.phase != Phase::Van) game::askSave("leg"); LOG("leg %u: %s", which, how); }
 
@@ -123,7 +124,7 @@ static void count() {
     static const f32 thanks[] = {5, 10, 15}; for (u32 i = 0; i < 3; i++) if (S.hoursSigned >= COUNT - thanks[i]) once(20 + i, i == 0 ? "count.5" : i == 1 ? "count.10" : "count.15", true);
 }
 static void machines() {
-    if (X.genIn > 0 && (X.genIn -= W.dt) <= 0) { X.genIn = -1; if (!X.t[TGen].dead && !S.grid) S.generator = true; } if (S.grid) S.generator = false; current(S.grid || S.generator || X.genIn > 0); feeds();
+    if (X.genIn > 0 && (X.genIn -= W.dt) <= 0) { X.genIn = -1; if (!X.t[TGen].dead && !S.grid) S.generator = true; } if (S.grid) S.generator = false; { bool on = S.grid || S.generator || X.genIn > 0; if (X.dim > 0 && (X.dim -= W.dt) <= 0) { X.dim = 0; S.power = !on; /* so that the change is told */ } current(on && (X.dim <= 0 || S.generator)); } feeds();
     if (S.power) S.mastBattery = std::min(360.f, S.mastBattery + W.dt * 2); else if ((S.mastBattery -= W.dt) <= 0) S.mastBattery = 0; if (S.mastBattery < 60 && !S.power) once(13, "mast.weak"); bool up = !X.t[TMast].dead && (S.mastBattery > 0 && (S.mast || S.mastBattery > 5)); voice(up);
     if (X.flood > 0) X.flood -= W.dt; if (X.wingsIn > 0) X.wingsIn -= W.dt;
     if (S.generator && (u32(W.time * 60) % 60) == 0) ev::send(Noise{{}, X.t[TGen].at, 35, Noise::Engine});

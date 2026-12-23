@@ -49,6 +49,7 @@ static void flee(u16 k, V3 from, bool yours) {
     if (kind == Beast::Deer) { play("deer_snort", first + V3{0, 1, 0}, 1, 6); calls.push_back({"deer_run", first, W.time + .8, W.time + .7, 1}); if (yours) ev::send(Noise{{}, first, 45, Noise::Bush}); } else if (kind == Beast::Crow) { H.crowsUp = W.time; H.crowsAt = first; play("crow", first + V3{0, 3, 0}, 1.1f, 14); calls.push_back({"crow", first + V3{0, 14, 0}, W.time + 7, W.time + .8, 1}); if (yours) ev::send(Noise{{}, first, 120, Noise::Voice}); } else if (kind == Beast::Owl) { /* without a sound */ }
 }
 void scare(V3 p, f32 r) { for (u16 k = 0; k < H.h.size(); k++) { bool hit = false; for (size_t i = 0; i < H.a.size() && !hit; i++) hit = H.s[i].herd == k && !H.a[i].gone && H.a[i].kind != Beast::Hen && far2(H.a[i].p, p) < r; if (hit) flee(k, p, false); } }
+bool drive(V3 to, V3 you, f32 r, V3& at) { u16 best = 0xffff; for (size_t i = 0; i < H.a.size(); i++) if (H.a[i].kind == Beast::Deer && !H.a[i].gone && H.h[H.s[i].herd].state != 2 && far2(H.a[i].p, you) < r) { r = far2(H.a[i].p, you); best = H.s[i].herd; at = H.a[i].p; } if (best == 0xffff) return false; V3 d = norm(flat(to - at), {0, 0, 1}); flee(best, at - d * 60.f, false); return true; }
 // ---- small voices
 static f32 hash01(i32 x, i32 z, u32 k) { return (hash32(x, z, k ^ (W.seed * 7919)) >> 8) * (1.f / 16777216.f); }
 static void disturb(V3 p, f32 speed, f32 loud, bool me, u8 how /* 0 walks, 1 shot, 2 fall, 3 machine in the air */) {

@@ -21,7 +21,7 @@ void makeCover() {
     auto tile = [&](f32 x, f32 y, i32 n, u32 k) { x *= n; y *= n; f32 ix = std::floor(x), iy = std::floor(y); x -= ix; y -= iy; x = x * x * x * (x * (x * 6 - 15) + 10); y = y * y * y * (y * (y * 6 - 15) + 10); i32 a = (i32)ix, b = (i32)iy; return mix(mix(lattice(a, b, n, k), lattice(a + 1, b, n, k), x), mix(lattice(a, b + 1, n, k), lattice(a + 1, b + 1, n, k), x), y); };
     // cells like boiling water (cumulus fields) broken by slow, wide differences
     auto cells = [&](f32 x, f32 y, i32 n, u32 k) { x *= n; y *= n; i32 a = (i32)std::floor(x), b = (i32)std::floor(y); f32 best = 9; for (i32 j = -1; j < 2; j++) for (i32 i = -1; i < 2; i++) { f32 px = a + i + lattice(a + i, b + j, n, k), py = b + j + lattice(a + i, b + j, n, k + 77); best = std::min(best, sq(px - x) + sq(py - y)); } return 1 - std::min(1.f, std::sqrt(best)); };
-    jobs::each(COVER, 16, [&](u32 a, u32 b) { for (u32 y = a; y < b; y++) for (u32 x = 0; x < COVER; x++) { f32 u = f32(x) / COVER, v = f32(y) / COVER, wide = tile(u, v, 5, 1) * .6f + tile(u, v, 11, 2) * .4f, bump = cells(u, v, 13, 3) * .55f + cells(u, v, 29, 4) * .28f + cells(u, v, 61, 5) * .17f, fine = tile(u, v, 47, 6) * .5f + tile(u, v, 97, 7) * .3f + tile(u, v, 211, 8) * .2f; f[y * COVER + x] = wide * .5f + bump * .75f + fine * .18f; } });
+    jobs::each(COVER, 16, [&](u32 a, u32 b) { for (u32 y = a; y < b; y++) for (u32 x = 0; x < COVER; x++) { f32 u = f32(x) / COVER, v = f32(y) / COVER, wide = tile(u, v, 5, 1) * .6f + tile(u, v, 11, 2) * .4f, bump = cells(u, v, 13, 3) * .55f + cells(u, v, 29, 4) * .28f + cells(u, v, 61, 5) * .17f, fine = tile(u, v, 47, 6) * .5f + tile(u, v, 97, 7) * .3f + tile(u, v, 211, 8) * .2f; f[y * COVER + x] = wide * .85f + bump * .60f + fine * .20f; } });
     std::vector<f32> s = f; std::sort(s.begin(), s.end()); f32 lo = s[s.size() / 200], hi = s[s.size() - s.size() / 200];   // spread evenly, so that "cloud" is the share of sky that is covered
     for (size_t i = 0; i < f.size(); i++) { f32 rank = f32(std::lower_bound(s.begin(), s.end(), f[i]) - s.begin()) / f32(s.size()); coverMap[i] = (u8)(255 * clampf(mix((f[i] - lo) / (hi - lo), rank, .75f))); }
 }
@@ -33,7 +33,7 @@ void makeLow() {                                                       // ground
 }
 static V2 lowAt(f32 x, f32 z) { if (lowMap.empty()) return {}; x = clampf((x - LAND_CORNER) / LOW_M - .5f, 0, LOW - 1.001f); z = clampf((z - LAND_CORNER) / LOW_M - .5f, 0, LOW - 1.001f); u32 a = (u32)x, b = (u32)z; x -= a; z -= b; const V2* p = &lowMap[b * LOW + a]; return (p[0] * (1 - x) + p[1] * x) * (1 - z) + (p[LOW] * (1 - x) + p[LOW + 1] * x) * z; }
 static f32 baseFog() { return .00006f + .0045f * sq(W.weather.fog) + .0012f * W.weather.rain; }   // 1/m
-static f32 mist() { f32 calm = 1 - smooth(1.5f, 6.f, W.weather.windSpeed); return (.0012f + .02f * W.weather.fog) * calm * (.35f + .65f * S.night) * (1 - W.weather.rain * .7f); }
+static f32 mist() { f32 calm = 1 - smooth(1.5f, 6.f, W.weather.windSpeed); return (.0012f + .028f * W.weather.fog) * calm * (.45f + .55f * S.night) * (1 - W.weather.rain * .7f); }
 void updateLight() {
     S.b = air::bodies(W.hour); f32 ph = S.b.moonFull; auto disc = [](f32 y, f32 r) { return smooth(-r, r, y); };
     S.sunLux = air::through(air::EYE, std::max(S.b.sun.y, -.0021f)) * air::SUN_LUX * disc(S.b.sun.y + .004f, .0048f); f32 moon = .33f * std::pow(ph, 1.6f) * 2.2f /* a little brighter than life: one has to play by it */; S.moonLux = air::through(air::EYE, std::max(S.b.moon.y, -.002f)) * V3{.93f, .98f, 1.08f} * moon * disc(S.b.moon.y, .01f);
@@ -49,7 +49,7 @@ void updateLight() {
     V3 E = air::irradiance(S.all, {0, 1, 0}); f32 pass = mix(1.f, .12f, cover); S.up = E * (1 / PI); S.down = (E * .55f + fromSun * (pass * .45f)) * V3{.135f, .108f, .075f} * (1 / PI);
     W.sunDir = S.mainDir; W.sunLux = sl; W.moonLux = dot(S.moonLux, {.2126f, .7152f, .0722f}); W.skyLux = dot(E, {.2126f, .7152f, .0722f});
 }
-static void asked(Weather& w) { if (f32 a, b, e, g, h; sscanf(plat::option("weather").c_str(), "%f,%f,%f,%f,%f", &a, &b, &e, &g, &h) == 5) w.cloud = a, w.rain = b, w.fog = e, w.windSpeed = g, w.wetness = h; }   // --weather=cloud,rain,fog,wind m/s,wet : for pictures
+static void asked(Weather& w) { f32 a, b, e, g, h, t; int n = sscanf(plat::option("weather").c_str(), "%f,%f,%f,%f,%f,%f", &a, &b, &e, &g, &h, &t); if (n >= 5) w.cloud = a, w.rain = b, w.fog = e, w.windSpeed = g, w.wetness = h; if (n == 6) w.tempC = t; }   // --weather=cloud,rain,fog,wind m/s,wet[,degrees] : for pictures
 void start() { air::makeTables(); makeCover(); gridReset(); S = {}; asked(W.weather); S.goal = W.weather; /* --weather=cloud,rain,fog,wind m/s,wet : for pictures */ S.puddles = W.weather.wetness * .5f; Rng r(W.seed * 7919ull + 11); S.drift = {r.range(0, COVER_M), r.range(0, COVER_M)}; S.gustAt = r.range(0, 4000); updateLight(); }
 void setWeather(const Weather& w, f32 seconds) { S.goal = w; S.rate = seconds > .02f ? 1 / seconds : 60; if (seconds <= .02f) { asked(S.goal); W.weather = S.goal; updateLight(); } }
 void step() {
@@ -74,7 +74,7 @@ f32 lightAt(V3 p) {
 f32 fogBetween(V3 a, V3 b) { f32 n = len(b - a); if (n < 1) return 0; f32 od = 0, h = mist(), base = baseFog(); for (int i = 0; i < 5; i++) { V3 p = mix(a, b, (i + .5f) / 5); V2 l = lowAt(p.x, p.z); od += base + h * l.y * std::exp(-std::max(p.y - l.x, 0.f) / 2.6f); } od *= n / 5; return 1 - std::exp(-od - W.weather.rain * n * .0011f); }
 void fillNumbers(FrameCB& f) {
     const Weather& w = W.weather; f.sun = v4(S.mainDir, .00465f); f.sunColor = v4(S.mainLux, std::max(.002f, cloudShadow({f.eye.x, f.eye.y, f.eye.z}))); f.light.w = S.night; f.skyUp = v4(S.up, 0); f.skyDown = v4(S.down, 0);
-    f.wind = {std::cos(w.windDir) * w.windSpeed, std::sin(w.windDir) * w.windSpeed, S.gustAt, clampf(w.windSpeed / 12)}; f.wet = {w.wetness, w.rain, S.puddles, clampf(S.night * (1 - w.windSpeed / 6)) * (1 - w.cloud * .6f)};
+    f.wind = {std::cos(w.windDir) * w.windSpeed, std::sin(w.windDir) * w.windSpeed, S.gustAt, clampf(w.windSpeed / 12)}; f.wet = {w.wetness, w.rain, S.puddles, clampf(S.night * (1 - w.windSpeed / 6)) * (1 - w.cloud * .6f) * smooth(2.5f, -1.5f, w.tempC)};   // w: hoar frost on what lies under the open sky
     f.fog = {baseFog(), 1 / 90.f, 240, .72f};
 }
 f32 mistNow() { return mist(); }

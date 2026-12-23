@@ -39,6 +39,8 @@ static Edge edge(V3 d, f32 far_, f32 most) {
     }
     if (!low || at > far_) return {}; if (!freeWay(L.p + V3{0, top + .5f, 0}, d, at + .3f)) return {}; auto roof = world->ray(bestTo + V3{0, .1f, 0}, bestTo + V3{0, tall(1) + .02f, 0}); if (roof) return {}; e.up = top; e.at = at; e.top = y0 + top; e.to = bestTo; return e;
 }
+bool canClimb() { return L.mode == Mode::Walk && L.ground && !carrying() && (bool)edge(ahead(S.yaw), .82f, T.reach); }   // for the line that names the button
+bool climbsNow() { return L.mode == Mode::Over; }
 bool climbOver(const Wants& w, f32 most) {
     if (w.still || w.drag > 0 || w.carry > 15) return false; f32 far_ = .82f + clampf(L.speed - 2.2f, 0, 3.6f) * .17f; Edge e; V3 d; for (f32 turn : {0.f, .36f, -.36f}) { d = ahead(w.yaw + turn); if ((e = edge(d, far_, most))) break; } if (!e) return false;
     f32 chest = 1.35f * T.tall, lowTo = 1.2f * T.tall, vault = .72f * (1 + .008f * S.load); if (e.up > chest && (S.load > 32 * T.strong || B.one)) return false; bool lowOne = e.up < lowTo; f32 t = lowOne ? .5f * vault / .72f : mix(.8f, 1.15f, clampf((e.up - lowTo) / .9f)) * vault / .72f; Over o; o.from = L.p; o.to = e.to; o.up = e.up; o.top = e.top; o.dir = d; o.hop = e.thin; o.speed = L.speed; o.eye0 = L.eye;
@@ -83,9 +85,9 @@ static void walk(const Wants& w0, f32 dt) {
     }
     bool room = !w.still && w.drag <= 0 && w.carry < 20 && L.stance < 1.4f && L.depth < .5f && w.aim < .3f && !low, run = w.run && fwd && mag > .5f && room && !L.tired && L.stun <= 0 && B.canRun; L.brush = ease(L.brush, L.ground ? world->bush(L.p) : 0, 10, dt);
     if (run && L.want > 0 && L.mode != Mode::Slide) L.want = 0; if (L.lowRoof || L.stance > .6f) run = false; if (S.load > 35 * T.strong && run) w.slow *= .92f; L.run = run;
-    f32 st = L.stance, walkV = mix(T.walk, 1.75f, clampf(w.aim)), flatV = st < 1 ? mix(run ? T.run : walkV, T.crouch, st) : mix(T.crouch, T.crawl, st - 1), v = low ? .34f : flatV * w.slow * (run ? std::min(1.f, .82f + .18f * B.walk) : B.walk);
+    f32 st = L.stance, walkV = mix(T.walk, 1.75f, clampf(w.aim)), flatV = st < 1 ? mix(run ? T.run * (1 + .14f * B.fear) : walkV * (1 + .1f * B.fear), T.crouch, st) : mix(T.crouch, T.crawl, st - 1), v = low ? .34f : flatV * w.slow * (run ? std::min(1.f, .82f + .18f * B.walk) : B.walk);
     if (w.move.y < -.1f) v *= .74f; else if (std::abs(w.move.x) > std::abs(w.move.y) + .1f) v *= .88f; if (std::abs(L.stance - L.want) > .01f && st > 1) v *= .45f; if (L.stun > 0) v *= .4f; if (L.landT > 0) { L.landT -= dt; v *= .55f; } if (w.still) v = 0; if (w.drag > 0) v = std::min(v, w.drag); if (w.carry > 0) v *= clampf(1 - w.carry * .009f, .4f, 1); if (S.warmth < .2f) v *= .8f;
-    v *= 1 - L.brush * (run ? .42f : .26f); v *= 1 - .3f * clampf(L.spot.soft - .5f) * (L.on == phys::Mat::Earth ? 1.f : 0.f); if (L.depth > .08f) v *= 1 - .62f * std::pow(clampf(L.depth / 1.15f), .8f);
+    v *= 1 - L.brush * (run ? .42f : .26f) * (1 - .4f * B.fear); v *= 1 - .3f * clampf(L.spot.soft - .5f) * (L.on == phys::Mat::Earth ? 1.f : 0.f); if (L.depth > .08f) v *= 1 - .62f * std::pow(clampf(L.depth / 1.15f), .8f);
     f32 sn = std::sin(w.yaw), cs = std::cos(w.yaw), l = std::max(1e-6f, len(w.move)); V3 way{(w.move.x * cs - w.move.y * sn) / l, 0, (-w.move.x * sn - w.move.y * cs) / l}; if (mag < .02f) way = {}; f32 mv = std::hypot(L.v.x, L.v.z);
     V3 d = mv > .4f ? V3{L.v.x / mv, 0, L.v.z / mv} : way; f32 gr = 0; if (L.ground && (mag > .1f || mv > .2f)) { if (L.on == phys::Mat::Earth) { f32 e = .45f; gr = clampf((world->height(L.p.x + d.x * e, L.p.z + d.z * e) - world->height(L.p.x - d.x * e, L.p.z - d.z * e)) / (2 * e), -1.4f, 1.4f); } else if (L.groundN.y > .5f) gr = clampf(-dot(flat(L.groundN), d) / L.groundN.y, -1.1f, 1.1f); }
     L.grade = ease(L.grade, gr, 9, dt); v *= uphill(L.grade) * mag;

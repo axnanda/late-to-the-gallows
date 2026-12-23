@@ -28,10 +28,13 @@ struct Gait_ {
 extern Gait_ L;
 void legsStart(V3 p); void legsStep(const Wants& w, f32 dt); void legsPlace(V3 p); void stumble(f32 k, f32 dir); bool climbOver(const Wants& w, f32 most); void holdOn(V3 at, f32 yaw, f32 y0, f32 y1, V3 top, bool tree, f32 r); void letGo(f32 push); f32 tall(f32 stance);
 
+// ---- the thumb's help (assist.cpp)
+void steadyStart(); V2 steady(V2 look, f32 dt) /* what the stick asked for -> what the eyes turn */; f32 steadyShare(f32 off, f32 size);
+
 // ---- body (body.cpp)
 struct Body {
     struct Hole { f32 leak = 0 /* 0..4 */, top = 0, k = 1 /* share that still runs */, sev = 0, held = 0, strap = 0, shut = 0, age = 0; u8 care = 0; bool bone = false, any = false, bruise = false; } hole[7];
-    f32 shock = 0, loan = 0, hot = 0, pain = 0, downT = 0, idle = 0, lull = 0, ring = 0, winded = 0, strain = 0, drip = 0, groan = 12, choke = 0, bloodPts = 100, heatPts = 0 /* warmth that was given and is not yet in him */, armL = 0, mudDry = 0, wade = 0, still = 0, last = 99, gate[4]{}; f32 gateT[4]{}; i32 grit = 1, plates = 0, helmet = 0, dressings = 2, sleeves = 2, cold = 0; f32 tend = 0, tendNeed = 0; i32 tendOn = -1; f32 runLeft = 99;
+    f32 shock = 0, loan = 0, hot = 0, pain = 0, downT = 0, idle = 0, lull = 0, ring = 0, winded = 0, fear = 0 /* 0..1: they are after him. Fear runs: longer, a little faster, through brush */, strain = 0, drip = 0, groan = 12, choke = 0, bloodPts = 100, heatPts = 0 /* warmth that was given and is not yet in him */, armL = 0, mudDry = 0, wade = 0, still = 0, last = 99, gate[4]{}; f32 gateT[4]{}; i32 grit = 1, plates = 0, helmet = 0, dressings = 2, sleeves = 2, cold = 0; f32 tend = 0, tendNeed = 0; i32 tendOn = -1; f32 runLeft = 99;
     // what it does to the rest: 1 = nothing
     f32 walk = 1, sway = 1, reload = 1, steady = 1, wind = 1, limp = 0, limpSide = 0, step = 1, hands = 1, faint = 0, leak = 0, bpm = 72, heat = 1; bool canRun = true, one = false; u32 seed = 1;
 };

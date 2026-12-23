@@ -1,6 +1,7 @@
 // The order of one picture, its constants and its targets. The light itself: light.cpp. Empty parts draw nothing; the picture is still complete.
 #include "light.h"
 #include "scene.h"
+#include "size.h"
 #include "../core/clock.h"
 #include "../core/log.h"
 #include "../game/game.h"
@@ -9,16 +10,17 @@
 #include "../ui/ui.h"
 namespace render {
 using namespace gpu;
-static View V; static Shots S; static Options O; static FrameCB K; static U2 full, wantFull, was; static Tex litA, litB; static bool hasLand, hasSky, hasPost, plain, haveLast; static f32 wantExposure; static u32 debugView; static Pso pGround, pGroundSun, pEnd, pCopy; static V4 lastEye; static M4 lastVP;
-constexpr u32 LINES[] = {1440, 1332, 1224, 1080, 900}; static u32 step = 2; static u32 slowFrames, quickFrames;   // inner lines at a 4K screen; the first is the size of the targets
+void drawTimes(); static View V; static Shots S; static Options O; static FrameCB K; static U2 full, wantFull, was; static Tex litA, litB; static bool hasLand, hasSky, hasPost, plain, haveLast; static f32 wantExposure; static u32 debugView; static Pso pGround, pGroundSun, pEnd, pCopy; static V4 lastEye; static M4 lastVP;
+constexpr auto& LINES = SizeChooser::LINES; static SizeChooser chooser;
 Options& options() { return O; } const View& view() { return V; } Shots& shots() { return S; } bool loading() { return false; } FrameCB& constants() { return K; } void setExposure(f32 e) { if (e > 0 && std::isfinite(e)) wantExposure = e; }
 static bool madePipes(void (*f)()) { u32 n = pipelinesWanted(); f(); return pipelinesWanted() > n; }
+static bool live; static void chooseView() { static const char* names[] = {"", "color", "normal", "rough", "motion", "ao", "shadow", "light", "depth", "kind", "near", "open"}; auto w = plat::option("view"); debugView = 0; for (u32 i = 1; i < countOf(names); i++) if (w == names[i]) debugView = i; }
 void start() {
-    startPipes(); hasLand = madePipes(land::startDraw); forest::startDraw(); hasSky = madePipes(sky::startDraw); fx::startDraw(); hasPost = madePipes(post::startDraw); ui::startDraw(); scene::startDraw(); light::start(); (void)hasSky;
+    startPipes(); hasLand = madePipes(land::startDraw); forest::startDraw(); hasSky = madePipes(sky::startDraw); fx::startDraw(); hasPost = madePipes(post::startDraw); ui::startDraw(); scene::startDraw(); light::start(); (void)hasSky; ui::onDraw(drawTimes);
     GfxDesc g; g.vs = "light_plain.vs"; g.ps = "light_plain.ps"; g.rt[0] = Fmt::RGBA8; g.rt[1] = Fmt::RGB10A2; g.rt[2] = Fmt::RGBA8; g.rt[3] = Fmt::RG16f; g.rt[4] = Fmt::RGBA16f; g.ds = Fmt::D32; g.cull = Cull::None; g.name = "plain"; plain = !hasLand || plat::option("plain") != "";
     if (plain) { pGround = pso(g); GfxDesc s; s.vs = "light_plain.vs"; s.ds = light::fmtSun; s.cull = Cull::None; s.slopeBias = -1.5f; s.bias = -1; s.clipDepth = false; s.name = "plain sun"; pGroundSun = pso(s); }
     GfxDesc e; e.vs = "full.vs"; e.ps = "light_end.ps"; e.rt[0] = screen().x ? desc(backBuffer()).fmt : Fmt::RGB10A2; e.depth = Cmp::Off; e.depthWrite = false; e.cull = Cull::None; e.name = "end"; pEnd = pso(e);
-    auto w = plat::option("view"); static const char* names[] = {"", "color", "normal", "rough", "motion", "ao", "shadow", "light", "depth", "kind"}; for (u32 i = 1; i < countOf(names); i++) if (w == names[i]) debugView = i;
+    chooseView(); live = plat::option("live") != "";
     if (auto l = plat::option("lines"); !l.empty()) { O.autoScale = false; O.scale = (f32)atof(l.c_str()); }
 }
 static U2 innerFor(U2 out, u32 lines) { lines = std::min(lines, out.y); return {std::min((u32(u64(out.x) * lines / out.y) + 1) & ~1u, out.x), lines}; }
@@ -29,7 +31,9 @@ static void makeTargets(U2 out) {
 }
 static f32 halton(u32 i, u32 b) { f32 f = 1, r = 0; for (; i; i /= b) { f /= f32(b); r += f * f32(i % b); } return r; }
 static void chooseSize(U2 out) {
-    u32 lines = LINES[step]; if (O.autoScale && out.y > 900) { f32 ms = frameMs(); if (ms > O.targetMs) { slowFrames++; quickFrames = 0; } else { slowFrames = 0; quickFrames = ms > .1f && ms < O.targetMs - 2.4f ? quickFrames + 1 : 0; } if (slowFrames >= 4 && step + 1 < countOf(LINES)) { step++; slowFrames = 0; } if (quickFrames >= 150 && step > 0) { step--; quickFrames = 0; } lines = LINES[step]; }
+    u32 lines = LINES[chooser.step]; if (O.autoScale && out.y > 900) { u32 was = chooser.step; lines = chooser.choose(frameMs(), O.targetMs); if (was != chooser.step && chooser.changes < 200) LOG("size: %u lines, the chip took %.1f ms", lines, frameMs());
+        // Too slow even so: rather a plainer wood than a picture that jerks. A change in the menu brings the wood back, the coloured light comes back with the next start.
+        if (chooser.tooMuch(O.targetMs)) { const char* what = O.near_ > 0 ? (O.near_ = 0, "coloured light from what is near") : O.forest > 1 ? (O.forest = 1, "some of the fine trees far away") : O.forest > 0 ? (O.forest = 0, "more of the fine trees far away, some small plants") : nullptr; if (what) WARN("the chip needs %.1f ms even at %u lines: left out from now on: %s", frameMs(), lines, what); } }
     else if (!O.autoScale) lines = O.scale > 4 ? (u32)O.scale : std::max(180u, u32(f32(out.y) * O.scale)); V.size = innerFor(out, std::min(lines, LINES[0]));
 }
 static void setView(f64 dt) {
@@ -52,10 +56,11 @@ static void drawPlain(Cmd& c, const M4& m, bool sun) { struct { M4 m; f32 ground
 static void plainSun(Cmd& c, const View& v, const ShadowView& s) { scene::shadow(c, v, s); if (plain) drawPlain(c, s.viewProj, true); }
 static void end3d(Cmd& c, u32 view) { c.read({S.color, S.normal, S.misc, S.motion, S.hdr, S.depth, S.ao, S.sunShadow}); c.targets({backBuffer()}); c.use(pEnd); struct { u32 t[8], view; } k{{srv(S.color), srv(S.normal), srv(S.misc), srv(S.motion), srv(S.hdr), srv(S.depth), srv(S.ao), srv(S.sunShadow)}, view}; c.push(k); c.draw(3); }
 static void world(Cmd& c, f64 dt) {
+    if (live) chooseView();
     if (U2 out = screen(); !S.color || innerFor(out, LINES[0]).x != wantFull.x || innerFor(out, LINES[0]).y != wantFull.y) makeTargets(out);
     Tex glow = S.hdr, lit = V.frame & 1 ? litA : litB, last = V.frame & 1 ? litB : litA; S.hdrPrev = haveLast ? last : Tex{}; setView(dt); scene::prepare(c, V, K); V.cb = tmp(K).va; c.frameVa(V.cb); S.final_ = backBuffer(); if (haveLast) c.read({last}); auto sv = light::shadowViews();
     { GPU_PASS(c, "sky tables"); sky::prepare(c, V); } { GPU_PASS(c, "fx simulate"); fx::simulate(c, V); }
-    { GPU_PASS(c, "culling"); land::cull(c, V); forest::cull(c, V, sv.data(), (u32)sv.size()); scene::cull(c, V, S, sv.data(), (u32)sv.size()); }
+    { GPU_PASS(c, "culling"); { GPU_PASS(c, "land list"); land::cull(c, V); } { GPU_PASS(c, "wood list"); forest::cull(c, V, sv.data(), (u32)sv.size()); } { GPU_PASS(c, "things list"); scene::cull(c, V, S, sv.data(), (u32)sv.size()); } }
     light::sunMaps(c, V, plainSun);
     { GPU_PASS(c, "g-buffer"); for (Tex t : {S.color, S.normal, S.misc, S.motion, glow}) c.to(t, St::Target); c.clear(S.depth); c.clear(S.motion); c.clear(glow); c.clear(S.normal); auto set = [&] { c.targets({S.color, S.normal, S.misc, S.motion, glow}, S.depth); c.viewport(0, 0, K.size.x, K.size.y); c.scissor(0, 0, (i32)V.size.x, (i32)V.size.y); c.frameVa(V.cb); };
         set(); { GPU_PASS(c, "things"); scene::gbuffer(c, V); } set(); { GPU_PASS(c, "land"); land::gbuffer(c, V); if (plain) drawPlain(c, V.viewProj, false); } set(); { GPU_PASS(c, "forest"); forest::gbuffer(c, V); } }
@@ -67,7 +72,9 @@ static void world(Cmd& c, f64 dt) {
     { GPU_PASS(c, "post"); if (hasPost) post::run(c, V, S); if (!hasPost) end3d(c, 0); if (debugView && debugView != 7) end3d(c, debugView); }
     scene::debug(c, V, backBuffer(), S.depth); S.hdr = glow; haveLast = true;
 }
+void countPicture();   // times.cpp
 void frame(f64 dt) {
+    countPicture();
     auto& c = begin(); if ((game::running() || game::hill()) && screen().x) world(c, dt); else { c.targets({backBuffer()}); c.clear(backBuffer(), {.02f, .025f, .03f, 1}); }
     { GPU_PASS(c, "interface"); c.targets({backBuffer()}); ui::draw(c, backBuffer()); } gpu::end();
 }

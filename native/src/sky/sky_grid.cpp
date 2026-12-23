@@ -1,6 +1,7 @@
 // The light grid: the box model of wood and buildings (filled here on the workers, sent up when it changes) and the marching order on the chip (shaders/sky_grid.cs.hlsl).
 // Trees come from forest::near, everything that never moves from rays through the physics world. Nothing else has to be told: a wall that falls is gone at the next filling.
 #include "sky_in.h"
+#include "../core/clock.h"
 #include "../core/jobs.h"
 #include "../core/log.h"
 #include "../forest/forest.h"
@@ -20,9 +21,9 @@ static Pso pGrid; static Tex tNearBox, tFarBox, tOpen[2], tLight[2], tFarOpen, t
 static u8 code(f32 x) { return (u8)(255 * clampf(std::sqrt(std::max(0.f, x))) + .5f); }
 void gridReset() { work.wait(); around.clear(); around.reserve(2048); got.reserve(2048); treesSeen = 0; gather = 0; farBox.assign(size_t(FX) * FX * FY * 4, 0); solid.assign(NX_ * NX_ * NY_, 0); nearBox.assign(solid.size() * 4, 0); nearAt = {1e9f, 0, 0}; filling = wantNear = farDirty = false; nearReady = false; sliceF = 0; farRounds = 0; nearGood = false; }
 static f32 lowHeight(f32 x, f32 z) { u32 a = (u32)clampf((x - LAND_CORNER) / LOW_M, 0, LOW - 1), b = (u32)clampf((z - LAND_CORNER) / LOW_M, 0, LOW - 1); return lowMap[b * LOW + a].x; }
-static V3 leaf(const Crown& c, u32 k) { f32 v = .75f + .5f * (hash32(k) & 255) / 255.f; return c.green ? V3{.045f, .06f, .028f} * v : V3{.26f, .165f, .07f} * v; }
+static V3 leaf(const Crown& c, u32 k) { f32 v = .75f + .5f * (hash32(k) & 255) / 255.f; return c.green ? V3{.045f, .06f, .028f} * v : V3{.15f, .12f, .09f} * v /* mostly bare twigs and a last few faded leaves */; }
 static void addFar(const Crown& c, u32 k) {                            // the crown as 24 lumps of leaf
-    Rng r(k * 77ull + 5); constexpr u32 N = 24; f32 low = c.green ? .12f : .36f, len_ = c.h * (1 - low), vol = c.green ? PI * c.crown * c.crown * len_ / 3 : PI * c.crown * c.crown * len_ * 2 / 3, ext = c.green ? .42f : .15f, each = ext * vol / N / (FC * FC * FCY); V3 col = leaf(c, k);
+    Rng r(k * 77ull + 5); constexpr u32 N = 24; f32 low = c.green ? .12f : .36f, len_ = c.h * (1 - low), vol = c.green ? PI * c.crown * c.crown * len_ / 3 : PI * c.crown * c.crown * len_ * 2 / 3, ext = c.green ? .42f : .085f, each = ext * vol / N / (FC * FC * FCY); V3 col = leaf(c, k);
     for (u32 i = 0; i < N; i++) { f32 u = r.f(), y, rad; if (c.green) { y = 1 - std::cbrt(u); rad = c.crown * (1 - y); } else { y = r.f(); rad = c.crown * std::sqrt(std::max(0.f, 1 - sq(2 * y - 1))); } f32 a = r.f() * TAU, d = rad * std::sqrt(r.f()), x = c.p.x + std::cos(a) * d, z = c.p.z + std::sin(a) * d, h = c.p.y + c.h * low + y * len_ - lowHeight(x, z); i32 ix = i32((x + 1024) / FC), iz = i32((z + 1024) / FC), iy = i32(h / FCY); if (ix < 0 || iz < 0 || iy < 0 || ix >= (i32)FX || iz >= (i32)FX || iy >= (i32)FY) continue; u8* t = &farBox[((size_t(iz) * FY + iy) * FX + ix) * 4]; f32 old = sq(t[3] / 255.f) * 2, now = old + each, w = each / now; for (int q = 0; q < 3; q++) t[q] = code(mix(sq(t[q] / 255.f), col[q], w)); t[3] = code(std::min(now, 1.5f) / 2); }
 }
 static void compose() {                                                // solid things and the trees around, on a worker
@@ -42,7 +43,7 @@ static void row(u32 k) {
 }
 void gridStep() {
     if (farBox.empty()) gridReset();
-    if (gather < 1024) { for (u32 n = 0; n < 8 && gather < 1024; n++, gather++) { f32 x = -1024 + (gather % 32 + .5f) * 64, z = -1024 + (gather / 32 + .5f) * 64; got.clear(); forest::near({x, 0, z}, 46, got); for (auto& t : got) if (std::abs(t.p.x - x) <= 32 && std::abs(t.p.z - z) <= 32 && t.standing) { addFar({t.p, t.radius, t.height, t.crown, t.evergreen}, t.id); treesSeen++; } } if (gather == 1024) { farDirty = true; again = 1; LOG("light grid: %u trees", treesSeen); } return; }
+    if (gather < 1024) { f64 t0 = clk::now(); for (; gather < 1024; gather++) {   /* all at once, in the first step, while the picture is still dark: in pieces the wood stood in open light for the first seconds, and in every short test picture */  f32 x = -1024 + (gather % 32 + .5f) * 64, z = -1024 + (gather / 32 + .5f) * 64; got.clear(); forest::near({x, 0, z}, 46, got); for (auto& t : got) if (std::abs(t.p.x - x) <= 32 && std::abs(t.p.z - z) <= 32 && t.standing) { addFar({t.p, t.radius, t.height, t.crown, t.evergreen}, t.id); treesSeen++; } } if (gather == 1024) { farDirty = true; again = 1; LOG("light grid: %u trees, %.0f ms", treesSeen, (clk::now() - t0) * 1e3); } }
     ev::each<Blast>([](const Blast& b) { if (dist2(b.at, nearAt) < 90 * 90) again = 60; }); if (again && --again == 0) { wantNear = true; again = 1500 /* and every 25 s, for what fell in between */; }
     V3 e = render::view().eye, at{std::floor((e.x - NX_ * CELL / 2) / 8 + .5f) * 8, std::floor((e.y - 5) / 2) * 2, std::floor((e.z - NX_ * CELL / 2) / 8 + .5f) * 8}; bool moved = std::abs(at.x - nearAt.x) > 6 || std::abs(at.z - nearAt.z) > 6 || std::abs(at.y - nearAt.y) > 3;
     if (filling && rayAt == NONE) { if (nearReady) { nearReady = false; filling = false; nearAt = wantAt; nearSent = false; } return; }
@@ -59,7 +60,7 @@ void gridSend() {                                                      // before
     if (!nearSent && !filling && nearAt.x < 1e8f) { nearSent = true; sendNow = true; fill(tNearBox, nearBox); return; } if (sendNow) { sendNow = false; boxAt = nearAt; sliceN = 0; cornerMade[shown ^ 1] = nearAt; } else if (sliceN == NONE && boxAt.x == nearAt.x && nearAt.x < 1e8f) { sliceN = 0; cornerMade[shown ^ 1] = boxAt; }
 }
 void gridInfo(SkyInfo& i) {
-    u32 k = shown; i.tab3 = {srv(tOpen[k]), srv(tLight[k]), srv(tFarOpen), srv(tFarLight)}; i.tab4.x = boxAt.x == nearAt.x && nearSent && !sendNow ? srv(tNearBox) : 0; i.tab4.y = farRounds >= 2 ? srv(tFarBox) : 0; nearOn = nearGood ? std::min(1.f, nearOn + .05f) : 0; i.gridOn = {nearOn, farGood ? 1.f : 0.f, 0, 0}; i.nearAt = v4(cornerMade[k], 0);
+    u32 k = shown; i.tab3 = {srv(tOpen[k]), srv(tLight[k]), srv(tFarOpen), srv(tFarLight)}; i.tab4.x = boxAt.x == nearAt.x && nearSent && !sendNow ? srv(tNearBox) : 0; i.tab4.y = farRounds >= 2 ? srv(tFarBox) : 0; nearOn = nearGood ? std::min(1.f, nearOn + .05f) : 0; i.gridOn = {nearOn, farGood ? 1.f : 0.f, boxAt.x, boxAt.y}; i.nearAt = v4(cornerMade[k], boxAt.z);
 }
 void gridRun(Cmd& c) {
     if (farRounds < 2) return; struct K { u32 toOpen, toLight, first, isNear, x, y, z, pad; V4 box; }; c.read({tFarBox, tNearBox});

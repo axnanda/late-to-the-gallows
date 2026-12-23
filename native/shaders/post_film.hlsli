@@ -29,8 +29,12 @@ float4 main_(Full i) {
 #endif
     { // sharpen, as far as the neighbours leave room (idea of CAS and RCAS, AMD, MIT)
         float3 n = pic(uv + float2(0, outS.w)), o = pic(uv - float2(0, outS.w)), e = pic(uv + float2(outS.z, 0)), w = pic(uv - float2(outS.z, 0)), lo = min(s, min(min(n, o), min(e, w))), hi = max(s, max(max(n, o), max(e, w)));
-        float a = sqrt(saturate(min(max3(lo), 1 - max3(hi)) / max(max3(hi), 1e-3))); s = clamp(s + (s * 4 - n - o - e - w) * a * time.z * keen * .25, lo * .85, hi + (1 - hi) * .1); }
+        float a = sqrt(saturate(min(max3(lo), 1 - max3(hi)) / max(max3(hi), 1e-3))); float3 around = max(max(n, o), max(e, w)), sh = clamp(s + (s * 4 - n - o - e - w) * a * time.z * keen * .25, lo * .85, hi + (1 - hi) * .03);
+        float alone = max3(s), beside = max3(around); if (alone > beside && alone < .97) sh = min(sh, lerp(sh, around + .25 * (s - around), smoothstep(1.1, 1.6, alone / max(beside, 1e-3)))); s = sh; }   // no lens draws a hole of one pixel at full strength: gaps in far crowns stood there as white pinholes. Lamps (far over white) stay
     c = unsquash(s);
+#ifdef FULL
+    if (eye.y > .5 && rr > .02) { float2 e = c0 * rr * .0042; c.r = lerp(c.r, unsquash(pic(uv + e)).r, .9); c.b = lerp(c.b, unsquash(pic(uv - e)).b, .9); }                         // a cheap wide lens breaks red and blue apart towards the corners (body camera only)
+#endif
     if (tE.x) { float4 q = T2[tE.x].SampleLevel(sClamp, uv, 0); c = lerp(c, q.rgb, smoothstep(.02, .7, q.a)); }
     if (blur.x > .001) c = streak(c, uv, uv, rnd, keen);
     float3 bl = T2[tD.x].SampleLevel(sClamp, uv, 0).rgb;

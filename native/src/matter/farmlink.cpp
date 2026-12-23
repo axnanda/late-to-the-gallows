@@ -8,9 +8,10 @@
 #include "../platform/platform.h"
 namespace matter {
 bool withFarm = true;
+static std::array<f32, 64> lockHurt;                                    // joules the lock of a door has taken
 static bool taken = false, linked_ = false; static std::vector<Pose> placed;
 struct Guy { u32 cable, foot; }; struct Mast { i32 of = -1; bool down = false; std::vector<Guy> guys; V3 anchor[3]; std::vector<std::pair<u32, u32>> legs /* part, storey */; u32 storeys = 0; f32 storey0 = 0, high = 3; }; static Mast mast; static u32 tick;
-void farmReset() { taken = linked_ = false; tick = 0; }
+void farmReset() { taken = linked_ = false; tick = 0; lockHurt.fill(0); }
 // parts nobody nailed to anything hang on the nearest one, so that nothing stays in the air when the wall goes
 static void nailLoners(const farm::Structure& s, std::vector<Adopt>& P, std::vector<AdoptBond>& B) {
     u32 n = (u32)P.size(); if (n < 2 || !s.bonds) return; std::vector<u32> up(n); for (u32 i = 0; i < n; i++) up[i] = i; auto root = [&](u32 i) { while (up[i] != i) i = up[i] = up[up[i]]; return i; }; std::vector<u8> feet(n, 0); auto join = [&](u32 a, u32 b) { a = root(a); b = root(b); if (a != b) { up[b] = a; feet[a] |= feet[b]; } }; for (u32 i = 0; i < n; i++) feet[i] = P[i].foot; for (auto& b : B) join(b.a, b.b);
@@ -38,6 +39,16 @@ void farmPlace() {
 }
 void farmRemove(u32 part) { farm::remove(part); }
 u32 farmLook(u32 part) { return farm::look(part); }
+// Doors: the lock sits at the free edge, at the height of a hand. Shots into it or one hard blow tear it out, and the leaf swings. A blast near throws leaves open.
+static void doorBlow(u32 d, f32 joule, bool onLock, Id by) {
+    if (d >= farm::doors().size() || d >= lockHurt.size()) return; auto& q = farm::doors()[d]; if (q.gone || q.wedged) return; V3 edge = q.at * 2.f - q.hinge; edge.y = q.at.y;
+    if (q.locked) { if (!onLock && joule < 900) return; lockHurt[d] += joule * (onLock ? 1.f : .35f); if (lockHurt[d] < 2600) return; farm::lockDoor(d, false); fx::burst({fx::Sparks, edge, {0, 1, 0}, .7f}); fx::burst({fx::Splinters, edge, {0, .4f, 0}, .5f}); ev::send(Noise{by, edge, 60, Noise::Metal}); }
+    else if (joule < 400) return;
+    if (q.open < .1f) farm::openDoor(d, onLock ? .16f : clampf(joule / 5000, .2f, 1), by, 2.2f);
+}
+void farmDoorStruck(i32 part, V3 at, V3, f32 joule, Id by, bool bullet) {
+    auto& P = farm::parts(); if (part < 0 || (size_t)part >= P.size() || !(P[(size_t)part].flags & farm::Leaf)) return; i32 d = farm::doorNear(at, 2.6f); if (d < 0) return; auto& q = farm::doors()[(size_t)d]; V3 edge = q.at * 2.f - q.hinge; bool lock = !q.slides && dist2(flat(at - edge), {}) < sq(.24f) && std::fabs(at.y - q.at.y) < .4f; if (bullet && !lock) return; doorBlow((u32)d, joule, lock, by);
+}
 void farmLoose(i32 part, V3 at, V3 dir, f32 joule) {
     auto& P = farm::parts(); if (part < 0 || (size_t)part >= P.size()) return; u32 b = P[(size_t)part].structure; auto& s = farm::structures()[b]; if (s.down || !s.loose || s.gone >= s.parts) return; f32 m = 0, soft = 0; for (u32 i = s.firstPart; i < s.firstPart + s.parts; i++) { m += P[i].mass; if (stuff(P[i].mat).how != Stuff::Dent) soft += P[i].mass; } if (soft < m * .5f || joule < std::max(60.f, m * 9)) return;
     Pose now = s.body && phys::alive(s.body) ? phys::pose(s.body) : s.at; V3 v = s.body ? phys::vel(s.body) : V3{}; phys::Body body = s.body; frameBreakLoose(b, now * inverse(placed[b]), v, at, dir, joule, {}); if (body) phys::drop(body);
@@ -52,6 +63,7 @@ static void mastStep() {
 void farmStep() {
     if (!linked_) return; tick++; mastStep();
     ev::each<Blast>([](const Blast& b) { f32 c = std::cbrt(std::max(b.kg, .01f)); auto& C = farm::cables(); for (u32 i = 0; i < C.size(); i++) { if (!C[i].alive) continue; f32 t = alongSegment(b.at, C[i].a, C[i].b); V3 p = farm::cableAt(C[i], t); if (dist2(p, b.at) < sq(1.5f * c)) farm::cutCable(i, p, b.by); }
+        for (u32 i = 0; i < farm::doors().size(); i++) { auto& q = farm::doors()[i]; f32 d = std::max(dist(q.at, b.at), .4f); if (d < 7 * c) doorBlow(i, 2.1e5f * b.kg * .5f * q.width * q.height / (12.57f * d * d), false, b.by); }
         auto& S = farm::structures(); for (auto& s : S) { if (!s.loose || s.gone >= s.parts || !s.body) continue; f32 d = dist(s.at.p, b.at); if (d > 6 * c) continue; d = std::max(d - .3f, .3f); farmLoose((i32)s.firstPart, s.at.p, norm(s.at.p - b.at), 2.1e5f * b.kg * .3f / (12.57f * d * d)); } });
 }
 }

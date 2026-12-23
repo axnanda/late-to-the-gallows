@@ -388,6 +388,9 @@ Places of brooks, walls and ponds: see research notes; heights from USGS (CREDIT
 ### Drawing
 - three.js 0.184 (`vendor/three/`), the three.js authors, https://github.com/mrdoob/three.js, MIT License, Copyright 2010-2026, unchanged, licence in `vendor/three/LICENSE`
 
+### Comparing pictures (a tool for us, not in the game)
+- `native/tools/differ.py` follows the paper "FLIP: A Difference Evaluator for Alternating Images" (Andersson and others, 2020). Written by us after the paper; no code was taken
+
 ### Reading and thinning shapes
 - meshoptimizer (`vendor/three/addons/libs/meshopt_decoder.module.js`, `meshopt_simplifier.module.js`), Arseny Kapoulkine, https://github.com/zeux/meshoptimizer, MIT License, unchanged
 
@@ -544,3 +547,5 @@ Shapes were judged beside photographs with a free licence (Open Images, CC BY 2.
 Elevation: USGS 3DEP (public domain) through the Terrain Tiles dataset on AWS (https://registry.opendata.aws/terrain-tiles/).
 The far forest canopy picture (assets/tex/g9_*) is painted by tools/ground.py.
 
+
+- Ideas for corners and light from what is near: O. Therrien, Y. Levesque, G. Gilet, *Screen Space Indirect Lighting with Visibility Bitmask*, 2023 (arXiv 2301.11376); XeGTAO (Intel, MIT). Read, our own code.

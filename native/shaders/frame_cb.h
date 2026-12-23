@@ -38,7 +38,7 @@ cbuffer FrameCB : register(b1) {
     float4 gridNear;       // xyz corner of the near light grid, w 1/cell
     float4 gridFar;        // xyz corner, w 1/cell (x,z; y cell is half)
     uint4 tabF;            // free for the parts: x land, y forest, z fx, w sky (each a table number of an own buffer)
-    uint4 tabG;            // x depth in metres with four steps (light_metres.cs; from the g-buffer on), yzw 0
+    uint4 tabG;            // x depth in metres with four steps (light_metres.cs; from the g-buffer on), y light from what is near (half size, rgb nits exposed, a metres; from the lighting on; 0 = off), zw 0
     float4 full;           // xy pixels the targets of inner size really have (they are made once, only their upper left part of size.xy is used), zw = size / full: multiply a uv by it before SAMPLING color, normal, misc, motion, hdr, depth, ao, sunShadow (Load needs nothing)
     float4 fullPrev;       // the same for the last picture (hdrPrev). Depth pyramid: see cull.hlsli
     float4 more;           // x moon share of the main light 0..1, y seconds since the last picture, z lines of the inner picture, w 1 = there is a last picture (0 after a cut)

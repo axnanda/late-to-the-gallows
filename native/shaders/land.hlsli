@@ -21,10 +21,13 @@ void cubic(float f, out float4 w) { w = float4(f * (-.5 + f * (1 - .5 * f)), 1 +
 float hSmooth(float2 p) { p = clamp(p + 1024, 0, 2047.99); int2 i = int2(p); float4 a, b; cubic(p.x - i.x, a); cubic(p.y - i.y, b); float r = 0; for (int y = 0; y < 4; y++) r += b[y] * dot(a, float4(hAt(i + int2(-1, y - 1)), hAt(i + int2(0, y - 1)), hAt(i + int2(1, y - 1)), hAt(i + int2(2, y - 1)))); return r; }
 float farAt(int2 i) { return T2[tFar].Load(int3(clamp(i, 0, int(tFarN) - 1), 0)).r; }
 float farSmooth(float2 p) { p = (p + landMisc.y) * (tFarN - 1) / (2 * landMisc.y); int2 i = int2(floor(p)); float4 a, b; cubic(p.x - i.x, a); cubic(p.y - i.y, b); float r = 0; for (int y = 0; y < 4; y++) r += b[y] * dot(a, float4(farAt(i + int2(-1, y - 1)), farAt(i + int2(0, y - 1)), farAt(i + int2(1, y - 1)), farAt(i + int2(2, y - 1)))); return r; }
-float3 farNormal(float2 p) { float s = 2 * landMisc.y / (tFarN - 1); return normalize(float3(farSmooth(p - float2(s * .6, 0)) - farSmooth(p + float2(s * .6, 0)), 1.2 * s, farSmooth(p - float2(0, s * .6)) - farSmooth(p + float2(0, s * .6)))); }
+void cubicD(float f, out float4 w) { w = float4(-.5 + f * (2 - 1.5 * f), f * (-5 + 4.5 * f), .5 + f * (4 - 4.5 * f), f * (-1 + 1.5 * f)); }          // its slope
+float3 farNormal(float2 p) { float s = 2 * landMisc.y / (tFarN - 1); p = (p + landMisc.y) / s; int2 i = int2(floor(p)); float4 a, b, c, d; cubic(p.x - i.x, a); cubic(p.y - i.y, b); cubicD(p.x - i.x, c); cubicD(p.y - i.y, d); float2 g = 0; for (int y = 0; y < 4; y++) { float4 h = float4(farAt(i + int2(-1, y - 1)), farAt(i + int2(0, y - 1)), farAt(i + int2(1, y - 1)), farAt(i + int2(2, y - 1))); g += float2(b[y] * dot(c, h), d[y] * dot(a, h)); } return normalize(float3(-g.x, s, -g.y)); }   // 16 reads
+float4 noiseL(float2 uv, float l) { return T2[tNoise].SampleLevel(sWrapSoft, uv, l); }
+// The roof of the woods beyond the map: every texel of white noise is a tree of 8 m. lod grows with the cells of the grid, so that rings meet without cracks
+float roofBumps(float2 p, float cell, float m) { float l = max(0, log2(cell / 8) + m); return (noiseL(p / 2048 + 64, l).a - .5) * 11 * pow(1.55, l); }
 float4 kindsUv(float2 p, out float2 uv) { uv = (p + 1024) / 2048; return 0; }
 float roadAt(float2 p) { return (T2[tRoad].SampleLevel(sClamp, (p + 1024) / 2048, 0).r - .5) * 32; }      // signed metres from the middle of the road
-float4 noiseL(float2 uv, float l) { return T2[tNoise].SampleLevel(sWrapSoft, uv, l); }
 // What wheels did to the road: two lanes, holes here and there. x depth in metres (down), y how much of a hole, z lane 0..1
 float3 roadForm(float s, float2 p) {
     float a = abs(s), wob = (noiseL(p / 23.0, 0).r - .5) * .34, lane = exp(-sq((a + wob - .80) / .30)), on = smoothstep(3.0, 2.2, a), n = noiseL(p / 11.3 + .3, 0).g, m = noiseL(p / 3.1 + .7, 0).b;

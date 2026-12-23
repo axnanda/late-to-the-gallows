@@ -19,8 +19,8 @@ struct SkyInfo {
     uint4 tab2;                  // x dome A, y dome B, z cloud noise (T3), w last haze volume (T3)
     uint4 tab3;                  // x near grid: openness, y near grid: light, z far grid: openness, w far grid: light (all T3; 0 = not there)
     uint4 tab4;                  // x density near (T3), y density far (T3), z haze volume before summing, w picture number of the haze
-    float4 gridOn;               // x near grid is good 0..1, y far grid is good 0..1
-    float4 nearAt;               // corner of the near grid that is shown
+    float4 gridOn;               // x near grid is good 0..1, y far grid is good 0..1, zw corner x and y of the near box model
+    float4 nearAt;               // corner of the near grid that is shown, w corner z of the near box model
     uint4 hazeN;                 // cells of the haze volume
 };
 #ifdef __cplusplus

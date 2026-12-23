@@ -8,20 +8,20 @@
 | `forest-place.bin` | 5.7 MB (3.8 in the repository) | rules of the first version, run once in node: `tools/export/forest.mjs OLD OUT place` |
 | `forest-mesh.bin` | 6.7 MB: 73 shapes, 3 levels, 222,148 corners of 20 bytes | tree generator of the first version: `... mesh`; cards cut to the outline of the leaves, 55 % of the card is left |
 | `forest-floor.bin` | 4 MB: kind of wood, openness, path, litter every 2 m | same |
-| pictures | 62 MB: leaves, bark (8 layers), ground sheet, trees far away (8 directions, 2 heights) | `tools/cook_forest.py` |
+| pictures | 62 MB: leaves (the two boughs of white pine are drawn needle by needle: `tools/export/pine_spray.py`), bark (8 layers), ground sheet, trees far away (8 directions, 2 heights) | `tools/cook_forest.py` |
 
 A plant is 32 bytes on the chip and goes up once; only felled trees are sent again.
 
 ## One picture
 1. **Which plants.** The processor finds squares of 32 m in view (4,096 balls). Then either the chip (`forest_cull.cs`, groups of 64 plants, near squares first: ball in view, box behind the depth of the last picture, level by distance) or the processor (`cullHere`, the twin, `--cpucull`) writes lists (the processor is the default): one number per plant, with 6 bits of how far a change of level has come. Both use the same rules (`choose`).
 2. **Bark, then things on the ground, then leaves, then far pictures**, each level near to far. Bark and litter have no holes at all, so the early depth test works for them and for everything behind.
-3. **Sun maps**: one level coarser per map, the last map holds only far pictures turned to the sun.
+3. **Sun maps**: one level coarser per map, map 2 holds only far pictures turned to the sun, map 3 crowns of two triangles. Counted at (-300, 0), most in a picture: 134,000, 182,000, 56,000, 239,000 (the last in quarters).
 
 Change of level: no screen dither. Each leaf card has its own number; while one level goes its cards vanish one by one and the same share of the other comes. Bark changes once in the middle, where it is 2 to 3 pixels wide.
 
 Wind: trunk, bough and leaf swing on top of each other in the vertex shader; the same function runs again with the time and gust of the last picture, so the motion vector is exact. The gust is the same as `sky::wind()`.
 
-Floor: a fixed grid in the world; the number of the square decides what lies there. Rings: leaves to 9 m (.17 m apart) and to 24 m, twigs 17 m, grass 40 m, ferns 42 m. Nothing pops in: size grows from zero in the outer fifth of a ring.
+Floor: a fixed grid in the world; the number of the square decides what lies there. Rings: leaves to 9 m (.17 m apart) and to 24 m, twigs 17 m, grass 50 m (.42 m apart from 12 m on), ferns 42 m. Nothing pops in: size grows from zero in the outer fifth of a ring.
 
 Game side: `near` = squares of 8 m, `cover` = trunks exactly plus a veil of brush in squares of 2 m, `roof` = squares of 4 m. Measured on a busy test machine: 60 m of sight costs 1.3 to 5 microseconds. Leaves hide 20 % at 10 m, 49 % at 30 m, 77 % at 60 m.
 
@@ -48,7 +48,7 @@ Texture reads per pixel: bark 2 (8 to 1 anisotropic), leaf 2 (the second only be
 
 ## Open
 - Culling on the chip (`--gpucull=1`) made one good picture on a test machine, never one on a console; the processor's path is the default (about 1 ms on one core for the camera). When it is proven there, ask `scene::indirectWorks()`.
-- The last sun map holds 115,000 trees (0.7 M triangles); FRAME draws it in quarters every sixteenth picture.
+- The last sun map holds up to 120,000 trees, each a solid diamond of 2 triangles (239,000 counted at (-300, 0), made in quarters). Map 2 holds far pictures only. Every map and the two lamps with shadows have lists of their own.
 - Nobody has measured the wood on a console yet: every time above is from a test machine without a graphics chip. The counts are from the data.
 - A picture with everything as on the console (`--fullforest=1`) was seen with sun maps 0 and 1 only.
 - Leaves in the g-buffer are drawn once with `discard`. A depth pass first, then `Equal` without `discard`, is worth a measurement on the console.

@@ -28,3 +28,28 @@ TEST("matter farm: the mast stands on two legs with its wires, falls without") {
 TEST("matter farm: a truck goes through a shed wall and loses speed") {
     if (!have()) return; fresh(); run(.2f); auto& S = farm::structures()[(size_t)farm::structure("machine")]; phys::Def d; d.shapes.resize(1); d.shapes[0].half = {.9f, .7f, 2.3f}; d.mass = 2300; d.mat = phys::Mat::Sheet; d.owner = makeId(Kind::Car, 900); V3 to = S.box.mid(), from{to.x, S.box.lo.y + 1.4f, S.box.lo.z - 5}; d.at = {from, {}}; d.vel = {0, 0, 14}; d.sleeps = false; phys::Body b = phys::add(d); auto r = run(1.2f); V3 p = phys::pose(b).p, v = phys::vel(b); printf("   truck: %.1f m further, %.1f m/s left, %u parts gone, worst step %.3f ms\n", p.z - from.z, v.z, S.gone, r.worst * 1e3); EXPECT(S.gone > 3); run(5); printf("   machine shed stands at %.2f\n", whole("machine"));
 }
+TEST("matter farm: shots into the lock open a locked door, shots into the leaf do not") {
+    if (!have()) return; fresh(); run(.2f); auto& D = farm::doors(); u32 tried = 0; for (u32 i = 0; i < D.size() && tried < 3; i++) {
+        if (D[i].slides || D[i].gone || D[i].open > .05f) continue; u32 leaf = NONE, lock = NONE; f32 b0 = 1e9f, b1 = 1e9f; V3 edge = D[i].at * 2.f - D[i].hinge; edge.y = D[i].at.y; V3 in = edge + norm(D[i].hinge - edge) * .08f; auto& S = farm::structures()[D[i].structure];
+        for (u32 p = S.firstPart; p < S.firstPart + S.parts; p++) { auto& q = farm::parts()[p]; if (!(q.flags & farm::Leaf)) continue; if (f32 d = dist(q.at, in); d < b0) { b0 = d; lock = p; } if (f32 d = dist(q.at, D[i].at); d < b1) { b1 = d; leaf = p; } } if (lock == NONE || b1 > .8f) continue;
+        tried++; farm::lockDoor(i, true); run(.1f); V3 dir = D[i].out * -1.f; hitPart(leaf, D[i].at, dir, 3000, {}, true); run(.1f); EXPECT(D[i].locked); hitPart(lock, in, dir, 3000, {}, true); run(1); EXPECT(!D[i].locked); EXPECT(D[i].open > .1f); printf("   %s: open %.2f\n", D[i].name.c_str(), D[i].open); }
+    EXPECT(tried > 0);
+}
+TEST("matter farm: a window breaks out of the middle, teeth stay in the frame until the frame goes") {
+    if (!have()) return; fresh(); run(.2f); auto& P = farm::parts(); u32 panes = 0, teeth = 0, left = 0; for (u32 i = 0; i < P.size() && panes < 6; i++) {
+        auto& p = P[i]; if (p.mat != phys::Mat::Glass || (p.flags & (farm::Gone | farm::Glows))) continue; f32 lo = std::min({p.half.x, p.half.y, p.half.z}), hi = std::max({p.half.x, p.half.y, p.half.z}); if (p.half.x + p.half.y + p.half.z - lo - hi < .1f) continue; panes++; std::vector<Id> was; for (u32 k = 0; k < T.size(); k++) if (X[k].is == Is::Fixed && X[k].piece) was.push_back(T[k].id);
+        hitPart(i, p.at, {0, 0, 1}, 400, {}, true); run(.4f); EXPECT(farm::gone(i)); std::vector<Id> now; for (u32 k = 0; k < T.size(); k++) if (X[k].is == Is::Fixed && X[k].piece && std::find(was.begin(), was.end(), T[k].id) == was.end()) { now.push_back(T[k].id); EXPECT(dist(T[k].at.p, p.at) < hi * 1.6f); } teeth += (u32)now.size();
+        if (now.empty()) continue; u32 held = partOfId(X[indexOf(now[0])].tied[0]); breakPart(held, partPose(held).p, {0, 0, 1}, 1e7f, {}); run(1.5f); for (Id t : now) if (find(t) && X[indexOf(t)].is == Is::Fixed) left++; }
+    printf("   %u panes, %u teeth, %u of them hang in the air\n", panes, teeth, left); if (panes) { EXPECT(teeth >= panes); EXPECT(left == 0); }
+}
+TEST("matter farm: a man walks through every open door, both ways, or climbs a sill that is there to be climbed") {
+    if (!have()) return; fresh(); run(.2f); u32 stops = 0; static const char* const high[] = {"cellardoor", "ellshed", "cribdoor", "haydoor", "latrinedoor", "privydoor", "trailerend", "serverbayR" /* a rack stands behind it */};   // small rooms, sills of half a metre and more: A, or stooping
+    auto go = [](f32 s) { for (int k = 0; k < int(s * 60); k++) { W.time += W.dt; farm::step(); phys::step(); ev::turn(); } };
+    for (u32 i = 0; i < farm::doors().size(); i++) {
+        auto& d = farm::doors()[i]; if (d.slides || d.gone || d.width > 3) continue; f32 before = d.goal; farm::lockDoor(i, false); farm::openDoor(i, 1, W.player); go(1.6f); V3 a = norm(cross({0, 1, 0}, flat(d.at - d.hinge)), {1, 0, 0});
+        for (f32 s : {1.f, -1.f}) { V3 from = d.at + a * s * 1.1f; auto h = phys::ray(from + V3{0, .3f, 0}, from - V3{0, 2.5f, 0}, phys::World); if (!h) continue; auto w = phys::walker(h.at + V3{0, .05f, 0}, 1.78f, .28f, 80, W.player, true); f32 best = 1.1f; for (int k = 0; k < 130; k++) { phys::step(); auto q = phys::walk(w, a * -s * 1.4f, false, W.dt); best = std::min(best, dot(q.p - d.at, a) * s); } phys::drop(w);
+            if (best > -.5f) { bool known = false; for (auto* n : high) known |= d.name == n; if (!known) stops++; printf("   %s from side %.0f: stops at %.2f%s\n", d.name.c_str(), s, best, known ? " (known)" : ""); } }
+        farm::openDoor(i, before, W.player); go(1.6f);
+    }
+    EXPECT(stops == 0);
+}

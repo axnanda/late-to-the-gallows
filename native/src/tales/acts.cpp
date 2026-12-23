@@ -36,9 +36,10 @@ static void findPlaces() { static const char* const SPOT[Acts] = {"split.radio",
         (void)SPOT; } }
 void confirm(std::string_view key) { for (u32 i = 0; i < R.size(); i++) if (R[i].key == key) { R[i].sure = R[i].live = true; R[i].ring = at(i); R[i].r = 9; } }
 static void finish(u32 i) { if (A.done[i]) return; A.done[i] = true; R[i].done = true; confirm(PLACE[i].key); tell(PLACE[i].done, at(i), true); }
-static V3 gateAt() { if (auto* p = mission::place("gate")) return p->at; auto& roads = land::roads(); V3 g = {-40, 0, 372}; f32 best = 1e9f; for (auto& r : roads) if (r.kind == land::Kind{} || true) for (auto& p : r.line) { f32 d = std::abs(far2(p, FARM) - 48); if (d < best) { best = d; g = p; } } g.y = land::height(g.x, g.z); return g; }
+V3 gateAt() { if (auto* p = mission::place("gate")) return p->at; auto& roads = land::roads(); V3 g = {-40, 0, 372}; f32 best = 1e9f; for (auto& r : roads) if (r.kind == land::Kind{} || true) for (auto& p : r.line) { f32 d = std::abs(far2(p, FARM) - 48); if (d < best) { best = d; g = p; } } g.y = land::height(g.x, g.z); return g; }
 // the road from the Narrows to the gate: the road line whose ends come nearest to both
 static void findRoad() { road.clear(); f32 best = 1e9f; const std::vector<V3>* l = nullptr; for (auto& r : land::roads()) { if (r.line.size() < 6) continue; f32 a = 1e9f, b = 1e9f; for (auto& p : r.line) { a = std::min(a, far2(p, {-404, 0, 330})); b = std::min(b, far2(p, gate)); } if (a + b < best) { best = a + b; l = &r.line; } } if (!l || best > 260) return; size_t i = 0, j = 0; for (size_t k = 0; k < l->size(); k++) { if (far2((*l)[k], {-404, 0, 330}) < far2((*l)[i], {-404, 0, 330})) i = k; if (far2((*l)[k], gate) < far2((*l)[j], gate)) j = k; } if (i <= j) road.assign(l->begin() + (long)i, l->begin() + (long)j + 1); else { road.assign(l->begin() + (long)j, l->begin() + (long)i + 1); std::reverse(road.begin(), road.end()); } }
+const std::vector<V3>& roadUp() { return road; }
 void actsStart() {
     A = {}; R.clear(); tick = 0; man = 0; findPlaces(); water = {}; trees.reserve(64); road.reserve(512); Rng r(W.seed * 131 + 5); u32 live = 0; while (std::popcount(live) < 4) live |= 1u << r.below(Acts); if (!(live & (1u << Ken | 1u << Dam | 1u << Narrows))) live |= 1u << (1 + r.below(3));
     for (u32 i = 0; i < Acts; i++) { Rumour q; q.key = PLACE[i].key; q.text = PLACE[i].say; f32 a = r.range(0, TAU), d = r.range(8, 30); V3 p = at(i); q.ring = p + V3{std::cos(a) * d, 0, std::sin(a) * d}; q.r = 40; q.live = live >> i & 1; R.push_back(q); }
@@ -59,11 +60,15 @@ static void act(const player::Offer& o) {
     default: break;
     }
 }
+bool stepTo(V3& p, f32& yaw, V3 to, f32 speed, V3& v) {
+    V3 w = flat(to - p); f32 l = len(w); v = {}; if (l < .5f) return true; w = w * (1 / l); forest::near(p + w, 1.6f, trees); for (auto& q : trees) { V3 e = flat(q.p - p); f32 s = e.x * -w.z + e.z * w.x; if (dot(e, w) > 0 && std::abs(s) < q.radius + .5f) w = norm(w + V3{w.z, 0, -w.x} * (s >= 0 ? 1.2f : -1.2f)); }
+    v = w * speed; p = p + v * W.dt; p.y = land::height(p.x, p.z); yaw += clampf(wrapAngle(std::atan2(-w.x, -w.z) - yaw), -4 * W.dt, 4 * W.dt); return false;
+}
 // The old man. Nobody rides him: he walks to his truck, puts the stone on the pedal, jumps off by the gate and goes home through the trees.
 static void ken() {
     if (A.ken == 5) { if (man) { people::drop(man); man = 0; } return; } auto& P = player::me(); f32 d = far2(P.p, A.kenP); if (A.ken == 0 && d > 120) { if (man) { people::drop(man); man = 0; } return; }
     if (!man && A.ken != 3) { if (A.ken) A.kenP.y = land::height(A.kenP.x, A.kenP.z); man = people::add("farmer", {A.kenP, axisAngle({0, 1, 0}, A.kenYaw)}); if (A.ken == 0) people::act(man, "tied"); } V3 v{}; f64 t = W.time - A.kenAt; auto* c = A.truck ? cars::find(A.truck) : nullptr;
-    auto walk = [&](V3 to, f32 speed) { V3 w = flat(to - A.kenP); f32 l = len(w); if (l < .5f) return true; w = w * (1 / l); forest::near(A.kenP + w, 1.6f, trees); for (auto& q : trees) { V3 e = flat(q.p - A.kenP); f32 s = e.x * -w.z + e.z * w.x; if (dot(e, w) > 0 && std::abs(s) < q.radius + .5f) w = norm(w + V3{w.z, 0, -w.x} * (s >= 0 ? 1.2f : -1.2f)); } v = w * speed; A.kenP = A.kenP + v * W.dt; A.kenP.y = land::height(A.kenP.x, A.kenP.z); A.kenYaw += clampf(wrapAngle(std::atan2(-w.x, -w.z) - A.kenYaw), -4 * W.dt, 4 * W.dt); return false; };
+    auto walk = [&](V3 to, f32 speed) { return stepTo(A.kenP, A.kenYaw, to, speed, v); };
     if (A.ken == 0) { if (d < 6 && !A.easy) { A.easy = true; kenSays("Easy. You are not one of them. One of them would have wiped his boots."); } }
     else if (A.ken == 1) { if (man && t > .5) people::act(man, "tied", 0); if (t > 5 && t - W.dt <= 5) kenSays("You want them looking at the gate? Give me a minute and a half."); if (t > 7) A.ken = c ? 2 : 4; }
     else if (A.ken == 2) { bool there = c && (walk(c->at.p, 1.55f) || far2(A.kenP, c->at.p) < 2.6f); if (!c) A.ken = 4; else if (there || (t > 90 && d > 25) || t > 200) { A.ken = 3; A.stuck = W.time; A.best = 1e9f; if (man) { people::drop(man); man = 0; } cars::handbrake(A.truck, false); cars::ignition(A.truck, true); std::vector<V3> way = road; V3 in = norm(flat(FARM - gate)); way.push_back(gate + in * 14.f); cars::driveAlong(A.truck, way, 13); } }

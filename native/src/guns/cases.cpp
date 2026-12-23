@@ -17,6 +17,7 @@ static res::ModelId shape(const char* name, std::span<const V2> line /* along z,
 void casesStart() {
     for (auto& l : looks) for (u32 i = 0; i < Most; i++) { if (l.obj[i]) draw::drop(l.obj[i]); l.obj[i] = {}; l.shown[i] = false; } for (auto& c : cases) c = {}; nextCase = awake = 0; dice = Rng(W.seed * 13ull + 5);
     if (!made) { made = true; static const V2 brass[] = {{-.5f, .93f}, {-.47f, 1}, {-.44f, 1}, {-.42f, .86f}, {-.40f, .97f}, {.28f, .92f}, {.36f, .66f}, {.5f, .64f}}, shell[] = {{-.5f, 1.05f}, {-.46f, 1.08f}, {-.45f, 1}, {.46f, 1}, {.5f, .96f}}; looks[0].model = shape("made/case", brass, 0xff5cb4e0, .32f, 1); looks[1].model = shape("made/shell", shell, 0xff2828a8, .45f, 0); }
+    for (auto& l : looks) if (l.model) for (auto& o : l.obj) { o = draw::add(l.model, {}, {.005f, .005f, .05f}, draw::NoShadow); draw::show(o, false); }   // all of them lie ready, unseen: nothing is made at the first shot
 }
 void eject(const Spec& s, V3 at, Quat gun, V3 with, u32 n) {
     if (s.gram <= 0 || s.launcher || s.speed < 200 || s.feed == Feed::Crank || s.once) return; for (; n; n--) { Case& c = cases[nextCase++ % Most]; c = {}; c.used = true; c.p = at; c.v = with + rot(gun, {dice.range(1.6f, 2.7f), dice.range(1.1f, 2.f), dice.range(-.2f, .9f)}); c.w = {dice.range(-22, 22), dice.range(-9, 9), dice.range(-22, 22)}; c.q = gun; bool wide = s.bore > 17 && s.bore < 19.5f; c.red = wide; c.wide = wide ? .0102f : clampf(s.bore * .00074f, .0045f, .016f); c.tall = wide ? .066f : s.hands == 1 ? s.bore * .0022f : clampf(s.bore * .0072f, .036f, .12f); awake++; }
@@ -28,7 +29,7 @@ void casesStep(f32 dt) {
         c.hops++; V3 t = c.v - n * dot(c.v, n); if (m == Mat::Water) { c.used = false; continue; } if (soft || c.hops > 4 || hit < .35f) { c.lies = true; c.p = at + n * c.wide; V3 along = norm(rot(c.q, {0, 0, 1}) - n * dot(rot(c.q, {0, 0, 1}), n), {1, 0, 0}); c.q = lookAlong(along * -1.f); } else { c.v = t * .6f + n * (hit * .42f); c.w = c.w * .7f + cross(n, t) * 8.f; c.p = at + n * (c.wide + .002f); } }
 }
 void casesShow(f32 part) {
-    f32 back = (1 - part) * W.dt; for (u32 k = 0; k < 2; k++) { auto& l = looks[k]; if (!l.model) continue; for (u32 i = 0; i < Most; i++) { auto& c = cases[i]; bool on = c.used && c.red == (k == 1); if (on) { Pose p{c.lies ? c.p : c.p - c.v * back, c.q}; V3 size{c.wide, c.wide, c.tall}; if (!l.obj[i]) l.obj[i] = draw::add(l.model, p, size, draw::NoShadow); if (!l.shown[i]) { draw::show(l.obj[i], true); draw::jump(l.obj[i], p); draw::move(l.obj[i], p, size); } else if (!c.lies || c.t < 7) { draw::move(l.obj[i], p, size); if (c.lies) c.t = 7; } } else if (l.shown[i]) draw::show(l.obj[i], false); l.shown[i] = on; } }
+    f32 back = (1 - part) * W.dt; for (u32 k = 0; k < 2; k++) { auto& l = looks[k]; if (!l.model) continue; for (u32 i = 0; i < Most; i++) { auto& c = cases[i]; bool on = c.used && c.red == (k == 1); if (on) { Pose p{c.lies ? c.p : c.p - c.v * back, c.q}; V3 size{c.wide, c.wide, c.tall}; if (!l.obj[i]) continue; if (!l.shown[i]) { draw::show(l.obj[i], true); draw::jump(l.obj[i], p); draw::move(l.obj[i], p, size); } else if (!c.lies || c.t < 7) { draw::move(l.obj[i], p, size); if (c.lies) c.t = 7; } } else if (l.shown[i]) draw::show(l.obj[i], false); l.shown[i] = on; } }
 }
 u32 casesLying() { u32 n = 0; for (auto& c : cases) n += c.used; return n; }
 }

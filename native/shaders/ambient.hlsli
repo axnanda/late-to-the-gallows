@@ -4,6 +4,7 @@
 //   ambientAir(p)      the same from all sides, for dust, smoke, leaves: mean brightness (nits)
 //   skyRadiance(dir)   brightness of sky and clouds in a direction (nits), without the sun's disc: for mirrors
 //   skyThrough(p, dir) 0..1 how much of the sky is seen from p in that direction, for mirrors under trees and roofs
+//   mirrorFar(p, d, noise)   nits (exposed) that arrive from direction d: trees, walls and hills out of the box model of the world, sky behind them. For mirrors where the picture itself knows nothing (shaders/mirror.hlsli)
 //   cloudShadow(p)     share of sun or moon that the clouds let through
 //   hazeAt(uv, depth)  rgb to add, a = share of the light behind that arrives:  color = color * h.a + h.rgb
 //   gustAt(p)          strength of the gust there (1 = mean wind); the same as sky::gust on the processor
@@ -44,6 +45,17 @@ float3 ambientDir(float3 p, float3 n, out float3 dir, out float open) {
 float3 ambient(float3 p, float3 n) { float3 d; float o; return ambientDir(p, n, d, o); }
 float3 ambientAir(float3 p) { SkyInfo s = skyInfo(); Open o = openAt(s, p); return (skyUp.rgb * .5 * o.v + o.bounce) * light.x; }
 float skyThrough(float3 p, float3 d) { Open o = openAt(skyInfo(), p); return saturate((.5 * o.v + dot(o.m, d) * 1.5) / max(.5 + .75 * d.y, .2)); }
+// ---- a ray through the box model that the light grid is made from (src/sky/sky_grid.cpp): half a metre fine round the player, 8 x 4 x 8 m elsewhere, hills from the coarse ground. At most 12 + 9 steps of 1 to 2 reads, and 4 reads of light at 6 of them.
+float4 lumpAt(SkyInfo s, float3 p) {                                     // rgb colour, a = swallowed per metre
+    if (s.tab4.x) { float3 q = (p - float3(s.gridOn.zw, s.nearAt.w)) / float3(64, 16, 64); if (all(q > .004) && all(q < .996)) { float4 m = T3[s.tab4.x].SampleLevel(sClamp, q, 0); return float4(m.rgb * m.rgb, m.a >= .8 ? 8 : m.a * m.a * 2); } }
+    float h = p.y - lowLand(s, p.xz).x; if (h < 0) return float4(.135, .108, .075, 8); if (!s.tab4.y || h > 64) return 0; float4 m = T3[s.tab4.y].SampleLevel(sClamp, float3((p.x + 1024) / 2048, h / 64, (p.z + 1024) / 2048), 0); return float4(m.rgb * m.rgb, m.a * m.a * 2);
+}
+float3 mirrorFar(float3 p, float3 d, float noise) {
+    SkyInfo s = skyInfo(); float3 sky = skyRadiance(d); if (!s.tab4.y || s.gridOn.y <= 0) return lerp(skyDown.rgb * light.x * .5, sky, skyThrough(p, d));
+    float T = 1, t = .35 + noise * .4, dt = .5; float3 L = 0, up = shLight(s, float3(0, 1, 0)); uint lit = 0; float3 on = 0;
+    for (uint i = 0; i < 21 && T > .03; i++) { if (i == 12) dt = max(dt, 3); float3 q = p + d * (t + dt * noise); if (q.y > 600 || any(abs(q.xz) > 1020)) break; float4 a = lumpAt(s, q); if (a.a > .01) { if (lit < 6) { Open o = openAt(s, q); on = o.bounce + (sunColor.rgb * sunColor.w * saturate(sun.y + .25) * o.pass * .5 + up * o.v * .5) / PI; lit++; } float st = exp(-a.a * dt); L += T * (1 - st) * a.rgb * on; T *= st; } t += dt; dt *= i < 12 ? 1.13 : 1.42; }
+    return L * light.x + sky * T;
+}
 // ---- haze
 float hazeSlice(SkyInfo s, float z) { return saturate(log(max(z, s.haze.z) / s.haze.z) / s.haze.w); }
 float airDensity(SkyInfo s, float3 p) { float2 l = lowLand(s, p.xz); float h = max(p.y - l.x, 0); return fog.x * exp(-h * fog.y) + s.haze.x * l.y * exp(-h / s.haze.y); }

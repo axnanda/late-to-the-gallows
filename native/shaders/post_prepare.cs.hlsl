@@ -15,5 +15,5 @@ cbuffer K : register(b0) { uint oMotion, oNote, oZ; };
     { float w = near_ > 0 ? was.w * z : 6e4; float4 g = T2[tC.z].GatherRed(sClamp, inUvPrev(u0 + jit.zw)); float far_ = max(max(g.x, g.y), max(g.z, g.w)); gone = max(gone, smoothstep(.04, .14, 1 - far_ / max(w, .01)) * (near_ > 0 ? 1 : step(far_, 4e4))); }
     // a thin thing: brighter or darker than all that differs from it, and no block of four alike with it in the middle
     float n = L[4], lo = 1e9, hi = 0; uint alike = 16; [unroll] for (k = 0; k < 9; k++) if (k != 4) { if (abs(L[k] - n) < .05 * max(n, .02) + .002) alike |= 1u << k; else { lo = min(lo, L[k]); hi = max(hi, L[k]); } }
-    bool ridge = (n > hi || n < lo) && (alike & 27) != 27 && (alike & 54) != 54 && (alike & 216) != 216 && (alike & 432) != 432; float strong = ridge ? saturate((n > hi ? n - hi : lo - n) * 24) : 0;
+    bool ridge = (n > hi || n < lo) && (alike != 16 || n < lo) /* a single bright point is a hole in a crown, not a wire: remembered whole it would stand there as a white pinhole */ && (alike & 27) != 27 && (alike & 54) != 54 && (alike & 216) != 216 && (alike & 432) != 432; float strong = ridge ? saturate((n > hi ? n - hi : lo - n) * 24) : 0;
     W2[oMotion][p] = float4(m, 0, 0); W2[oNote][p] = float4(gone, saturate(smoke) * up.w, strong, 0); W2[oZ][p] = min(z, 6e4); }

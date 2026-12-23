@@ -6,6 +6,7 @@
 #include "../core/log.h"
 #include "../core/rng.h"
 #include "../game/events.h"
+#include "../platform/platform.h"
 #include "../player/player.h"
 #include "../render/passes.h"
 #include "../ui/ui.h"
@@ -33,6 +34,7 @@ static Tex makeNoise() {
 }
 Tex picture() { return T.history[pic & 1]; }
 void startDraw() {
+    if (plat::option("body") == "1") O.view = 1;   // for pictures: the camera on the chest
     P.prepare = pso("post_prepare.cs"); P.resolve = pso("post_resolve.cs"); P.down = pso("post_down.cs"); P.up = pso("post_up.cs"); P.meter = pso("post_meter.cs"); P.eye = pso("post_eye.cs"); P.grid = pso("post_grid.cs"); P.tiles = pso("post_tiles.cs"); P.softA = pso("post_softa.cs"); P.softB = pso("post_softb.cs");
     GfxDesc g; g.vs = "full.vs"; g.rt[0] = screen().x ? desc(backBuffer()).fmt : Fmt::RGB10A2; g.depth = Cmp::Off; g.depthWrite = false; g.cull = Cull::None; g.ps = "post_film.ps"; g.name = "film"; P.film = pso(g); g.ps = "post_filmx.ps"; g.name = "film, hurt or camera"; P.filmX = pso(g); g.ps = "post_sight.ps"; g.blend[0] = Blend::Alpha; g.name = "sight"; P.sight = pso(g); if (!T.noise) { T.noise = makeNoise(); render::constants().tabB.w = srv(T.noise); }
 }
@@ -63,12 +65,12 @@ void run(Cmd& c, const View& v, Shots& s) {
     f32 shutter = cam ? mix(1 / 48.f, 1 / 400.f, day) : 1 / 180.f, share = clampf(shutter / dt, 0, 1) * O.blur; bool streaks = share > .01f && !cut;
     PostCB K{}; K.toPrev = v.prevViewProj * v.invViewProj; K.inS = {w, h, 1 / w, 1 / h}; K.outS = {W, H, 1 / W, 1 / H}; V2 f{f32(full.x), f32(full.y)}, ls = have ? V2{f32(lastSize.x), f32(lastSize.y)} : V2{w, h}, lj = have ? lastJit : jit; K.uvS = {w / f.x, h / f.y, ls.x / f.x, ls.y / f.y}; K.uvMax = {(w - .5f) / f.x, (h - .5f) / f.y, (ls.x - .5f) / f.x, (ls.y - .5f) / f.y}; K.jit = {jit.x, jit.y, lj.x, lj.y};
     f32 ty = std::tan(v.fovY * .5f), up = H / h; K.cam = {ty * W / H, ty, v.near_, W / H}; K.expo = {v.exposure, have && lastE > 0 ? v.exposure / lastE : 1, dt, cut ? 1.f : 0.f}; render::constants().tabB.w = srv(T.noise); K.up = {up, 1 / std::clamp(8 * up * up, 8.f, 64.f), O.most, smokeKnown ? 1.f : 0.f};
-    K.meter = {.12f, .92f, .30f * O.shade * day * (cam ? .5f : 1), .26f * O.shade * day * (cam ? .5f : 1)}; K.eye = {O.bright + L.stops, cam ? 1.f : 0.f, 1, 1};
+    K.meter = {.12f, .94f, .24f * O.shade * (.45f + .55f * day) * (cam ? .5f : 1), .40f * O.shade * (.3f + .7f * day) * (cam ? .5f : 1)}; K.eye = {O.bright + L.stops, cam ? 1.f : 0.f, 1, 1};
     K.lens = {(cam ? .20f : .018f) * O.bend, (cam ? .055f : .034f) * O.glare, cam ? .55f : .28f, ((cam ? .05f : .008f) + (1 - day) * (cam ? .10f : .035f)) * O.grain}; K.blur = {streaks ? share : 0, cam ? 48.f : 26.f, lensK > 0 ? lensK : soft * 3.4f, focus > 0 ? 1 / focus : 0};
     K.body = {L.pale, L.breathless, L.dazed, L.pain}; K.body2 = {L.lids, pulse, L.cold, shockNow}; K.wet = {L.drops, dropClock, L.water, 0}; K.scope = L.scope; K.glass = {L.scope.z > 0 ? L.glass : 0, f32(L.glassKind), L.eyeOff.x, L.eyeOff.y}; K.sight = {std::max(L.night, render::options().night ? 1.f : 0.f), std::max(L.heat, render::options().thermal ? 1.f : 0.f), L.blackHot ? 1.f : 0.f, std::clamp(L.lines, 120.f, 1080.f)};
-    Fmt ff = desc(s.final_).fmt; K.time = {clock_, f32(pic & 0xffff), .55f * O.sharp, ff == Fmt::RGB10A2 ? 1023.f : 255.f}; K.cur = {1.6473f, .96064f, 1.17593f, .25374f}; K.col = {.12f, 1.10f, .5f, .92f}; K.tint = {1, 1, 1, 0};
+    Fmt ff = desc(s.final_).fmt; K.time = {clock_, f32(pic & 0xffff), .55f * O.sharp, ff == Fmt::RGB10A2 ? 1023.f : 255.f}; K.cur = {1.6473f, .96064f, 1.17593f, .25374f}; K.col = {.10f, 1.10f, .5f, 1.02f}; K.tint = {1, 1, 1, 0};
     K.tA = {srv(s.hdr), srv(s.depth), srv(s.motion), srv(s.misc)}; K.tB = {srv(s.color), srv(s.normal), srv(T.history[b]), srv(T.lock[b])}; K.tC = {srv(T.motion), srv(T.note), srv(T.nearZ[b]), srv(T.history[a])}; K.tD = {srv(T.up[0]), srv(T.gridB), srv(T.eye), srv(T.after[a])}; K.tE = {soft > .01f ? srv(T.softB) : 0, srv(T.tiles), srv(T.wideB), srv(T.noise)};
-    K.join = O.join; K.join2 = O.join2; u64 cb = tmp(K).va; auto use = [&](Pso p) { c.use(p); c.passVa(cb); };
+    K.join = O.join; K.join2 = O.join2; K.join3 = O.join3; u64 cb = tmp(K).va; auto use = [&](Pso p) { c.use(p); c.passVa(cb); };
     c.read({s.hdr, s.depth, s.motion, s.misc, s.color, s.normal}); if (!have) { c.read({T.history[b], T.lock[b], T.nearZ[b], T.after[b]}); }
     if (newBuf) { c.clearBuf(T.eye); c.again(T.eye); newBuf = false; }
     { GPU_PASS(c, "prepare"); c.read({T.nearZ[b]}).write({T.motion, T.note, T.nearZ[a]}); use(P.prepare); c.push(U4{uav(T.motion), uav(T.note), uav(T.nearZ[a]), 0}); c.dispatchFor(v.size.x, v.size.y); }

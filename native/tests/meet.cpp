@@ -1,0 +1,32 @@
+// Encounters: the director's pace, the deck, and every one of them inside a whole evening.
+#include "test.h"
+#include "../src/cars/cars.h"
+#include "../src/forest/forest.h"
+#include "../src/land/land.h"
+#include "../src/mind/mind.h"
+#include "../src/mission/mission.h"
+#include "../src/phys/phys.h"
+#include "../src/player/player.h"
+#include "../src/robots/robots.h"
+#include "../src/tales/inner.h"
+#include "../src/tales/meet.h"
+#include <cstring>
+namespace {
+void whole(u32 seed, V3 at) { static bool once; if (!once) { once = true; land::load(); forest::load(); phys::load(); } C = {}; game::startMission(seed, Hard::Hard); mission::leaveVan(); W.inVan = false; at.y = land::height(at.x, at.z); player::teleport(at, PI); }
+void steps(f32 s) { Input in{}; for (int i = 0; i < int(s * 60); i++) game::step(in); }
+u32 numberOf(const char* k) { for (u32 i = 0; i < meet::Meets; i++) if (!strcmp(meet::key(i), k)) return i; return 99; }
+bool press(const char* verb, const char* what) { for (auto& o : player::offers()) if (o.verb == verb && o.what.find(what) != std::string::npos) return true; return false; }
+}
+TEST("meet: at least eight, at least three of them change how it can be won") { u32 w = 0; for (u32 i = 0; i < meet::Meets; i++) { w += meet::wins(i); for (u32 k = 0; k < i; k++) EXPECT(strcmp(meet::key(i), meet::key(k)) != 0); } EXPECT(meet::Meets >= 8 && w >= 3); }
+TEST("meet: the same seed gives the same evening, nothing comes twice, and there is quiet between") {
+    std::vector<std::pair<i32, int>> a, b; for (int round = 0; round < 2; round++) { auto& l = round ? b : a; whole(5, {-20, 0, -210}); u32 done = 0; meet::Beat was = meet::Beat::Quiet; int quiet = 0; for (int s = 0; s < 420; s++) { steps(1); auto k = meet::look(); if (k.done != done) { u32 fresh = k.done & ~done; EXPECT(fresh && !(fresh & (fresh - 1))); EXPECT((k.done & done) == done); l.push_back({k.now, s}); done = k.done; EXPECT(s >= 50); } if (k.beat == meet::Beat::Quiet || k.beat == meet::Beat::Rest) quiet++; was = k.beat; } (void)was; printf("   %zu met in seven minutes, %d s of quiet and rest\n", l.size(), quiet); EXPECT(quiet > 120); } EXPECT(a.size() >= 1); EXPECT(a == b);
+}
+TEST("meet: every one of them finds a place, runs, and survives a save") {
+    static const V3 AT[] = {{-20, 0, -210}, {-60, 0, 120}, {-300, 0, 180}, {40, 0, 60}, {-10, 0, 190}}; u32 ran = 0; for (u32 i = 0; i < meet::Meets; i++) { bool ok = false; for (auto& p : AT) { whole(3 + i, p); W.hour = 18.2f; steps(1); if (meet::force(i)) { ok = true; break; } } if (!ok) { testFail(__FILE__, __LINE__, "%s found no place", meet::key(i)); continue; } ran++; steps(22); auto k = meet::look(); auto s = game::save(); EXPECT(game::load(s)); EXPECT(meet::look().done == k.done && meet::look().now == k.now); steps(3); printf("   %s: %s after 25 s\n", meet::key(i), meet::look().now < 0 ? "over" : "goes on"); } EXPECT(ran == meet::Meets);
+}
+TEST("meet: wires that flicker darken the lamps and break no leg") { whole(1, {-20, 0, -210}); steps(1); EXPECT(mission::now().power); mission::flicker(3); steps(1); EXPECT(!mission::now().power); steps(3); EXPECT(mission::now().power && !(mission::now().legs & mission::Power)); }
+TEST("meet: a rider who has had enough leaves his chair empty for good") { whole(2, {-20, 0, -210}); steps(2); u32 a = mission::now().chairs; EXPECT(a >= 2); EXPECT(meet::force(numberOf("quits"))); steps(45); printf("   chairs %u, then %u\n", a, mission::now().chairs); EXPECT(mission::now().chairs == a - 1); }
+TEST("meet: the polite voice can be sent to the wrong end of the valley") {
+    whole(4, {-20, 0, -210}); steps(1); EXPECT(meet::force(numberOf("deal"))); V3 p = meet::look().at; player::teleport(p, 0); steps(.5f); EXPECT(press("Listen to", "radio"));
+}
+TEST("meet: the county car comes, stands three minutes, turns round and leaves") { whole(3, {-300, 0, 250}); steps(1); EXPECT(meet::force(numberOf("deputy"))); Id car = cars::all().back().id; bool stood = false; for (int k = 0; k < 430 && meet::look().now >= 0; k++) { steps(1); if (k == 120) { auto& c = cars::all().back(); stood = len(c.at.p - tales::gateAt()) < 40 && std::fabs(cars::tell(c.id).speed) < .2f; } } EXPECT(stood); EXPECT(meet::look().now < 0); auto* gone = cars::find(car); EXPECT(!gone || gone->at.p.y < -400); }

@@ -12,6 +12,9 @@ Door: `src/matter/matter.h`. Files: `kinds.cpp` (what exists: one line per thing
 - Mast: three legs per storey, three anchors with three wires each. It goes over with one leg left, with a leg and an anchor gone, or with one anchor left; it falls towards the missing leg and the wires that still pull. `farm::standing(mast)` is then false.
 - Crates and drums of the farm move as a whole; wood comes apart when hit hard enough, steel does not.
 
+- Doors (farmlink.cpp): the lock sits at the free edge at the height of a hand. One rifle shot or five of a pistol into it (2,600 joules in all) tear it out and the leaf springs open a hand wide; shots elsewhere only make holes. A blast near bursts locks and throws leaves open.
+- Fire (fire.cpp): a flame gives its heat along its whole height, so what lies at the foot of a tall fire catches too. Sticks and poles have edges for the physics: a crooked stick lies still on a slope.
+
 ## Nets and nooses
 A net thrown at a machine or a man, or hung between two trees, holds what comes into it (`robots::net`). A cord between two posts, shorter than 1.9 m and lower than .5 m, is a noose.
 

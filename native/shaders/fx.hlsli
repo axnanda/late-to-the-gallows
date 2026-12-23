@@ -11,7 +11,7 @@ cbuffer Fx : register(b2) {
     float4 fxCam;      // xyz right, w = tan(fov/2) * 2 / inner height: metres per pixel at 1 m
     float4 fxUp;       // xyz up, w = 1 if last depth may be used
     float4 fxFwd;      // xyz forward, w rain
-    float4 fxHalf;     // xy half size, zw 1/
+    float4 fxHalf;     // xy half size as drawn, zw 1 / size of the textures (they may be larger)
     float4 fxLights[32]; // pairs: xyz range | candela rgb, radius
     uint4 fxAt;        // where the block list and the emit list begin in their buffers; the numbers of things to draw : SRV
 };

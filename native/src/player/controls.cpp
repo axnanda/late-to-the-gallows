@@ -4,7 +4,7 @@ namespace game {
 static void act(Act& a, bool d, f32 dt) { a.pressed = d && !a.down; a.released = !d && a.down; if (d) a.held = a.pressed ? dt : a.held + dt; else if (!a.released) a.held = 0; a.down = d; }
 static V2 stick(V2 s, f32 dead) { f32 l = len(s); if (l <= dead) return {}; f32 k = clampf((l - dead) / (.96f - dead)) / l; return s * k; }
 void readControls(const Input& in, f32 dt, f32 padSpeed, f32 mouseSpeed, bool invert) { // called once per step before game::step
-    const auto& o = player::options(); padSpeed *= o.padSpeed / 2.6f; mouseSpeed *= o.mouseSpeed / .0022f; const Pad& p = in.pad; auto& k = in.keys; auto b = [&](u32 m) { return p.on && (p.buttons & m) != 0; }; C.padLast = in.padLast;
+    const Pad& p = in.pad; auto& k = in.keys; auto b = [&](u32 m) { return p.on && (p.buttons & m) != 0; }; C.padLast = in.padLast;
     // the left stick: a round dead zone; the right one: small near the middle, and it speeds up a little when it is held right out
     V2 l = p.on ? stick(p.l, .16f) : V2{}, r = p.on ? stick(p.r, .11f) : V2{}; static f32 out = 0; f32 rl = len(r); out = rl > .93f ? std::min(1.f, out + dt * 2.2f) : std::max(0.f, out - dt * 6); r = r * (rl > 0 ? (.30f * rl + .70f * rl * rl) / rl * (1 + .45f * out) : 0);
     V2 keys{f32(k['D']) - f32(k['A']), f32(k['W']) - f32(k['S'])}; f32 kl = len(keys); if (kl > 1) keys = keys * (1 / kl); C.move = {clampf(l.x + keys.x, -1, 1), clampf(l.y + keys.y, -1, 1)}; f32 ml = len(C.move); if (ml > 1) C.move = C.move * (1 / ml); C.look = {r.x * padSpeed * dt + in.mouse.x * mouseSpeed, (invert ? 1.f : -1.f) * r.y * padSpeed * .66f * dt + in.mouse.y * mouseSpeed};

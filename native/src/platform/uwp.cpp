@@ -7,6 +7,7 @@
 #include "../core/jobs.h"
 #include "../core/log.h"
 #include "../core/pack.h"
+#include "../core/here.h"
 #include "../probe/probe.h"
 #include "../rhi/d3d.h"
 #include "../rhi/gpu.h"
@@ -55,19 +56,19 @@ const Info& info() { return inf; }
 void rumble(const Rumble& r) { std::lock_guard l(rumbleMx); rumbleWant = r; }
 u64 memoryUsed() { return memNow; } u64 memoryLimit() { return memMax; }
 std::string option(const char* n, const char* o) { auto i = opts.find(n); return i == opts.end() ? o : i->second; }
-void quit() { over = true; }
+void quit() { if (!opts.count("monkey")) over = true; /* the monkey presses "leave" too */ }
 void status(const char* what, f32 part) { bool other; { std::lock_guard l(statusMx); other = strcmp(stage, what) != 0; snprintf(stage, sizeof stage, "%s", what); stagePart = part; } if (other) { stageNew = true; LOG("stage: %s", what); } }
 }
 static std::string utf8(const winrt::hstring& s) { return winrt::to_string(s); }
 static void writeStatus(const char* extra = "") { // small, whole, readable while the game runs
-    char s[120]; f32 p; { std::lock_guard l(statusMx); memcpy(s, stage, sizeof s); p = stagePart; } char t[900]; int n = snprintf(t, sizeof t, "stage: %s\r\npart: %.0f %%\r\nseconds: %.1f\r\nversion: %s\r\nmachine: %s\r\npictures: %llu\r\npicture ms: %.2f average, %.2f worst\r\nchip ms: %.2f\r\nmemory MB: %.0f of %.0f\r\nlast line: %s\r\n%s", s, p * 100, clk::now(), version.c_str(), inf.machine.c_str(), (unsigned long long)gpu::frameNumber(), msAvg.load(), msWorst.load(), gpu::frameMs(), memNow / 1048576., memMax / 1048576., lg::tail(0), extra);
+    char s[120]; f32 p; { std::lock_guard l(statusMx); memcpy(s, stage, sizeof s); p = stagePart; } char t[1700]; int n = snprintf(t, sizeof t, "stage: %s\r\npart: %.0f %%\r\nseconds: %.1f\r\nversion: %s\r\nmachine: %s\r\npictures: %llu\r\npicture ms: %.2f average, %.2f worst\r\nchip ms: %.2f\r\nmemory MB: %.0f of %.0f\r\nstep: %s\r\npass: %s\r\nlast line: %s\r\n%s", s, p * 100, clk::now(), version.c_str(), inf.machine.c_str(), (unsigned long long)gpu::frameNumber(), msAvg.load(), msWorst.load(), gpu::frameMs(), memNow / 1048576., memMax / 1048576., here::part.load(), here::pass.load(), lg::tail(0), extra);
     writeFile(inf.write + "status.txt", {(const u8*)t, (size_t)std::clamp(n, 0, (int)sizeof t - 1)});
 }
 static void readOptions(const std::string& path) {
     std::vector<u8> b; if (!readFile(path, b)) return; std::string line; b.push_back('\n'); size_t i = b.size() > 3 && b[0] == 0xef && b[1] == 0xbb ? 3 : 0;
     for (; i < b.size(); i++) { if (b[i] != '\n') { if (b[i] != '\r') line += (char)b[i]; continue; } size_t a = line.find_first_not_of(" \t-"); if (a != line.npos && line[a] != '#') { std::string s = line.substr(a); s.erase(s.find_last_not_of(" \t") + 1); size_t e = s.find('='); std::string n = s.substr(0, e); n.erase(n.find_last_not_of(" \t") + 1); std::string v = e == s.npos ? "1" : s.substr(std::min(s.size(), s.find_first_not_of(" \t", e + 1))); opts[n] = v; LOG("option %s = %s", n.c_str(), v.c_str()); } line.clear(); }
 }
-static const char* help = "# Copy this file to options.txt, take away the # in front of what you want, start the game again.\r\n#probe=1          measures the console (also: hold View while it starts); result in probe.json\r\n#times=1          every pass with its time in the log\r\n#showtimes=1      times on the screen\r\n#chain=1440       screen of 2560x1440 instead of 3840x2160 (or 1080)\r\n#scale=.6         inner size of the picture\r\n#crumbs=0         the chip does not note where it is\r\n#latency=1        1: quickest to react, 2: steadier (usual)\r\n#start=play       straight into the wood, for tests\r\n#seed=5\r\n";
+static const char* help = "# Copy this file to options.txt, take away the # in front of what you want, start the game again.\r\n#probe=1          measures the console (also: hold View while it starts); result in probe.json\r\n#times=1          every pass with its time in the log\r\n#showtimes=1      times of chip and processor on the screen (also: press both sticks in for a second and a half)\r\n#chain=1440       screen of 2560x1440 instead of 3840x2160 (or 1080)\r\n#scale=.6         inner size of the picture\r\n#crumbs=0         the chip does not note where it is\r\n#latency=1        1: quickest to react, 2: steadier (usual)\r\n#start=play       straight into the wood, for tests\r\n#seed=5\r\n#monkey=1         presses anything, everywhere, until it falls over\r\n";
 
 // ---- Microsoft's checker of Direct3D (option layer=1, or 2 for the shaders too, only on a PC): what it says goes into our log, each kind twice at most
 static std::atomic<ID3D12InfoQueue*> checker{nullptr}; static std::mutex checkerMx;
@@ -82,8 +83,8 @@ static std::atomic<bool> ending{false};
 static void stopped(const char* text) { if (ending.exchange(true)) for (;;) Sleep(1000); checkerSays(); std::string s = "STOPPED: " + std::string(text) + "\r\n"; { std::lock_guard l(statusMx); snprintf(stage, sizeof stage, "stopped"); } writeStatus(s.c_str()); lg::flush(); die(3); }
 static LONG WINAPI crashed(EXCEPTION_POINTERS* e) {
     static std::atomic<bool> once{false}; if (once.exchange(true)) for (;;) Sleep(1000); auto* r = e->ExceptionRecord; if (r->ExceptionCode == EXCEPTION_STACK_OVERFLOW) { WARN("CRASH: the stack is full, thread %u", (unsigned)GetCurrentThreadId()); stopped("stack full"); } const u8* base = (const u8*)&__ImageBase; auto off = [&](const void* p) { return (long long)((const u8*)p - base); };
-    WARN("CRASH: %08x at LiveFree+%llx, thread %u%s", (unsigned)r->ExceptionCode, off(r->ExceptionAddress), (unsigned)GetCurrentThreadId(), jobs::isMain() ? " (main)" : ""); if (r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && r->NumberParameters >= 2) WARN("  %s address %llx", r->ExceptionInformation[0] ? "writing to" : "reading from", (unsigned long long)r->ExceptionInformation[1]);
-    void* a[40]; USHORT n = RtlCaptureStackBackTrace(0, 40, a, nullptr); std::string s; char t[40]; for (USHORT i = 0; i < n; i++) { snprintf(t, sizeof t, " %llx", off(a[i])); s += t; } WARN("  calls (LiveFree+, see LiveFree.map):%s", s.c_str()); stopped("crash"); return EXCEPTION_EXECUTE_HANDLER;
+    WARN("CRASH: %08x at LiveFree+%llx, thread %u%s", (unsigned)r->ExceptionCode, off(r->ExceptionAddress), (unsigned)GetCurrentThreadId(), jobs::isMain() ? " (main)" : ""); char say[300]; snprintf(say, sizeof say, "crash %08x at LiveFree+%llx in step \"%s\", pass \"%s\"%s, scene %u", (unsigned)r->ExceptionCode, off(r->ExceptionAddress), here::part.load(), here::pass.load(), jobs::isMain() ? "" : " (on another thread)", here::scene.load()); if (r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && r->NumberParameters >= 2) WARN("  %s address %llx", r->ExceptionInformation[0] ? "writing to" : "reading from", (unsigned long long)r->ExceptionInformation[1]);
+    void* a[40]; USHORT n = RtlCaptureStackBackTrace(0, 40, a, nullptr); std::string s; char t[40]; for (USHORT i = 0; i < n; i++) { snprintf(t, sizeof t, " %llx", off(a[i])); s += t; } WARN("  calls (LiveFree+, see LiveFree.map):%s", s.c_str()); stopped(say); return EXCEPTION_EXECUTE_HANDLER;
 }
 [[noreturn]] static void uncaught() { try { if (auto e = std::current_exception()) std::rethrow_exception(e); WARN("ended without an exception"); } catch (const winrt::hresult_error& e) { WARN("EXCEPTION of Windows: %08x %s", (unsigned)e.code(), utf8(e.message()).c_str()); } catch (const std::exception& e) { WARN("EXCEPTION: %s", e.what()); } catch (...) { WARN("EXCEPTION of unknown kind"); } stopped("exception"); die(4); }
 
@@ -235,7 +236,7 @@ struct App : winrt::implements<App, wc::IFrameworkViewSource, wc::IFrameworkView
         while (!over) { Sleep(250); n++; checkerSays(); if (n % 4 == 0) { memNow = winrt::Windows::System::MemoryManager::AppMemoryUsage(); if (!warned && memNow + (400ull << 20) > memMax) { warned = true; WARN("memory is nearly full: %.0f of %.0f MB", memNow / 1048576., memMax / 1048576.); } }
             if (stageNew.exchange(false) || n % (beat > 1200 ? 40u : 8u) == 0) writeStatus();
             u32 b = beat; if (b != last || !visible || asleep) { if (still >= 32 && b != last) LOG("moving again after %.1f s", still / 4.); last = b; still = 0; handing = 0; continue; } still++; handing = where == 2 ? handing + 1 : 0;   // counted in looks, not by the clock: the program may have slept
-            if (handing == 16 && plat::option("soft") != "1") gpu::giveUp("handing a picture to the screen does not end"); if (still == 32 || still == 120 || still == 480) WARN("the main thread has stood still for %.0f s, %s", still / 4., where == 1 ? "waiting for the screen" : "in the game"); }
+            if (handing == 16 && plat::option("soft") != "1") gpu::giveUp("handing a picture to the screen does not end"); if (still == 32 || still == 120 || still == 480) WARN("the main thread has stood still for %.0f s, %s", still / 4., where == 1 ? "waiting for the screen" : "in the game"), WARN("  step \"%s\", pass \"%s\"", here::part.load(), here::pass.load()); }
     }
     void Run() {
         try { live(); } catch (...) { uncaught(); }
@@ -255,7 +256,7 @@ struct App : winrt::implements<App, wc::IFrameworkViewSource, wc::IFrameworkView
         f64 last = clk::now(), carry = 0; f32 worst = 0, sum = 0; u32 cnt = 0; f64 round = last;
         while (!over) {
             if (!visible || asleep) { pump(true); last = clk::now(); continue; }
-            pump(false); if (!visible || asleep || over) continue; askStep(); if (!dark) screen.wait(); beat++;
+            pump(false); if (!visible || asleep || over) continue; askStep(); if (!dark) { f64 t = clk::now(); screen.wait(); here::waited += (clk::now() - t) * 1e3; } beat++;
             f64 now = clk::now(), dt = now - last; last = now; sum += (f32)dt; worst = std::max(worst, (f32)dt); cnt++; if (now - round > 2) { msAvg = sum / (f32)cnt * 1e3f; msWorst = worst * 1e3f; if (worst > .1f && running) LOG("a slow picture: %.0f ms", worst * 1e3); sum = worst = 0; cnt = 0; round = now; }
             // The television shows whole steps of 1/60 s; the clock trembles around them. Give the game the steps and carry the rest along.
             dt = std::min(dt, .25); f64 whole = std::max(1., std::round(dt * 60)) / 60; if (std::fabs(dt - whole) < .004 && std::fabs(carry) < .012) { carry += dt - whole; dt = whole; } else { dt = std::max(0., dt + carry); carry = 0; }
@@ -276,9 +277,9 @@ int __stdcall wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         std::vector<u8> old; if (readFile(inf.write + "status.txt", old)) { std::string s(old.begin(), old.end()); s = s.substr(0, s.find('\r')); LOG("the run before ended at: %s", s.c_str());
             // It did not end well: say why on the screen (nobody has to look for files), and start carefully this once: a smaller picture, and the processor chooses what is drawn.
             if (s != "stage: ended" && s != "stage: asleep" && s != "stage: needs you" && s != "stage: starting") {
-                std::string all(old.begin(), old.end()), why; auto line = [&](const std::string& from, const char* k) { size_t a = from.find(k); if (a == from.npos) return std::string(); size_t b = from.find_first_of("\r\n", a); return from.substr(a, std::min<size_t>(b == from.npos ? from.size() - a : b - a, 300)); };
-                for (const char* k : {"stage: ", "part: ", "seconds: ", "version: ", "pictures: ", "memory MB: ", "last line: ", "STOPPED: "}) if (auto l = line(all, k); !l.empty()) why += l + "\n";
-                std::vector<u8> lb; if (readFile(inf.write + "log-1.txt", lb)) { std::string t(lb.begin(), lb.end()); for (const char* k : {"CRASH: ", "calls (LiveFree+", "EXCEPTION", "GRAPHICS STOPPED: ", "list 0: the chip last began", "list 1: the chip last began", "recorded:", "PIPELINE REFUSED: ", "memory is nearly full"}) if (auto l = line(t, k); !l.empty()) why += l + "\n"; size_t e = t.find_last_not_of("\r\n"); if (e != t.npos) { size_t a = e; for (int n = 0; n < 4 && a; a--) if (t[a] == '\n') n++; why += t.substr(a ? a + 2 : 0, std::min<size_t>(e - a, 600)); } }
+                std::string all(old.begin(), old.end()), why; auto line = [&](const std::string& from, const char* k) { size_t a = from.find(k); if (a == from.npos) return std::string(); size_t b = from.find_first_of("\r\n", a); return from.substr(a, std::min<size_t>(b == from.npos ? from.size() - a : b - a, 600)); };
+                for (const char* k : {"STOPPED: ", "stage: ", "seconds: ", "version: ", "pictures: ", "memory MB: ", "step: ", "pass: ", "last line: "}) if (auto l = line(all, k); !l.empty() && (l[0] != 'l' || why.rfind("STOPPED", 0))) why += l + "\n";
+                std::vector<u8> lb; if (readFile(inf.write + "log-1.txt", lb)) { std::string t(lb.begin(), lb.end()); for (const char* k : {"calls (LiveFree+", "EXCEPTION", "PIPELINE REFUSED: ", "no memory for", "memory is nearly full", "recorded:"}) if (auto l = line(t, k); !l.empty()) why += l + "\n"; size_t e = t.find_last_not_of("\r\n"); if (e != t.npos) { size_t a = e; for (int n = 0; n < 4 && a; a--) if (t[a] == '\n') n++; why += t.substr(a ? a + 2 : 0, std::min<size_t>(e - a, 600)); } }
                 badEnd = "Last time the game stopped by itself. Please take a photo of this:\n\n" + why + "\n\nThis start is a careful one, with a smaller picture."; opts["chain"] = "1080"; opts["cpucull"] = "1"; LOG("a careful start");
             } } writeFile(inf.write + "options-help.txt", {(const u8*)help, strlen(help)}); readOptions(inf.data + "options.txt"); readOptions(inf.write + "options.txt"); writeStatus();
         auto app = winrt::make<App>(); wc::CoreApplication::Run(app);

@@ -128,6 +128,7 @@ static void offers() {
 }
 void inform(const mind::Claim& c) { auto* m = get("mast"); if (!m || m->link == NONE || !link(m->link).alive || !node(g.core).power) return; auto& b = link(m->link).beads; if (b.size() < 8) b.push_back({c, .9f, .8f}); }
 void cut(u32 l, V3 at) { auto& k = link(l); if (!k.alive) return; k.alive = false; k.beads.clear(); cue(Cue::Cut, at, l); if (auto* v = deviceOf(far_(k))) { v->clip = false; if (v->kind == Dev::Camera) node(v->node).state = mind::NodeState::Lost; } inform({g.core, mind::Says::Fault, at, 6, .7f, W.time, {}, 0, false}); act("Cut. They know which cable"); }
+void uncover(Id id) { if (auto* v = find(id)) v->covered = 0; }
 void cover(Id id, f32 s) { if (auto* v = find(id)) { v->covered = s; v->sure = 0; cue(Cue::Cover, v->at); act("It sees cloth"); } }
 void kill(Id id) { if (auto* v = find(id)) { if (v->dead) return; v->dead = true; v->on = 0; if (v->node != NONE) { node(v->node).state = mind::NodeState::Dead; if (v->link != NONE && v->kind != Dev::Mast) link(v->link).alive = false; } cue(Cue::Cut, v->at, v->link); if (v->kind == Dev::Camera) fx::burst({fx::Sparks, v->at}); } }
 void order(Id id, f32 want) { auto* v = find(id); if (!v || v->link == NONE || !link(v->link).alive || !node(g.core).power) return; mind::Claim c{g.core, mind::Says::Order, v->at, 0, 1, W.time, id, u32(clampf(want) * 100), false}; auto& b = link(v->link).beads; if (b.size() < 8) b.push_back({c, 0, .8f}); }

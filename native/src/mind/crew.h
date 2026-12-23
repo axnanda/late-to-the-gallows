@@ -1,0 +1,29 @@
+// The inside of the people: what each one carries in his head, and what men.cpp, search.cpp, change.cpp and lamps.cpp share. Nobody outside mind/ includes this.
+#pragma once
+#include "inner.h"
+#include "../anim/people.h"
+#include "../phys/phys.h"
+namespace mind {
+// What a man has taken upon himself besides his job (Do::Errand). He walks there, does it with busy hands, and goes back; a sight of the player ends it at once.
+enum class Task : u8 { None, Shut /* a door that stood shut */, Wake, Bind /* a wound */, Restart /* a machine somebody switched off */, Uncover /* a coat on a camera */, Lamp /* it is dark there */, Post /* somebody is not where he should be */, Trail /* blood */, Walk /* once round out there */ };
+struct Hole { V3 at /* the place that hides something */, stand /* where one stands to see behind it */; f32 r = 0; u8 kind = 0; };   // kinds: search.cpp
+struct Brain { // plain data only: saved as it stands
+    u32 role = 0; const FarmRoute* route = nullptr; V3 post; f32 postYaw = 0; u8 at = 0; f32 wait = 0, habit = 0, busy = 0, lookT = 0, lookYaw = 0, stagger = 0; u32 way = NONE, way2 = NONE; V3 next; u16 wi = 0; V3 wayTo{1e9f, 0, 0}; f32 wayAge = 0, stuck = 0, bob = 0; V3 last; u8 fails = 0; f64 heardAt = -99, calledAt = -99, since = 0, roleAt = 0, huntedAt = -99, bodyT = -99; u8 heardN = 0; bool huh = false, out = false, gone = false, outside = false, sees = false; Id friendDown; f32 see = 0; u32 cover = NONE; V3 spot; bool atSpot = false, posted = false, missed = false, covered = false, drives = false; f64 answerAt = 0; f32 peek = 0, duck = 0, dodge = 0, breath = 0, run = 0 /* seconds of running in his legs: heavy from nine on, spent at 27 */, talk = 0 /* s that his mouth moves */; V3 dodgeTo, extra; Alarm was = Alarm::Calm; i32 team = -1;
+    struct Aim { V3 e, v; f64 et = -99, glance = -99, sign = -99, signT = -99, last = -99, missUntil = -99, next = 0, eng = -99; f32 sx = 0, sy = 0, side = 1, climb = 0, on = 0, shake = 0; i32 left = 0, sides = 0; u32 n = 0; bool token = false; } aim; phys::Body body; people::Who who = 0; u32 act = 0; f32 stepAt = 0; f64 downAt = 0; Id door; u32 doorN = NONE;
+    Task task = Task::None; Id taskOn; u32 taskNo = NONE; V3 taskAt; f32 taskT = 0 /* hands at work */; f64 taskSince = 0; f64 lookTill = 0 /* sent to look: until then */;
+    Hole hole; bool hasHole = false; f32 holeT = 0; u8 looked = 0 /* places seen behind in this area */; i32 mate = -1; f64 sawAt = -99 /* he had him in his eyes, without a break since sawSince */, sawSince = -99; V3 sawV; const char* then_ = nullptr; f64 thenAt = 0 /* what he says next */; f64 aloneAt = -999; bool bound = false /* his wound is dressed */;
+};
+// men.cpp
+Brain& brainOf(const Man& m); bool fit(const Man& m); f32 yawTo(V3 a, V3 b); V3 ahead(f32 yaw); bool goTo(Man& m, Brain& b, V3 goal, f32 speed, f32 close, bool quiet = false) /* true: he is there */; void turnTo(Man& m, f32 want, f32 rate); void faceWay(Man& m, f32 rate); void nerve(Man& m, f32 d); void callIn(Man& m, Brain& b, Says s, V3 at, f32 r, f32 sure); void wakeUp(Man& m, Brain& b); void later(Brain& b, const char* key, f32 seconds);
+inline bool close(V3 a, V3 b, f32 r) { return dist2(a, b) < r * r; }
+inline bool outside(const Man& m) { return fit(m) && !m.inside && !brainOf(m).gone && m.job != (u8)Job::Rider; }
+// search.cpp: with method. One place after another that could hide a man, from the side where one sees behind it; nobody looks where a friend has looked and said so
+void searchStart(); void searchStep(Man& m, Brain& b, u32 k); void searchDone(V3 at) /* the search is over */; void hidLike(V3 at) /* he vanished here: what kind of place was it? */; void listenNow(); bool listening(); void searchSave(Out&); void searchLoad(In&); u32 lookedBehind() /* places, for tests */;
+// change.cpp: what is not as it was
+void changeStart(); void changeStep(); void theirDoor(u32 d) /* a man of theirs opens it: that is no news */; bool give(Man& m, Task t, V3 at, Id on = {}, u32 no = NONE); void taskStep(Man& m, Brain& b, u32 k); void bodySeen(Man& m, Man& f) /* he stands before a friend who lies there */; void changeSave(Out&); void changeLoad(In&); u32 changes() /* that nobody has seen yet */;
+// lamps.cpp: the light in their hands
+void lampsStart(); void lampsShow();
+// plan.cpp: what WARDEN does about what you did
+void planStart(); void planStep(); bool planPost(u32 have, V3& at) /* where the men it sends out stand tonight */; void contact(V3 at) /* a person was sure of him, fresh */; void planSave(Out&); void planLoad(In&);
+const char* byPlace(V3 at) /* "He is by the barn." */; const char* wentWay(V3 v) /* "He went north." */; void forget_() /* it has no idea any more */; void orderTo(Id who, V3 at, u32 what = 0);
+}

@@ -26,5 +26,11 @@ function Run($name, $options) {
 # A software chip needs up to ten seconds for a picture; so these are short looks, not games. 'fire' shoots, throws and changes guns at once; 'loud' plays a whole evening without a picture.
 Run 'fire' "soft=1`r`nlayer=1`r`ncrumbs=1`r`nstart=play`r`nfire=1`r`nnowood=1`r`n"
 Run 'fireplain' "soft=1`r`ncrumbs=1`r`nstart=play`r`nfire=1`r`nnowood=1`r`n"
-$Seconds = 200; Run 'loud' "soft=1`r`nnogpu=1`r`nbot=loud`r`nseed=1`r`n"; Get-Content "$state\bot.txt" -ErrorAction SilentlyContinue | Select-Object -Last 60 | Write-Host
+$Seconds = 150; Run 'loud' "soft=1`r`nnogpu=1`r`nbot=loud`r`nseed=1`r`n"; Get-Content "$state\bot.txt" -ErrorAction SilentlyContinue | Select-Object -Last 60 | Write-Host
+# A player that presses anything (src/game/monkey.h): many evenings without pictures, then a few scenes with them. The number of this run is the seed, so every run tries something else; the log names it.
+$seed = if ($env:GITHUB_RUN_NUMBER) { $env:GITHUB_RUN_NUMBER } else { '1' }; Write-Host "monkey: seed $seed"
+$Seconds = 80; Run 'monkey' "soft=1`r`nnogpu=1`r`nmonkey=$seed`r`n"
+$Seconds = 100; Run 'monkeypictures' "soft=1`r`nlayer=1`r`ncrumbs=1`r`ncpucull=1`r`nstart=play`r`nnowood=1`r`nmonkey=$seed`r`n"
+# The checker looks into the shaders too: slow, so it is the last and gets few pictures.
+$Seconds = 110; Run 'fireshaders' "soft=1`r`nlayer=2`r`ncrumbs=1`r`ncpucull=1`r`nstart=play`r`nfire=1`r`nnowood=1`r`n"
 exit 0

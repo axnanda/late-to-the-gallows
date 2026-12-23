@@ -19,7 +19,9 @@ float march(SkyInfo s, float3 p, float3 d, bool sun, inout float3 L, float3 onIt
     SkyInfo s = skyInfo(); uint3 c = uint3(id.xy, id.z + first); if (c.z >= n.z) return; float3 p; if (isNear) p = box.xyz + (c + .5) / n * float3(1, .25, 1) / box.w; else { p.xz = -1024 + (c.xz + .5) / n.xz * 2048; p.y = lowLand(s, p.xz).x + max((c.y + .5) / n.y * 64, 1.2); }
     float ground = lowLand(s, p.xz).x; if (isNear && p.y < ground - 3) { W3[toOpen][c] = float4(0, .5, 0, 1); W3[toLight][c] = 0; return; }
     float3 none = 0; float pass = march(s, p, normalize(sun.xyz + float3(0, .02, 0)), true, none, 0);
-    float3 up = shLight(s, float3(0, 1, 0)), onIt = (sunColor.rgb * sunColor.w * max(sun.y, .12) * (.75 * pass + .1) + up * .5) / PI;   // what falls on the things around: this cell's own share of sun stands for theirs
+    float3 up = shLight(s, float3(0, 1, 0)), onIt;
+    { float share = pass; float3 again = 0; if (isNear && s.gridOn.y > 0) { float4 wide = T3[s.tab3.w].SampleLevel(sClamp, float3((p.x + 1024) / 2048, max(p.y - ground, 2) / 64, (p.z + 1024) / 2048), 0); share = lerp(pass, wide.w, .6); again = wide.rgb * 1.2; } else share = lerp(pass, .45, .4);
+      onIt = (sunColor.rgb * sunColor.w * max(sun.y, .34) * (.72 * share + .06) + up * .5) / PI + again; }   // what falls on the things around: half this cell's own share of sun, half that of ten metres round it (in the shade of one trunk the next one is lit). Leaves and trunks stand at all angles, so a low sun still lights them. again: the second bounce
     float3 L = 0, m = 0; float v = 0; for (uint i = 0; i < 14; i++) { float3 d = normalize(DIRS[i]); float T = march(s, p, d, false, L, onIt); if (i < 5 || (i > 5 && i < 10)) { float w = i > 0 && i < 5 ? .5 : 1; v += T * w; m += T * w * d; } }
     v /= 7; m /= 7; m.y *= .5 / .4871;   // open sky gives v = 1, m = (0, .5, 0)
     W3[toOpen][c] = float4(m, v); W3[toLight][c] = float4(L / 14, pass);

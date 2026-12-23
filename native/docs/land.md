@@ -5,7 +5,9 @@ What it does: answers for everybody (height, normal, what lies there, water, roa
 ## Data
 - `tools/export/land.mjs` + `land_pack.py` take the land of the first version (USGS 3DEP heights, public domain, with our own brook beds, ditches, yard) to `data/land/*.xz` (6 MB). `tools/cook_land*.py` make `land.pack`.
 - 2049 x 2049 heights at 1 m, 769 x 769 at 36 m for the far hills, maps of kinds at 1 m, signed distance to the road at 2 m, the farm yard at .25 m, 47,785 stones, 10 brooks, 4 ponds.
-- Twelve scanned grounds (Poly Haven, CC0) at their true size, 1.26 to 3.15 m a picture; mean colours graded to October oak litter (base colour .13 .09 .06), not orange.
+- Ten scanned grounds (Poly Haven, CC0) at their true size, 1.3 to 3.15 m a picture, and two floors of leaves of our own (layers 0 and 2, 2.0 m): `tools/export/land_litter.py` lays 4,600 leaves of maple, oak, beech and birch one on the other, each resting on what lies there, curled, faded; colour, normal, height and shade in the gaps come from that heap. The scans that lay there before showed leaves of other trees in pale scraps.
+- Hills beyond the map (`hills()` in `land.ps.hlsl`): crowns of bare hardwoods, oaks, beeches and conifers worked out per pixel, two sizes of nine squares, no pictures of trees; counted 5 reads and about 300 sums a pixel, only for pixels beyond the map; `land.vs` lifts the far ground by the height of the wood.
+- Hoar frost on grass and open ground from `wet.w` (clear, still night below about 1 degree).
 
 ## Questions
 `height()` reads one float map with bilinear weights (the same numbers PHYS gets). `ray()` walks a pyramid of lowest and highest heights. Craters and stains are kept as a short list, so a saved game stays small and comes back the same.

@@ -16,7 +16,7 @@ struct Unit {
     Fall fall = Fall::No; f32 fallT = 0, tip = 0; bool netted = false; f32 link = 1, lostT = 0, sipT = 60, blindT = 0, warnT = 0, fireT = 0, calm = 0 /* s before it may ask or grab again */; u8 burst = 0; i8 bay = -1; u8 base = 0; u16 loop = 0; bool armed = false, ordered = false, told = false; u8 what = 0; f32 spinV = 0; V3 spinAx; Id by;
     f32 hp[9] = {}; body::Step steps[4]; u8 nSteps = 0; f32 thud = 0; f32 carry = 0; V3 lastV; u8 spot = 0; f32 act = 0; bool pinned = false; f32 tick = 0, sideT = 0, wayT = 0; V3 lastP;
 };
-struct Rider { u8 chair = 0; Id on, next; f32 jump = 0, stay = 0, busy = 0, sip = 100, phone = 120, idle = 0; bool here = true; };
+struct Rider { u8 chair = 0; Id on, next; f32 jump = 0, stay = 0, busy = 0, sip = 100, phone = 120, idle = 0; bool here = true; f32 tired = 0 /* 1: he needs a break */, fear = 0 /* 1: he tears the glasses off */, miss = 0 /* s until he may curse again */; };
 extern std::vector<Machine> ms; extern std::vector<Unit> us; extern std::vector<Loop> loops; extern std::vector<phys::Body> solid;
 extern bool newWords;   // WARDEN gives out new words: for three seconds nobody moves
 struct Senses { f32 (*sees)(Id, V3, V3, const mind::Sense&); f32 (*hears)(V3, f32, V3&); f32 (*guess)(V3&); }; extern Senses senses;   // tests put their own here

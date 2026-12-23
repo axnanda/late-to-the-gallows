@@ -1,6 +1,8 @@
 #include "mixer.h"
 #include "bank.h"
 #include "../core/clock.h"
+#include "../core/log.h"
+#include <bit>
 #include "../core/math.h"
 #include <atomic>
 #include <immintrin.h>
@@ -13,7 +15,9 @@ template <class T, u32 N> struct Ring {
     bool get(T& v) { Cell& x = c[tail & (N - 1)]; if (i32(x.turn.load(std::memory_order_acquire) - (tail + 1)) < 0) return false; v = x.v; x.turn.store(tail + N, std::memory_order_release); tail++; return true; }
 };
 static Ring<Cmd, 4096> ring; static Ring<All, 16> ringAll; static std::atomic<u32> ended[SLOTS]; static Meter mtr;
-bool post(const Cmd& c) { return ring.put(c); } bool post(const All& a) { return ringAll.put(a); }
+// A place without a number (0/0 somewhere in the game) must not reach the sound thread: there it would become an address. Such a command stays away
+static bool sound_(const Cmd& c) { const Where& w = c.w; for (f32 v : {w.left, w.right, w.cut, w.sideL, w.sideR, w.lateL, w.lateR, w.back, w.notch, w.thin, w.wet, w.pitch, w.a, w.b, w.c, c.delay, c.from, c.fade}) if ((std::bit_cast<u32>(v) & 0x7f800000) == 0x7f800000) return false; /* by its bits: fast floats may leave out a comparison */ return w.lateL >= 0 && w.lateL <= 60 && w.lateR >= 0 && w.lateR <= 60; }
+bool post(const Cmd& c) { if (!sound_(c)) { WARN("a sound without a place was left out (%u)", c.sound); return c.op == Set; } return ring.put(c); } bool post(const All& a) { return ringAll.put(a); }
 bool over(u32 s, u32 g) { return i32(ended[s].load(std::memory_order_acquire) - g) >= 0; } const Meter& meter() { return mtr; }
 // ---- small filters
 struct Biquad { f32 b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0; void run(f32* x, u32 n) { f32 s1 = z1, s2 = z2; for (u32 i = 0; i < n; i++) { f32 v = x[i], y = b0 * v + s1; s1 = b1 * v - a1 * y + s2; s2 = b2 * v - a2 * y; x[i] = y; } z1 = s1; z2 = s2; }

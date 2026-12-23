@@ -27,7 +27,10 @@ struct Sys { J::PhysicsSystem* ps = nullptr; std::vector<Info> info; u32 stepNo 
 extern Sys S; extern u32 systemMemoryAsked;   // how often Jolt's blocks had to come from the system
 struct Stage { bool on = false; u32 n = 0; f32 cell = 1; V3 corner; std::vector<f32> h; std::vector<Trunk> trees; }; extern Stage stage;   // tests: a ground of their own instead of land and forest
 inline J::BodyInterface& bi() { return S.ps->GetBodyInterface(); }
-inline Info* infoOf(u32 v) { if (v == NONE || S.info.empty()) return nullptr; Info& i = S.info[J::BodyID(v).GetIndex()]; return i.id == v ? &i : nullptr; }
+// our number of a body = Jolt's, and in bits 16 to 22 (no index is that high) the run it was born in
+constexpr u32 RunOne = 1u << 16, RunMask = 127u << 16; static_assert(MaxBodies <= RunOne); extern u32 runBits;
+inline J::BodyID bodyId(u32 v) { return v == NONE ? J::BodyID() : J::BodyID(v & ~RunMask); } inline u32 hid(J::BodyID b) { return b.IsInvalid() ? NONE : b.GetIndexAndSequenceNumber() | runBits; }
+inline Info* infoOf(u32 v) { if (v == NONE || S.info.empty()) return nullptr; Info& i = S.info[bodyId(v).GetIndex()]; return i.id == v ? &i : nullptr; }
 Body addTo(const Def& d, OLayer layer, u8 flags, u16 extra, const J::CollisionGroup* group = nullptr);   // phys.cpp
 J::ShapeRefC shapeOf(const Def& d, bool still);
 struct Temp { J::TempAllocator* t; u32 i; Temp(); ~Temp(); operator J::TempAllocator&() const { return *t; } };   // a small stack for this thread, from a pool

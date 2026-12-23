@@ -16,7 +16,9 @@ def cook(out, assets, data=None):
         for c, w in L[-2::-1]: u = np.repeat(np.repeat(f, 2, 0), 2, 1)[:c.shape[0], :c.shape[1]]; f = np.where(w > 0, c / np.maximum(w, 1e-3), u)
         a[..., :3] = np.where(a[..., 3:] > 100, a[..., :3], f); return np.clip(a, 0, 255).astype(np.uint8)
     leaf, ground, far = bleed(rgba('forest-leaves3.webp')), bleed(rgba('forest-ground3.webp')), bleed(rgba('forest-far3.webp'))
-    K.texture(out, 'forest-leaf', leaf, 'color', cut=.45); K.texture(out, 'forest-leaf-n', rgba('forest-leaves3-n.webp'), 'normal'); K.texture(out, 'forest-ground', ground, 'color', cut=.45)
+    pine = lambda n: np.asarray(Image.open(src / n)).copy()                                                # boughs of white pine, needle by needle (tools/export/pine_spray.py), over the two that were cut out of a scan
+    leafn = rgba('forest-leaves3-n.webp'); leaf[1024:2048, 512:1536] = bleed(pine('pine.webp')); leafn[512:1024, 256:768, :3] = pine('pine-n.webp')[..., :3]
+    K.texture(out, 'forest-leaf', leaf, 'color', cut=.45); K.texture(out, 'forest-leaf-n', leafn, 'normal'); K.texture(out, 'forest-ground', ground, 'color', cut=.45)
     K.texture(out, 'forest-far', far, 'color', cut=.45); K.texture(out, 'forest-far-n', rgba('forest-far3-n.webp'), 'plain')     # r g normal in the view it was drawn from, b light goes through
     strip = lambda n, k: [n[i * n.shape[1]:(i + 1) * n.shape[1]] for i in range(k)]
     K.texture(out, 'forest-bark', strip(rgba('forest-bark2.webp'), 8), 'color'); K.texture(out, 'forest-bark-n', strip(rgba('forest-bark2-n.webp'), 8), 'normal')

@@ -13,14 +13,15 @@ float3 history(float2 uv, out float n) { float2 s = uv * outS.xy, c = floor(s - 
     if (!lost) { old = history(was, n); if (abs(expo.y - 1) > .002) old = squash(unsquash(old) * expo.y); }
     n = n * 32 * (1 - gone) * (1 - .85 * smoke);
     // the nine inner samples: close ones count; when nothing is remembered a wider hill hides the grid
-    float wide = saturate(1 - n * .5), k = lerp(join.w * up.x * up.x, join2.z, wide), W = 0; float3 sum = 0, a = 0, b = 0, lo = 1e9, hi = -1e9; float near_ = 0, V = 0;
-    [unroll] for (int y = -1; y <= 1; y++) [unroll] for (int x = -1; x <= 1; x++) { float3 q = toY(squash(max(T2[tA.x].Load(int3(clamp(c + int2(x, y), 0, S - 1), 0)).rgb, 0))); float2 d = off + float2(x, y); float dd = dot(d, d), w = exp(-k * dd); sum += q * w; W += w; if (x == 0 && y == 0) near_ = exp(-2 * up.x * up.x * dd); float v = exp(-.7 * dd); a += q * v; b += q * q * v; V += v; lo = min(lo, q); hi = max(hi, q); }
+    float wide = saturate(1 - n * .5), k = lerp(join.w * up.x * up.x, join2.z, wide), W = 0; float3 sum = 0, a = 0, b = 0, lo = 1e9, hi = -1e9; float near_ = 0, V = 0, U = 0; float3 soft = 0;
+    [unroll] for (int y = -1; y <= 1; y++) [unroll] for (int x = -1; x <= 1; x++) { float3 q = toY(squash(max(T2[tA.x].Load(int3(clamp(c + int2(x, y), 0, S - 1), 0)).rgb, 0))); float2 d = off + float2(x, y); float dd = dot(d, d), w = exp(-k * dd); sum += q * w; W += w; float u = exp(-join3.y * dd); soft += q * u; U += u; if (x == 0 && y == 0) near_ = exp(-2 * up.x * up.x * dd); float v = exp(-.7 * dd); a += q * v; b += q * q * v; V += v; lo = min(lo, q); hi = max(hi, q); }
     float3 now = clamp(sum / max(W, 1e-5), lo, hi), mean = a / V, dev = sqrt(max(b / V - mean * mean, 0));
     float lock = 0; if (!lost) { lock = T2[tB.w].SampleLevel(sClamp, was, 0).x; lock = saturate(lock - W * 2.4 * up.y) * (1 - gone) * (1 - smoke) * (1 - saturate(speed / 24)); }
     float keep = max(lock > .02 ? saturate(lock * 1.6 + .25) : 0, 0); lock = max(lock, here * smoothstep(.35, .8, near_) * (1 - smoke));
     // what is remembered must be possible among the neighbours: standing pictures get a loose box, moving ones a tight one
     float loose = lerp(join.x, join.y, saturate(max(speed * join2.x, max(gone, smoke)))); float3 h = toY(old), r = dev * loose + .001, d = h - clamp(mean, lo, hi); float over = max3(abs(d) / r);
     float3 bLo = max(lo - .003, mean - r), bHi = min(hi + .003, mean + r); if (over > 1 || any(h < bLo) || any(h > bHi)) { float3 fix = clamp(mean + (h - mean) / max(over, 1), min(bLo, bHi), max(bLo, bHi)); float off2 = saturate(length(h - fix) * join2.y / (fix.x + .08)); h = lerp(fix, h, keep); n = min(n, lerp(max(n * (1 - off2), 1.2), n, keep)); }
-    float most = lerp(up.z, join.z, saturate(speed * join2.w)); n = min(n, most); float t = lost ? 1 : W / (n + W); float3 o = fromY(lerp(h, now, max(t, .02))); n = min(n + W, most); if (lost) n = W;
+    float most = lerp(up.z, join.z, saturate(speed * join2.w)); n = min(n, most); { float least = join3.x * saturate(speed * join2.w); if (W < least) { now = lerp(soft / U, now, W / least); W = least; } }   // while things move a pixel without a sample near its middle takes the smooth picture: else every second row kept what stood there before, and edges of trunks got teeth
+    float t = lost ? 1 : W / (n + W); float3 o = fromY(lerp(h, now, max(t, .02))); n = min(n + W, most); if (lost) n = W;
     uint3 bits = asuint(o) & 0x7f800000u; if (any(bits == 0x7f800000u)) o = 0;                                                                                                                 // a single broken number must not spread
     W2[oColor][id.xy] = float4(fair16(clamp(o, 0, .9995), uint3(noiseAt(id.xy).rgb * 8191.99)), n / 32); W2[oLock][id.xy] = lock; }

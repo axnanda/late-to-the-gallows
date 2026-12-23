@@ -16,6 +16,9 @@ One pool of 65,536 particles on the chip, ten pipelines, one book of pictures, o
 | rain `fx_rain.vs` | no memory: place = f(number, time) in three boxes round the eye | 2 triangles x 9,000 x rain |
 
 Nothing runs when nothing lives: no soft block = no sort, no half depth, no merge.
+**No indirect draws.** `fx_soft` and `fx_hard` are drawn with a length the processor knows (living blocks x 64); the vertex shader asks the counter and puts what is not in use outside of the picture. The console never sees an indirect draw of ours.
+**Nothing is new at the first shot.** During the first 12 pictures every pipeline of the effects is used once with a grain nobody sees; the cases (guns/cases.cpp) lie ready from the start.
+**Every number is looked at by its bits** before it goes to the chip (`fine()` in fx.cpp): what is no number is not drawn.
 
 ## Why it looks real
 * **Books are simulations.** `tools/fx/fluid.cpp` moves hot air on an 88 x 88 x 88 grid (stable fluids, corrected advection, kept whirls, swelling where it burns) and stores for each of 64 pictures how much light from six sides comes out towards the eye, plus opacity and heat. So smoke has a lit side, a dark side and a glowing edge against the sun, from any direction and from any lamp.
@@ -32,6 +35,7 @@ Nothing runs when nothing lives: no soft block = no sort, no half depth, no merg
 
 ## The game side (fx.h)
 `burst()` once, `source()` for what goes on (fires, chimneys, exhausts), `tracer()`, `mark()`. Shot, Hit, Blast, Broke and Noise::Splash are answered by themselves: do not call burst for them again. `smokeBetween(a, b)` uses up to 256 soft balls that move with the same wind; it is the same every time for the same seed.
+What a shot does beside the flash: low over the ground (under .75 m) the gas throws up dust, leaves and needles; about every second shot leaves a thin cloud that stands between the trunks for some seconds; at night the flash is three times as strong for the wood. A round into a living trunk and a blast on the ground shake leaves out of the crowns above. Where a round comes out of wood or sheet the hole is wider.
 Pictures: `play --start=play --fx=blast|ball|fire|screen|smoke|hits|shot|leaves|steam|marks --fxat=METRES`.
 `hdr.a` keeps how much of a pixel is effect (0 = none): the upscaler trusts old pictures less there.
 
@@ -42,3 +46,9 @@ Pictures: `play --start=play --fx=blast|ball|fire|screen|smoke|hits|shot|leaves|
 * RDNA performance guide https://gpuopen.com/performance/
 * How long a flash is seen (visible part 1 to 2 ms): https://arxiv.org/pdf/1410.6025
 * J. Stam, "Stable Fluids" 1999; A. Selle and others, "An unconditionally stable MacCormack method" 2008; R. Fedkiw and others, "Visual simulation of smoke" 2001 (the simulation of the books)
+
+## Fire, bright things at night (added)
+* `fx_soft.ps`: glow of a fire is `heat^1.5` with a colour from red over orange to pale yellow; a ball of fire cools from its folds inwards (`exp(-frame * .019)`), so orange breaks through black soot. All smoke and fire stops softly at 6 times white (`o / sqrt(1 + (top / 6)^2)`), or at night a flame is a white rectangle.
+* At night the lamps of a blast are 3 % (flash) and 1.5 % (ball) of the true strength: the eye is wide open and the true light made the whole picture white.
+* `fxHalf.xy` is the half size that is drawn, `fxHalf.zw` one over the size of the TEXTURES, which are made for 1440 lines. `fx_merge.ps` has to use both: before, all smoke was taken from the wrong place as soon as the picture had fewer lines than its targets.
+* A blast blackens walls within 2.3 m times its size (5 rays, once per blast).

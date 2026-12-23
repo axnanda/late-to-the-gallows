@@ -9,15 +9,18 @@
 #include "../platform/platform.h"
 namespace light {
 using namespace gpu;
-static Tex sunMap, sunWork, aoRaw, ao, mask, pyr, metres; static U2 full; static Pso pPyr, pMask, pShade, pMetres, pCorners, pCalm; constexpr u32 LAMPS = 64, SLOTS = 8, BINS = 64, LSIDE = 1024; static Tex lampMap; static ShadowView views[CASCADES + 4]; static u32 nViews; static V4 ranges;
-constexpr f32 HALF[CASCADES] = {12, 40, 160, 1000}, AHEAD[CASCADES] = {.72f, .7f, .6f, .1f}, DEEP[CASCADES] = {260, 320, 600, 2600}; constexpr u32 PYRAMID = 8; constexpr u32 SIDE = 2048;   // half width of each map, how far ahead of the eye it lies, metres from its near to its far plane
+static Tex sunMap, sunWork, aoRaw, ao, mask, pyr, metres, last, lastN, nearRaw, nearLit[2]; static U2 full; static Pso pPyr, pMask, pShade, pMetres, pCorners, pCalm, pLast, pNear, pNear2; constexpr u32 LAMPS = 64, SLOTS = 8, BINS = 64, LSIDE = 1024; static Tex lampMap; static ShadowView views[CASCADES + 4]; static u32 nViews; static V4 ranges;
+constexpr f32 HALF[CASCADES] = {12, 40, 160, 1000}, AHEAD[CASCADES] = {.72f, .7f, .6f, .1f}, DEEP[CASCADES] = {260, 320, 600, 2600}; constexpr u32 PYRAMID = 8; static u32 SIDE = 2048 /* --sunside=512: quick maps for machines without a chip */;   // half width of each map, how far ahead of the eye it lies, metres from its near to its far plane
+static bool nearOk; static u32 nearNow;                               // the light from what is near is kept for the next picture
 void start() {
-    pPyr = pso("light_pyramid.cs"); pMask = pso("light_mask.cs"); pShade = pso("light_shade.cs"); pMetres = pso("light_metres.cs"); pCorners = pso("light_corners.cs"); pCalm = pso("light_calm.cs");
+    pPyr = pso("light_pyramid.cs"); pMask = pso("light_mask.cs"); pShade = pso("light_shade.cs"); pMetres = pso("light_metres.cs"); pCorners = pso("light_corners.cs"); pCalm = pso("light_calm.cs"); pLast = pso("light_last.cs"); pNear = pso("light_near.cs"); pNear2 = pso("light_near2.cs");
+    if (auto o = plat::option("sunside"); !o.empty()) SIDE = std::max(256u, u32(std::atoi(o.c_str())));
     sunMap = make(TexDesc{SIDE, SIDE, CASCADES, 1, fmtSun, Depth, {}, "sun maps"}); sunWork = make(TexDesc{SIDE, SIDE, 2, 1, fmtSun, Depth, {}, "sun maps in the making"}); lampMap = make(TexDesc{LSIDE, LSIDE, SLOTS, 1, fmtSun, Depth, {}, "lamp maps"});
 }
 void targets(U2 f) {
-    full = f; for (Tex* t : {&aoRaw, &ao, &mask, &pyr, &metres}) if (*t) { drop(*t); *t = {}; }
+    full = f; for (Tex* t : {&aoRaw, &ao, &mask, &pyr, &metres, &last, &lastN, &nearRaw, &nearLit[0], &nearLit[1]}) if (*t) { drop(*t); *t = {}; }
     ao = make(TexDesc{f.x, f.y, 1, 1, Fmt::R8, Write, {}, "corners"}); aoRaw = make(TexDesc{f.x, f.y, 1, 1, Fmt::R8, Write, {}, "corners raw"}); metres = make(TexDesc{(f.x + 7) & ~7u, (f.y + 7) & ~7u, 1, 4, Fmt::R32f, Write, {}, "depth in metres"}); mask = make(TexDesc{f.x, f.y, 1, 1, Fmt::R8, Write, {}, "sun mask"});
+    last = make(TexDesc{(f.x + 3) / 4, (f.y + 3) / 4, 1, 1, Fmt::R11G11B10, Write, {}, "last light"}); lastN = make(TexDesc{(f.x + 3) / 4, (f.y + 3) / 4, 1, 1, Fmt::RG8, Write, {}, "last light normal"}); nearRaw = make(TexDesc{f.x / 2, f.y / 2, 1, 1, Fmt::R11G11B10, Write, {}, "near light raw"}); for (Tex& t : nearLit) t = make(TexDesc{f.x / 2, f.y / 2, 1, 1, Fmt::RGBA16f, Write, {}, "near light"}); nearOk = false;
     U2 h{(f.x + 255) / 256 * 128, (f.y + 255) / 256 * 128}; pyr = make(TexDesc{h.x, h.y, 1, PYRAMID, Fmt::R32f, Write, {}, "depth pyramid"});   // whole multiples of 256 pixels: 8 steps without a rest (shaders/cull.hlsli)
 }
 // ---- the sun. Map 0 is drawn in every picture, map 1 in every second; maps 2 and 3 are made in quarters on a spare map and copied when they are whole: never more than two pieces of work in a picture, so no picture is dearer than the others. A map keeps the matrix it was drawn with.
@@ -31,7 +34,7 @@ static void sunViews(const View& v, FrameCB& cb, bool cut) {
         f32 h = HALF[i], t = 2 * h / SIDE, deep = DEEP[i], up = deep * .62f; bool turn = cut || i == 0 || (i == 1 && n % 2 == 1) || (i == 2 && n % 2 == 0 && n % 16 != 0) || (i == 3 && n % 16 == 0), parts = i >= 2 && !cut; auto& w = making[i]; if (cut) w = {};
         if (turn) {
             if (!parts || !w.on) { V3 l = rot(conj(q), v.eye + f * (h * AHEAD[i])); l.x = std::floor(l.x / (t * 8)) * t * 8; l.y = std::floor(l.y / (t * 8)) * t * 8; l.z = std::floor(l.z / 16) * 16; w.mid = rot(q, l); w.L = mapSun; w.q = q; w.m = ortho(h, h, 0, deep) * viewOf({w.mid + w.L * up, q}); w.part = 0; w.on = parts; }
-            ShadowView& s = views[nViews]; s = {}; s.viewProj = w.m; s.texel = t; s.map = parts ? sunWork : sunMap; s.slice = parts ? i - 2 : i; if (!parts || w.part == 0) firstPart |= 1u << nViews; nViews++;
+            ShadowView& s = views[nViews]; s = {}; s.viewProj = w.m; s.texel = t; s.map = parts ? sunWork : sunMap; s.slice = parts ? i - 2 : i; s.sun = (i32)i; if (!parts || w.part == 0) firstPart |= 1u << nViews; nViews++;
             if (parts) { V3 c = w.mid + rot(w.q, {w.part & 1 ? h * .5f : -h * .5f, w.part & 2 ? h * .5f : -h * .5f, 0}); s.frustum = frustumOf(ortho(h * .5f, h * .5f, 0, deep) * viewOf({c + w.L * up, w.q})); if (++w.part == 4) { w.on = false; w.whole = true; } } else s.frustum = frustumOf(s.viewProj);
             if (!parts || w.whole) sunMats[i] = half * w.m;
         }
@@ -49,7 +52,7 @@ static void lampViews(const View& v) {
         auto& r = rows[want[k]]; Slot* s = nullptr; for (auto& x : slots) if (x.id == r.id) s = &x; if (!s) for (auto& x : slots) if (!x.id) { s = &x; s->id = r.id; s->last = 0; break; } if (!s || s->last == v.frame) continue;
         bool moved = !s->last || dist2(s->p, r.p) > 1e-4f || dot(s->dir, r.dir) < .9999f; if (round == 0 ? !moved : v.frame - s->last < 8 + k * 4) continue;       // what moved first, then the oldest
         budget--; s->last = v.frame; s->p = r.p; s->dir = r.dir; bool round_ = r.cosOut < -.5f; f32 half = round_ ? 1.25f : std::min(1.25f, std::acos(clampf(r.cosOut, -1, 1)) + .02f), zn = .08f; M4 vp = perspective(half * 2, 1, zn) * viewOf({r.p, lookAlong(r.dir, std::fabs(r.dir.y) > .95f ? V3{1, 0, 0} : V3{0, 1, 0})});
-        ShadowView& o = views[nViews++]; o = {}; o.viewProj = vp; o.frustum = frustumOf(vp); o.map = lampMap; o.slice = u32(s - slots); o.texel = 2 * std::tan(half) * 6 / LSIDE; s->m = vp; s->info = {1, .012f + o.texel, .5f * std::max(2.2f / LSIDE, r.radius / std::max(1.f, r.range * .3f)), 2e-5f}; scene::setShadow(r.id, o.slice);
+        ShadowView& o = views[nViews++]; o = {}; o.viewProj = vp; o.frustum = frustumOf(vp); o.map = lampMap; o.slice = u32(s - slots); o.sun = -1; o.reach = r.range; o.from = r.p; o.texel = 2 * std::tan(half) * 6 / LSIDE; s->m = vp; s->info = {1, .012f + o.texel, .5f * std::max(2.2f / LSIDE, r.radius / std::max(1.f, r.range * .3f)), 2e-5f}; scene::setShadow(r.id, o.slice);
     }
 #else
     (void)v;
@@ -70,7 +73,7 @@ static void lampTiles(const View& v) {
     struct Row { M4 m; V4 info; }; u32 n = t.x * t.y * 8, k = (n + 15) & ~15u; Tmp m = tmp(k + sizeof bins + sizeof(Row) * SLOTS, 16); u8* o = m.as<u8>(); if (tileBits.size() * 8 >= n) memcpy(o, tileBits.data(), n); else memset(o, 0, n); memcpy(o + k, bins, sizeof bins); auto* q = (Row*)(o + k + sizeof bins); for (u32 i = 0; i < SLOTS; i++) q[i] = {slots[i].m, slots[i].info};
     lampK.tiles = m.srv; lampK.tilesAt = m.at; lampK.binsAt = m.at + k; lampK.mats = m.srv; lampK.matsAt = lampK.binsAt + (u32)sizeof bins;   // one piece of memory: one number
 }
-void constants(const View& v, FrameCB& cb, bool cut) { nViews = 0; sunViews(v, cb, cut); lampViews(v); cb.tabB.x = srv(sunMap); cb.tabB.y = srv(mask); cb.tabB.z = srv(ao); cb.tabD.z = srv(pyr); cb.tabG.x = srv(metres); }
+void constants(const View& v, FrameCB& cb, bool cut) { nViews = 0; sunViews(v, cb, cut); lampViews(v); cb.tabB.x = srv(sunMap); cb.tabB.y = srv(mask); cb.tabB.z = srv(ao); cb.tabD.z = srv(pyr); cb.tabG.x = srv(metres); cb.tabG.y = render::options().near_ > 0 ? srv(nearLit[nearNow ^ 1]) : 0; }
 std::span<const ShadowView> shadowViews() { return {views, nViews}; }
 void sunMaps(Cmd& c, const View& v, void (*more)(Cmd&, const View&, const ShadowView&)) {
     static const char* names[] = {"map 0", "map 1", "map 2", "map 3"}; GPU_PASS(c, "shadow maps"); for (u32 i = 0; i < nViews; i++) c.to(views[i].map, St::Depth);
@@ -88,11 +91,15 @@ void afterGbuffer(Cmd& c, const View& v, Shots& s) {
         c.use(pMetres); struct { u32 src, d[4]; } a{srv(s.depth), {uav(metres, 0), uav(metres, 1), uav(metres, 2), uav(metres, 3)}}; c.push(a); c.dispatchFor(v.size.x, v.size.y);
         c.use(pMask); struct { u32 depth, normal, dst, still; V4 range; } k{srv(s.depth), srv(s.normal), uav(mask), 0, ranges}; c.push(k); c.dispatchFor(v.size.x, v.size.y); s.sunShadow = mask; }
     { GPU_PASS(c, "corners"); c.to(pyr, St::Read, 3); for (i32 i = 4; i < 8; i++) c.to(pyr, St::Write, i); c.read({metres}); c.write({aoRaw}); pyramid(4, {desc(pyr).w >> 3, desc(pyr).h >> 3}, srvMip(pyr, 3));
-        c.use(pCorners); struct { u32 metres, normal, dst, steps; } b{srv(metres), srv(s.normal), uav(aoRaw), 3}; c.push(b); c.dispatchFor(v.size.x, v.size.y); }
+        c.use(pCorners); struct { u32 metres, normal, dst, steps; } b{srv(metres), srv(s.normal), uav(aoRaw), render::options().near_ > 0 ? 3u : 2u}; c.push(b); c.dispatchFor(v.size.x, v.size.y); }
     { GPU_PASS(c, "calm"); c.read({aoRaw, pyr}); c.write({ao}); c.use(pCalm); struct { u32 src, metres, dst; } d{srv(aoRaw), srv(metres), uav(ao)}; c.push(d); c.dispatchFor(v.size.x, v.size.y); s.ao = ao; s.depthPrev = pyr; }
+    if (render::options().near_ > 0) { GPU_PASS(c, "near light"); bool lit = render::constants().tabD.w != 0; U2 q{(v.size.x + 3) / 4, (v.size.y + 3) / 4}, h{(v.size.x + 1) / 2, (v.size.y + 1) / 2}; V2 qf{f32(q.x), f32(q.y)}, hf{f32(h.x), f32(h.y)}; u32 a = nearNow ^= 1, b = a ^ 1;
+        c.read({s.motion}); c.write({last, lastN}); c.use(pLast); struct { u32 motion, depth, normal, light, n; V2 size; } k{srv(s.motion), srv(s.depth), srv(s.normal), uav(last), uav(lastN), qf}; c.push(k); c.dispatchFor(q.x, q.y);
+        c.read({last, lastN}); c.write({nearRaw}); c.use(pNear); struct { u32 metres, normal, last, lastN, dst; V2 size; } m{srv(metres), srv(s.normal), srv(last), srv(lastN), uav(nearRaw), hf}; c.push(m); c.dispatchFor(h.x, h.y);
+        c.read({nearRaw, nearLit[b]}); c.write({nearLit[a]}); c.use(pNear2); struct { u32 src, metres, normal, motion, old, dst; V2 size; } o{srv(nearRaw), srv(metres), srv(s.normal), srv(s.motion), srv(nearLit[b]), uav(nearLit[a]), hf}; c.push(o); c.dispatchFor(h.x, h.y); nearOk = lit; c.read({nearLit[a]}); } else nearOk = false;
 }
 void shade(Cmd& c, const View& v, Shots& s, Tex to) {
     GPU_PASS(c, "light"); c.read({s.color, s.normal, s.misc, s.depth, s.hdr, ao, mask, lampMap}); c.write({to}); lampTiles(v); c.use(pShade);
-    struct { u32 color, normal, misc, depth, glow, ao, mask, dst, tiles, tilesAt, tilesX, binsAt, maps, mats, matsAt, show; f32 scale; } k{srv(s.color), srv(s.normal), srv(s.misc), srv(s.depth), srv(s.hdr), srv(ao), srv(mask), uav(to), lampK.tiles, lampK.tilesAt, lampK.tilesX, lampK.binsAt, lampK.maps, lampK.mats, lampK.matsAt, render::options().thermal ? 1u : 0u, BINSCALE}; c.push(k); c.dispatchFor(v.size.x, v.size.y);
+    struct { u32 color, normal, misc, depth, glow, ao, mask, dst, tiles, tilesAt, tilesX, binsAt, maps, mats, matsAt, show; f32 scale; u32 nearLit; } k{srv(s.color), srv(s.normal), srv(s.misc), srv(s.depth), srv(s.hdr), srv(ao), srv(mask), uav(to), lampK.tiles, lampK.tilesAt, lampK.tilesX, lampK.binsAt, lampK.maps, lampK.mats, lampK.matsAt, render::options().thermal ? 1u : 0u, BINSCALE, nearOk ? srv(nearLit[nearNow]) : 0}; c.push(k); c.dispatchFor(v.size.x, v.size.y);
 }
 }

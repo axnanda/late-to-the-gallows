@@ -20,7 +20,7 @@ struct Look {
     V4 scope{};                    // xy middle of the round window (uv), z radius (parts of the picture's height; 0 = whole picture), w softness of its edge
 };
 Look& look();
-struct Options { i32 view = 0 /* 0 eyes, 1 body camera */; f32 bright = 0 /* stops */, blur = 1, bend = 1, grain = 1, glare = 1, sharp = 1, shade = 1 /* local exposure */; V4 join{3, 1, 2.2f, 3.5f}, join2{.35f, 12, 1.6f, .8f}; f32 most = 9; /* how pictures are put together: shaders/post_cb.h */ }; Options& options();   // 0..1.5; the interface writes them
+struct Options { i32 view = 0 /* 0 eyes, 1 body camera */; f32 bright = 0 /* stops */, blur = 1, bend = 1, grain = 1, glare = 1, sharp = 1, shade = 1 /* local exposure */; V4 join{3, 1, 2.2f, 3.5f}, join2{.35f, 12, 1.6f, .8f}, join3{.8f, 2.2f, 0, 0}; f32 most = 9; /* how pictures are put together: shaders/post_cb.h */ }; Options& options();   // 0..1.5; the interface writes them
 f32 exposure();                    // nits * this = picture; two or three pictures old. Also what the eye is used to: 0.18 / exposure() nits
 f32 meanNits();                    // how bright it is where one looks
 }

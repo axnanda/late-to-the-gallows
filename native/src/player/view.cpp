@@ -42,6 +42,6 @@ void viewShow(f32 part) {
     if (S.inCar && !gunOut()) { auto h = cars::hands(S.inCar, S.seat); people::reach(him, 0, h.l.p, rot(h.l.q, {0, -1, 0}), h.gripL); people::reach(him, 1, h.r.p, rot(h.r.q, {0, -1, 0}), h.gripR); }
     else if (gunOut() && !S.dead) people::gunAt(him, W_.shown, W_.seen ? W_.model : 0u, guns::mine().reload);
     else { people::gunAt(him, W_.shown, 0u, 0.f); f32 t = tending() ? 1.f : 0.f; V3 at = t > 0 ? bodyPoint((Zone)B.tendOn) + ahead(yaw) * .1f : L.p; people::reach(him, 0, at, {0, 0, 0}, B.tendOn == (i32)Zone::ArmL ? 0 : t); people::reach(him, 1, at, {0, 0, 0}, B.tendOn == (i32)Zone::ArmR ? 0 : t); }
-    people::act(him, "drag", carrying() ? 1.f : 0.f); people::act(him, "cold", S.shake > .4f && !gunOut() && L.speed < .3f ? 1.f : 0.f); static bool lay = false; if (S.dead != lay) { lay = S.dead; if (lay) people::fall(him, L.v); } people::view(him, first, c.at);
+    people::act(him, "drag", carrying() ? 1.f : 0.f); people::act(him, "cold", S.shake > .4f && !gunOut() && L.speed < .3f ? 1.f : 0.f); static bool lay = false; if (S.dead != lay) { lay = S.dead; if (lay) people::fall(him, L.v); } people::noArms(him, first && throughGlass() > .6f); people::view(him, first, c.at);
 }
 }

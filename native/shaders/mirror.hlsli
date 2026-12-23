@@ -1,8 +1,9 @@
 // What a wet or smooth surface shows of the picture itself: a cheap march through the depth in metres, colour from the last lit picture. For the lighting pass, water and puddles.
+//   float3 c = mirrorAll(p, n, d, ign(px));    the whole answer, with trees, walls and hills that are not in the picture. Or only the picture:
 //   float4 m = screenMirror(p, d, ign(px), 16, 80);  colour = lerp(skyRadiance(d), m.rgb, m.a)          p: world (a little above the surface), d: direction, rgb pre-exposed, a = how sure
 #ifndef MIRROR_HLSLI
 #define MIRROR_HLSLI
-#include "frame.hlsli"
+#include "ambient.hlsli"
 float4 screenMirror(float3 p, float3 d, float noise, uint steps, float reach) {
     if (tabD.w == 0) return 0; float4 h0 = mul(viewProj, float4(p, 1)), h1 = mul(viewProj, float4(p + d * reach, 1)); if (h0.w <= lens.x) return 0; float nearW = lens.x * 1.5; if (h1.w < nearW) { reach *= (h0.w - nearW) / (h0.w - h1.w); h1 = mul(viewProj, float4(p + d * reach, 1)); }
     float3 a = float3(toUv(h0), h0.z / h0.w), b = float3(toUv(h1), h1.z / h1.w), s = b - a; float2 e = select(s.xy > 0, 1 - a.xy, -a.xy) / select(abs(s.xy) < 1e-6, 1e-6, s.xy); float end = saturate(min(e.x, e.y)); s *= end; if (length(s.xy * size.xy) < 3) return 0;   // z/w is straight on the screen, so the ray is too
@@ -18,4 +19,6 @@ float4 screenMirror(float3 p, float3 d, float noise, uint steps, float reach) {
     }
     return 0;
 }
+// Everything a mirror can show, nits exposed: the picture itself, then the box model of the world, then the sky. p: on the surface, n: its normal, d: mirror direction. Up to 14 + 4 reads of depth, 21 steps through the boxes: call it for what is smooth only
+float3 mirrorAll(float3 p, float3 n, float3 d, float noise) { float z = max(dot(p - eye.xyz, -view[2].xyz), .1); float4 m = z < 160 ? screenMirror(p + n * (.01 + z * .0006), d, noise, 14, 60) : 0; return m.a >= 1 ? m.rgb : lerp(mirrorFar(p + n * .05, d, noise), m.rgb, m.a); }
 #endif
