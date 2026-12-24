@@ -20,10 +20,30 @@ float4 cloudsSmooth(SkyInfo s, float3 d) {
     if (s.domeB.w > 0) { b = crisp(s.tab2.y, stirred(s, domeUv(normalize(q - float3(s.domeB.x, 0, s.domeB.y))), w), w); b.rgb *= light.x / s.domeB.z; }
     return ragged(s, d, lerp(a, b, s.drift.w)); }
 [RootSignature(ROOT)] float4 main(Full i) : SV_Target {
-    float z = T2[depthTex].Load(int3(i.pos.xy, 0)).x; float4 h = hazeAt(i.uv, z); if (z > 0) return float4(h.rgb, 1 - h.a);
-    SkyInfo s = skyInfo(); float3 d = normalize(worldAt(i.uv, lens.x / 1000) - eye.xyz); float3 L = T2[tabC.x].SampleLevel(sWrapSoft, skyUv(d), 0).rgb;
+#if TRYOUT == 1
+    return float4(.1, .1, .1, 1);
+#elif TRYOUT == 2
+    return T2[depthTex].Load(int3(i.pos.xy, 0)).x > 0 ? 0 : float4(.1, .1, .1, 1);
+#elif TRYOUT == 3
+    { float zz = T2[depthTex].Load(int3(i.pos.xy, 0)).x; float4 hh = hazeAt(i.uv, zz); return float4(hh.rgb, 1 - hh.a); }
+#elif TRYOUT == 4
+    { float zz = T2[depthTex].Load(int3(i.pos.xy, 0)).x; if (zz > 0) return 0; }
+#endif
+    float z = T2[depthTex].Load(int3(i.pos.xy, 0)).x; float4 h = hazeAt(i.uv, z);
+#if TRYOUT == 5
+    SkyInfo s = skyInfo(); if (s.tab2.x + s.tab2.y + s.tab2.z + tabC.x == 0) return 0; if (z > 0) return float4(h.rgb, 1 - h.a);
+#elif TRYOUT == 6
+    SkyInfo s = skyInfo();
+#else
+    if (z > 0) return float4(h.rgb, 1 - h.a); SkyInfo s = skyInfo();
+#endif
+    float3 d = normalize(worldAt(i.uv, lens.x / 1000) - eye.xyz); float3 L = T2[tabC.x].SampleLevel(sWrapSoft, skyUv(d), 0).rgb;
     float4 k = cloudsSmooth(s, d); float veil = k.a * k.a;   /* the sun's own disc does not come through a closed cloud: what is left of 1 % of it was a white dot in a sky of rain */
     float c = dot(d, s.sunDir.xyz); if (c > .9999) { float a = acos(min(c, 1)) / .00465, e = saturate((1 - a) * 12); if (e > 0 && sun.y > 0) { float mu = sqrt(max(1 - a * a, 0)); L += veil * e * min(sunColor.rgb * light.x / (PI * sq(.00465)), 600) * (1 - .6 * (1 - mu)) * (dot(sun.xyz, s.sunDir.xyz) > .999 ? 1 : 0); } }
     c = dot(d, s.moonDir.xyz); if (c > .9999) { float3 m = s.moonDir.xyz, x = normalize(cross(float3(0, 1, 0), m)), y = cross(m, x); float2 q = float2(dot(d, x), dot(d, y)) / .0047; float r2 = dot(q, q); if (r2 < 1) { float3 n = x * q.x + y * q.y - m * sqrt(1 - r2); float l = saturate(dot(n, s.sunDir.xyz) * 1.6), sea = smoothstep(.35, .65, vnoise(q * 2.3 + 9)) * .45 + .1 * vnoise(q * 9); L += veil * min(float3(1, .97, .9) * 4200 * l * (1 - sea) * light.x, 40) * saturate((1 - sqrt(r2)) * 6) * smoothstep(-.01, .03, d.y); } }
-    L = L * k.a + k.rgb; return float4(L * h.a + h.rgb, 1);
+    L = L * k.a + k.rgb;
+#if TRYOUT == 6
+    return z > 0 ? float4(h.rgb, 1 - h.a) : float4(L * h.a + h.rgb, 1);
+#endif
+    return float4(L * h.a + h.rgb, 1);
 }
