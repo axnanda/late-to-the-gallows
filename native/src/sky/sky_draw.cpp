@@ -6,12 +6,14 @@
 #include "../game/game.h"
 #include "../render/draw.h"
 #include "../render/passes.h"
+#include "../render/scene.h"
 #include "../../shaders/frame_cb.h"
 #include "../../shaders/sky_info.h"
 namespace sky {
 using namespace gpu;
-static bool made; static Pso pView, pHaze, pSum, pApply, pCloud, pStars; static Buf stars; static u32 starCount; static Tex tDome[3], tNoise; static Tex tView, tThrough, tMany, tCover, tLow, tHaze[2], tSum; static Buf info; static u32 hazeAt; static bool hazeFresh = true, lowSent; static SkyInfo I; static U4 hazeN{160, 90, 64, 0};
+static bool made, fine; static Pso pView, pHaze, pSum, pApply, pCloud, pStars; static Buf stars; static u32 starCount; static Tex tDome[3], tNoise; static Tex tView, tThrough, tMany, tCover, tLow, tHaze[2], tSum; static Buf info; static u32 hazeAt; static bool hazeFresh = true, lowSent; static SkyInfo I; static U4 hazeN{160, 90, 64, 0};
 constexpr f32 Z0 = .8f, Z1 = 240;
+constexpr f32 NIGHT_SKY = .22f;                                         // by moonlight the sky is as bright against the ground as at noon, and shown so a night is a day with a filter. Nobody sees it so: the picture of the sky (not the light it gives) is made darker
 // the folded sky: two finished pictures that are shown, one in the making
 struct Dome { V2 at, drift; f32 ex = 1; bool good = false; }; static Dome dome[3]; static u32 showA = 0, showB = 1, making = 2, row, side = 1280; static f32 blend; static u32 domeSeed;
 static std::vector<u8> cloudNoise() {                                  // 64^3, repeats: r lumps (Perlin cut by cells), g small cells. Made here in some 30 ms on the workers
@@ -22,6 +24,9 @@ static std::vector<u8> cloudNoise() {                                  // 64^3, 
     return out;
 }
 static std::vector<u8> halves(const std::vector<V3>& v) { std::vector<u8> b(v.size() * 8); auto* h = (u16*)b.data(); for (size_t i = 0; i < v.size(); i++) { h[i * 4] = toHalf(v[i].x); h[i * 4 + 1] = toHalf(v[i].y); h[i * 4 + 2] = toHalf(v[i].z); h[i * 4 + 3] = toHalf(1); } return b; }
+static void makeHaze() { for (auto* t : {&tHaze[0], &tHaze[1], &tSum}) { if (*t) drop(*t); *t = make({hazeN.x, hazeN.y, hazeN.z, 1, Fmt::RGBA16f, Volume | Write, {}, t == &tSum ? "haze sum" : "haze"}); } hazeFresh = true; }
+// Ultra: 240 x 136 x 96 cells of haze (3.1 million, 75 MB in three volumes) in place of 160 x 90 x 64: beams between trunks and through boards get edges
+void level(i32 g) { bool f = g > 2; if (f == fine || !made || hazeN.x < 160) return; fine = f; hazeN = f ? U4{240, 136, 96, 0} : U4{160, 90, 64, 0}; makeHaze(); }
 void startDraw() {
     made = true; pView = pso("sky_view.cs"); pHaze = pso("sky_haze.cs"); pSum = pso("sky_hazesum.cs"); pCloud = pso("sky_cloud.cs"); gridStart(); if (auto o = plat::option("skysize"); !o.empty()) side = std::max(64u, u32(atoi(o.c_str())) & ~31u); else if (caps().waveMax < 32) side = 384; if (caps().waveMax < 32 && plat::option("grid") != "full") hazeN = {80, 45, 32, 0};   // drawn by a processor: smaller
     for (auto& t : tDome) t = make({side, side, 1, 1, Fmt::RGBA16f, Write, {}, "clouds"}); tNoise = make({64, 64, 64, 1, Fmt::RG8, Volume, {}, "cloud noise"}); fill(tNoise, cloudNoise());
@@ -33,7 +38,7 @@ void startDraw() {
     starCount = (u32)st.size(); stars = makeFilled({(const u8*)st.data(), st.size() * sizeof(V4)}, "stars");
     tView = make({256, 128, 1, 1, Fmt::RGBA16f, Write, {}, "sky view"}); tThrough = make({air::TW, air::TH, 1, 1, Fmt::RGBA16f, 0, {}, "sky light through"}); tMany = make({air::MS, air::MS, 1, 1, Fmt::RGBA16f, 0, {}, "sky many"});
     u32 mips = 6; tCover = make({COVER, COVER, 1, mips, Fmt::R8, 0, {}, "sky clouds map"}); tLow = make({LOW, LOW, 1, 1, Fmt::RG32f, 0, {}, "sky low land"});
-    for (auto& t : tHaze) t = make({hazeN.x, hazeN.y, hazeN.z, 1, Fmt::RGBA16f, Volume | Write, {}, "haze"}); tSum = make({hazeN.x, hazeN.y, hazeN.z, 1, Fmt::RGBA16f, Volume | Write, {}, "haze sum"}); info = make(BufDesc{sizeof(SkyInfo), 0, "sky info"});
+    makeHaze(); info = make(BufDesc{sizeof(SkyInfo), 0, "sky info"});
     air::makeTables(); makeCover(); fill(tThrough, halves(air::transTable())); fill(tMany, halves(air::manyTable()));
     std::vector<u8> all = coverMap, last = coverMap; for (u32 m = 1, n = COVER; m < mips; m++) { u32 k = n / 2; std::vector<u8> s(k * k); for (u32 y = 0; y < k; y++) for (u32 x = 0; x < k; x++) s[y * k + x] = u8((last[y * 2 * n + x * 2] + last[y * 2 * n + x * 2 + 1] + last[(y * 2 + 1) * n + x * 2] + last[(y * 2 + 1) * n + x * 2 + 1] + 2) / 4); all.insert(all.end(), s.begin(), s.end()); last = std::move(s); n = k; } fill(tCover, all);
 }
@@ -50,9 +55,9 @@ static void clouds(Cmd& c, const View& v) {
 }
 void prepare(Cmd& c, const View& v) {
     if (!lowSent && !lowMap.empty()) { lowSent = true; std::vector<u8> b(lowMap.size() * 8); memcpy(b.data(), lowMap.data(), b.size()); fill(tLow, b); }
-    gridSend(); gridInfo(I); V3 moonOut = V3{.93f, .98f, 1.08f} * (.726f * std::pow(S.b.moonFull, 1.6f)); I.sunOut = v4(air::SUN_LUX, 0); I.moonOut = v4(moonOut, S.b.moonFull); I.sunDir = v4(S.b.sun, 0); I.moonDir = v4(S.b.moon, 0); for (int k = 0; k < 9; k++) I.sh[k] = v4(S.all.c[k], 0);
+    gridSend(); gridInfo(I); V3 moonOut = V3{.96f, .985f, 1.03f} * (.726f * std::pow(S.b.moonFull, 1.6f)); I.sunOut = v4(air::SUN_LUX, 0); I.moonOut = v4(moonOut * NIGHT_SKY, S.b.moonFull); I.sunDir = v4(S.b.sun, 0); I.moonDir = v4(S.b.moon, 0); for (int k = 0; k < 9; k++) I.sh[k] = v4(S.all.c[k], 0);
     for (int k = 0; k < 3; k++) I.star[k] = v4(S.b.skyRow[k], 0); I.cloud = {W.weather.cloud, CLOUD_LOW, CLOUD_HIGH, COVER_M}; I.drift = {S.drift.x, S.drift.y, clampf(W.weather.cloud * .85f), I.drift.w}; I.haze = {mistNow(), 2.6f, Z0, std::log(Z1 / Z0)}; I.tab = {srv(tThrough), srv(tMany), srv(tCover), srv(tLow)};
-    I.cloudLit = v4(S.up, 0); I.tab2.z = srv(tNoise); I.hazeN = hazeN;
+    I.cloudLit = v4(S.up * mix(1.f, NIGHT_SKY, S.night), 0); I.tab2.z = srv(tNoise); I.hazeN = hazeN;
     c.copyTmp(info, 0, tmp(I), sizeof(I)); c.read({info}); c.read({tThrough, tMany, tCover, tLow, tNoise});
     c.write({tView}); c.use(pView); u32 to = uav(tView); c.push(to); c.dispatch(32, 16); c.read({tView}); clouds(c, v);
     auto show = [&](u32 k) { auto& d = dome[k]; return V4{S.drift.x - d.drift.x - (v.eye.x - d.at.x), S.drift.y - d.drift.y - (v.eye.z - d.at.y), d.ex, d.good ? 1.f : 0.f}; };
@@ -64,6 +69,8 @@ void haze(Cmd& c, const View& v, Shots&) {
 }
 void apply(Cmd& c, const View& v, Shots& s) {
     c.read({s.depth}); c.targets({s.hdr}); c.viewport(0, 0, f32(v.size.x), f32(v.size.y)); c.scissor(0, 0, (i32)v.size.x, (i32)v.size.y); c.frameVa(v.cb); c.use(pApply); struct { u32 depth, sharp; } k{srv(s.depth), 1}; c.push(k); c.draw(3);
-    if (S.b.sun.y < -.05f && W.weather.cloud < .97f) { c.read({stars}); c.targets({s.hdr}, s.depth, 0, true); c.viewport(0, 0, f32(v.size.x), f32(v.size.y)); c.scissor(0, 0, (i32)v.size.x, (i32)v.size.y); c.use(pStars); u32 k2 = srv(stars); c.push(k2); c.draw(6, starCount); }
+    bool night = S.b.sun.y < -.05f && W.weather.cloud < .97f; u32 lamps = S.b.sun.y < .10f ? (u32)std::min<size_t>(scene::lamps().size(), 256) : 0; if (!night && !lamps) return;
+    c.read({stars}); c.targets({s.hdr}, s.depth, 0, true); c.viewport(0, 0, f32(v.size.x), f32(v.size.y)); c.scissor(0, 0, (i32)v.size.x, (i32)v.size.y); c.use(pStars); struct { u32 stars, lamps; } q{srv(stars), 0}; if (night) { c.push(q); c.draw(6, starCount); }
+    if (lamps) { q.lamps = 1; c.push(q); c.draw(6, lamps); }                // every lamp in sight is a point of light with a glow round it, however far: from the hill one sees where they sit
 }
 }

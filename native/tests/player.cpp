@@ -3,6 +3,8 @@
 #include "../src/core/clock.h"
 #include "../src/core/log.h"
 #include "../src/core/pack.h"
+#include "../src/cars/cars.h"
+#include "../src/forest/forest.h"
 #include "../src/land/land.h"
 #include "../src/matter/matter.h"
 #include "../src/mission/mission.h"
@@ -105,4 +107,10 @@ TEST("player: a thumb is slowed on a man and led a little way with him, a mouse 
     land::load(); phys::load(); game::startMission(3, Hard::Hard); mission::leaveVan(); mind::Man* m = nullptr; V3 at{}; for (auto& x : mind::men()) if (!x.inside && x.alive && !m) for (int i = 0; i < 16 && !m; i++) { V3 q = x.p + V3{std::cos(i * TAU / 16), 0, std::sin(i * TAU / 16)} * 14.f; q.y = land::height(q.x, q.z); if (phys::clear(q + V3{0, 1.6f, 0}, x.p + V3{0, 1.2f, 0}, x.id, W.player)) { m = mind::man(x.id); at = q; } } EXPECT(m != nullptr); if (!m) return;
     teleport(at, 0); auto& set = ui::set(); bool was = set.assist; auto sweep = [&](f32 off, bool pad_, bool on, bool walks) { set.assist = on; V3 home = m->p; V3 to = m->p + V3{0, 1.25f, 0} - eyes().p; f32 y = std::atan2(-to.x, -to.z), p = std::atan2(to.y, len(flat(to))); f32 got = 0; for (int i = 0; i < 90; i++) { Input in{}; in.padLast = pad_; in.pad.on = pad_; in.pad.lt = 1; if (pad_) in.pad.r = {walks ? .001f : .45f, 0}; if (walks) in.pad.l = {0, .3f}; in.keys[KeyMouseR] = !pad_; if (!pad_ && !walks) in.mouse.x = 4; if (i < 60) { in.pad.r = {}; in.pad.l = {}; in.mouse = {}; S.yaw = y + off; S.pitch = p; } else if (walks) m->p += norm(cross({0, 1, 0}, flat(to))) * (1.5f / 60); f32 y0 = S.yaw; W.dt = 1.f / 60; W.time += W.dt; game::readControls(in, W.dt, 2.6f, .0022f, false); teleport(at, S.yaw); step(); ev::turn(); if (i >= 62 && i < 74) got += std::abs(wrapAngle(S.yaw - y0)); } m->p = home; return got; };
     f32 on_ = sweep(0, true, true, false), off_ = sweep(0, true, false, false), beside = sweep(2.4f, true, true, false), mOn = sweep(0, false, true, false), mOff = sweep(0, false, false, false); printf("   turned in a fifth of a second: on him %.4f with help, %.4f without, beside him %.4f; mouse %.4f and %.4f\n", on_, off_, beside, mOn, mOff); EXPECT(on_ < off_ * .85f); NEAR(beside, off_, off_ * .08f + 1e-4f); NEAR(mOn, mOff, 1e-4f); set.assist = was; W.over = false;
+}
+TEST("player: holding X gets him out of the car, and he stays out until he presses it again") {   // the owner found it: the same X that got him out put him back in
+    if (!pack::has("data/land.height")) return; land::load(); forest::load(); phys::load(); Input hand_; hand_.pad.on = hand_.focused = true; C = {}; game::startMission(3, Hard::Fair); mission::leaveVan(); auto go = [&](f32 secs) { for (int i = 0, n = int(secs * 60 + .5f); i < n; i++) { game::readControls(hand_, 1.f / 60, 2.6f, .0022f, false); game::step(hand_); } };
+    for (f32 hold : {.6f, .7f, 1.f, 2.5f}) for (i32 seat : {0, 1}) { hand_.pad.buttons = 0; go(.3f); if (!me().inCar) EXPECT(cars::enter(cars::van(), W.player, seat)); go(3); EXPECT(me().inCar); hand_.pad.buttons = PadX; go(hold); EXPECT(!me().inCar); hand_.pad.buttons = 0; go(1.5f); EXPECT(!me().inCar); }
+    // getting in with a long press does not throw him out again at once
+    hand_.pad.buttons = PadX; EXPECT(cars::enter(cars::van(), W.player, 0)); go(1.5f); EXPECT(me().inCar); hand_.pad.buttons = 0; go(.5f); EXPECT(me().inCar);
 }

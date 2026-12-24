@@ -12,7 +12,7 @@
 namespace mind {
 namespace {
 enum Aim : u8 { NoAim, AtMast, AtDrive, AtPower, AtExits };
-struct PlanState { u32 legs = 0; Aim aim = NoAim; f64 aimAt = -9999; Alarm was = Alarm::Calm; f64 sayPlace = 0, quiet = 0 /* since when nothing happened */, walkAt = 0, recallAt = -999, pairsTill = 0; u8 side[4] = {}; i8 watch = -1; f64 watchTill = 0; f32 press = 0; V3 last; u32 tick = 0, whispers = 0; bool searched = false; f64 officerBack = 0; u8 tricks[gear::Kinds] = {}; } S;
+struct PlanState { u32 legs = 0; Aim aim = NoAim; f64 aimAt = -9999; Alarm was = Alarm::Calm; f64 sayPlace = 0, quiet = 0 /* since when nothing happened */, walkAt = 0, recallAt = -999, pairsTill = 0; u8 side[4] = {}; i8 watch = -1; f64 watchTill = 0; f32 press = 0; V3 last; u32 tick = 0, whispers = 0; bool searched = false; f64 officerBack = 0; } S;
 constexpr V3 FARM{-80, YARD, 400};
 u32 sideOf(V3 p) { f32 a = std::atan2(p.x - FARM.x, FARM.z - p.z); return a > -.785f && a < .785f ? 0u : a >= .785f && a < 2.356f ? 1u : a <= -.785f && a > -2.356f ? 3u : 2u; }   // north east south west
 Man* freeMan(V3 at, f32 most, bool posts) { Man* best = nullptr; f32 bd = most; for (auto& m : crew()) { auto& b = brainOf(m); if (!outside(m) || m.doing != Do::Routine || b.posted || b.mate >= 0 || m.phone || m.job == (u8)Job::Officer || m.job == (u8)Job::Tech || (!posts && m.job == (u8)Job::Gate)) continue; f32 d = dist(flat(m.p), flat(at)); if (d < bd) { bd = d; best = &m; } } return best; }
@@ -46,10 +46,6 @@ void officer() { // back to his desk after a while; and whenever he has stood th
 void contact(V3 at) {
     if (dist(flat(at), flat(FARM)) < 28) return; u32 s = sideOf(at); if (S.side[s] < 250) S.side[s]++; if (S.side[s] < 2 || S.watch == (i8)s || !mast()) return; static const char* const k[] = {"side.north", "side.east", "side.south", "side.west"}; S.watch = (i8)s; S.watchTill = W.time + 900; wardenSays(k[s], 1);
 }
-static void tricks() { // the first time that one of his small tools has been seen through it says so on the air: he hears which trick is used up
-    struct T { u8 kind; u8 often; const char* key; }; static const T all[] = {{gear::Whistle, 1, "trick.whistle"}, {gear::Twoeyes, 1, "trick.eyes"}, {gear::Ghosttag, 2, "trick.ghost"}, {gear::Pen, 1, "trick.pen"}, {gear::Mistnet, 1, "trick.net"}, {gear::Warmcoat, 1, "trick.coat"}, {gear::Timer, 1, "trick.timer"}};
-    if (!mast()) return; for (auto& t : all) if (!S.tricks[t.kind] && gear::seenThrough(t.kind) >= t.often) { S.tricks[t.kind] = 1; wardenSays(t.key, 4); return; }
-}
 bool postTired() { /* nobody stands beside a mast for ever: after long quiet they go round again, on Real and above only after ten minutes */ static const f32 most[] = {150, 280, 600, 600}; return W.time - S.quiet > most[(int)W.hard & 3]; }
 bool planPost(u32 have, V3& at) {
     static const V3 two[5][3] = {{}, {{-127, YARD, 400}, {-136, YARD, 409}, {-124, YARD, 410}}, {{-88, YARD, 394}, {-104, YARD, 377}, {-95, YARD, 396}}, {{-83, YARD, 364}, {-92, YARD, 371}, {-80, YARD, 372}}, {{-54, YARD, 365}, {-70, YARD, 443}, {-150, YARD, 395}}};
@@ -60,6 +56,6 @@ void planStep() {
     S.tick++; ev::each<Leg>([](const Leg& e) { S.legs |= e.leg; nextLeg(e.leg); }); if (W.alarm != S.was) {
         if (W.alarm >= Alarm::Hunt && S.was < Alarm::Hunt) { S.sayPlace = W.time + 2.8; contact(seenWhere()); } if (W.alarm == Alarm::Look) { S.searched = true; if (S.was >= Alarm::Hunt) hidLike(seenWhere()); } if (W.alarm <= Alarm::Ask && S.was >= Alarm::Look) { S.pairsTill = W.time + 300; searchDone({}); } if (W.alarm > Alarm::Ask) S.quiet = W.time; S.was = W.alarm; }
     if (S.sayPlace > 0 && W.time > S.sayPlace) { S.sayPlace = 0; if (W.alarm >= Alarm::Hunt && W.time - seenLast() < 5) wardenSays(byPlace(seenWhere()), 4); }
-    if (S.tick % 30 != 7) return; pressure(.5f); officer(); tricks(); if (S.pairsTill < W.time && W.alarm <= Alarm::Ask && gear::seenThrough(gear::Whisper) > S.whispers) { S.whispers = gear::seenThrough(gear::Whisper); S.pairsTill = W.time + 420; wardenSays("pairs.voice", 5); } /* a voice that was nobody: from now on they check each other */ pairs(); walkOut(); if (W.alarm == Alarm::Look && W.alarmAge > 34 && W.alarmAge < 62) { u32 n = 0; for (auto& m : crew()) n += m.doing == Do::Search && fit(m); if (n >= 2) listenNow(); }
+    if (S.tick % 30 != 7) return; pressure(.5f); officer(); if (S.pairsTill < W.time && W.alarm <= Alarm::Ask && gear::seenThrough(gear::Whisper) > S.whispers) { S.whispers = gear::seenThrough(gear::Whisper); S.pairsTill = W.time + 420; wardenSays("pairs.voice", 5); } /* a voice that was nobody: from now on they check each other */ pairs(); walkOut(); if (W.alarm == Alarm::Look && W.alarmAge > 34 && W.alarmAge < 62) { u32 n = 0; for (auto& m : crew()) n += m.doing == Do::Search && fit(m); if (n >= 2) listenNow(); }
 }
 }

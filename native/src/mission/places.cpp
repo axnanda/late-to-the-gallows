@@ -1,5 +1,7 @@
 // Where things are, six ways in, ways out of the valley, and the weather of the evening. Lines measured on the map of the first version.
 #include "mission.h"
+#include <algorithm>
+#include <cmath>
 #include "inside.h"
 #if __has_include("../farm/farm.h")
 #include "../farm/farm.h"
@@ -41,7 +43,8 @@ void placesStep(V3 me) { static u32 at; if (pl.empty()) return; at = (at + 1) % 
 bool live(std::string_view k) { for (size_t i = 0; i < pl.size(); i++) if (pl[i].key == k) return rumour[i]; return false; }
 u32 foundBits() { u32 b = 0; for (size_t i = 0; i < pl.size() && i < 32; i++) b |= u32(pl[i].found) << i; return b; } void foundBits(u32 b) { for (size_t i = 0; i < pl.size() && i < 32; i++) pl[i].found = b >> i & 1; }
 const std::vector<Place>& places() { return pl; } const Place* place(std::string_view k) { for (auto& p : pl) if (p.key == k) return &p; return nullptr; } const std::vector<Way>& ways() { return wy; } const Way* way(std::string_view k) { for (auto& w : wy) if (w.key == k) return &w; return nullptr; } const std::vector<V3>& exits() { return ex; }
-const std::vector<V3>& westRoad() { static std::vector<V3> r; if (r.empty()) for (auto p : westRoad0) r.push_back({p.x, 0, p.y}); for (auto& p : r) p.y = land::height(p.x, p.z); return r; }
+const std::vector<V3>& westRoad() { // the road as it lies on the ground, from the covered bridge's far side to the yard. My own few points cut its corners: their truck stood in the trees at (-713, 381) every evening, and nobody ever came
+    static std::vector<V3> r; if (r.empty()) { for (auto& l : land::roads()) if (l.line.size() > 20 && l.width > 4.5f) { V3 a = l.line.front(), b = l.line.back(); if (a.x > b.x) std::swap(a, b); if (a.x < -900 && std::hypot(b.x - FARM.x, b.z - FARM.z) < 60) { r = l.line; if (l.line.front().x > l.line.back().x) std::reverse(r.begin(), r.end()); break; } } if (r.empty()) for (auto p : westRoad0) r.push_back({p.x, 0, p.y}); } for (auto& p : r) p.y = land::height(p.x, p.z); return r; }
 
 // ---- weather: one of four evenings, and what it turns into
 struct Sky { const char* says; Weather now, later; f32 at; };

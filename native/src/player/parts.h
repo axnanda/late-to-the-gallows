@@ -50,14 +50,15 @@ struct Hold { Pose in /* gun in the eye's space */, at /* world */, was; Pose ha
 // ---- the line of the sight (sights.cpp)
 struct Sighting { Pose line /* gun space: a point of the sight, -Z along the line of sight */; f32 relief = .22f /* from the eye to that point */; u8 kind = 0 /* 0 iron, 1 dot, 2 glass, 3 smart, 4 heat */; bool tube = false; V3 lens; f32 lensR = 0; Pose part, end; u32 partModel = 0, endModel = 0; }; extern Sighting Si;
 void sightOf(const guns::Spec* s, u32 model, u8 fitted, u8 muzzle, bool hand); f32 throughGlass(); void sightStart(); void sightShow(const Pose& gun, bool on);
-void holdStart(); void holdStep(f32 dt, f32 yawRate, f32 pitchRate); void holdAct(f32 dt); f32 slowBy(); void holdShow(const Pose& eye, f32 part);
+void holdStart(); void holdStep(f32 dt, f32 yawRate, f32 pitchRate); void holdAct(f32 dt); f32 slowBy(); void holdShow(const Pose& gun);
 
 // ---- hands that do things (work.cpp)
-inline void eat(Act& a) { a.pressed = a.released = false; }   /* used up: it stays down until it is let go */ extern bool crouchUsed;
+inline void eat(Act& a) { a.pressed = a.released = false; }   /* used up: it stays down until it is let go */ extern bool crouchUsed; extern bool handsSpent;   /* X has just got him into a car or out of it: it does nothing more until it is let go */
 void workStart(); void workStep(f32 dt); extern Id carried; extern f32 workSlow; extern bool workStill;
 
 // ---- the picture (view.cpp)
-struct View { f32 k = 0 /* 0 eyes .. 1 behind */, side = 1, s = 1, dist = 2.6f, up = 0, bodyYaw = 0, h = 1.5f, r = .42f, fov = 1.02f, freeT = 0; bool cut = true, sights = true; V3 piv, mark; f32 far_ = 300; Pose cam, camWas, eyeWas; bool loose = false; }; extern View Vw;
-f32 zoomNow(); u32 him_(); bool isFresh(); void viewStart(); void viewStep(f32 dt); void viewShow(f32 part);
+struct Moment { Pose cam, eye, in /* gun in the eye's space */, lamp /* hand lamp, the same */, feet; f32 fov = 1; Id car; };   // all that is seen of him at the end of one step. In a car cam and eye are places in the car's own frame. A picture is the mixture of two moments, all of it with the same part, laid onto the car where the car is drawn
+struct View { f32 k = 0 /* 0 eyes .. 1 behind */, side = 1, s = 1, dist = 2.6f, up = 0, bodyYaw = 0, h = 1.5f, r = .42f, fov = 1.02f, freeT = 0; bool cut = true, sights = true; V3 piv, mark; f32 far_ = 300; Pose cam /* world */, eyeWas; Moment was, now; bool loose = false; }; extern View Vw;
+f32 zoomNow(); u32 him_(); bool isFresh(); void viewStart(); void viewStep(f32 dt); void viewShow(f32 part); void seatEye() /* eyes() in a car, for this step */;
 extern struct Motion { f32 shake = 1; bool bodyCam = false; f32 bend = 1; } motion;
 }

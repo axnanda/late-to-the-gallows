@@ -10,12 +10,18 @@
 namespace light {
 using namespace gpu;
 static Tex sunMap, sunWork, aoRaw, ao, mask, pyr, metres, last, lastN, nearRaw, nearLit[2]; static U2 full; static Pso pPyr, pMask, pShade, pMetres, pCorners, pCalm, pLast, pNear, pNear2; constexpr u32 LAMPS = 64, SLOTS = 8, BINS = 64, LSIDE = 1024; static Tex lampMap; static ShadowView views[CASCADES + 4]; static u32 nViews; static V4 ranges;
-constexpr f32 HALF[CASCADES] = {12, 40, 160, 1000}, AHEAD[CASCADES] = {.72f, .7f, .6f, .1f}, DEEP[CASCADES] = {260, 320, 600, 2600}; constexpr u32 PYRAMID = 8; static u32 SIDE = 2048 /* --sunside=512: quick maps for machines without a chip */;   // half width of each map, how far ahead of the eye it lies, metres from its near to its far plane
-static bool nearOk; static u32 nearNow;                               // the light from what is near is kept for the next picture
+static f32 HALF[CASCADES] = {12, 40, 160, 1000}, DEEP[CASCADES] = {260, 320, 600, 2600}; constexpr f32 AHEAD[CASCADES] = {.72f, .7f, .6f, .1f}; static bool best /* Ultra: maps of 4096 texels that reach half as far again */; static bool askedSide; constexpr u32 PYRAMID = 8; static u32 SIDE = 2048 /* --sunside=512: quick maps for machines without a chip */;   // half width of each map, how far ahead of the eye it lies, metres from its near to its far plane
+static bool again; static bool nearOk; static u32 nearNow;                               // the light from what is near is kept for the next picture
+static void makeSun() { for (Tex* t : {&sunMap, &sunWork}) if (*t) { drop(*t); *t = {}; } sunMap = make(TexDesc{SIDE, SIDE, CASCADES, 1, fmtSun, Depth, {}, "sun maps"}); sunWork = make(TexDesc{SIDE, SIDE, 2, 1, fmtSun, Depth, {}, "sun maps in the making"}); }
+// Maps with Ultra: 28 m at .7 cm a texel, 112 m at 2.7 cm, 480 m at 12 cm, 2.8 km at 68 cm; 192 MB. Full: 24 m at 1.2 cm, 80 m at 3.9 cm, 320 m at 16 cm, 2 km at 98 cm; 48 MB. Too little memory left on this machine: 3072 texels (108 MB)
+void level(i32 g) {
+    bool b = g > 2; if (b == best) return; best = b; static constexpr f32 W0[2][CASCADES] = {{12, 40, 160, 1000}, {14, 56, 240, 1400}}, D0[2][CASCADES] = {{260, 320, 600, 2600}, {260, 360, 800, 3400}}; for (u32 i = 0; i < CASCADES; i++) HALF[i] = W0[b][i], DEEP[i] = D0[b][i];
+    u32 side = !b ? 2048u : caps().budget && bytesUsed() + (400ull << 20) > caps().budget ? 3072u : 4096u; if (!askedSide && side != SIDE) { SIDE = side; makeSun(); } again = true; LOG("light: %s, sun maps of %u x %u", b ? "Ultra" : "Full or less", SIDE, SIDE);
+}
 void start() {
     pPyr = pso("light_pyramid.cs"); pMask = pso("light_mask.cs"); pShade = pso("light_shade.cs"); pMetres = pso("light_metres.cs"); pCorners = pso("light_corners.cs"); pCalm = pso("light_calm.cs"); pLast = pso("light_last.cs"); pNear = pso("light_near.cs"); pNear2 = pso("light_near2.cs");
-    if (auto o = plat::option("sunside"); !o.empty()) SIDE = std::max(256u, u32(std::atoi(o.c_str())));
-    sunMap = make(TexDesc{SIDE, SIDE, CASCADES, 1, fmtSun, Depth, {}, "sun maps"}); sunWork = make(TexDesc{SIDE, SIDE, 2, 1, fmtSun, Depth, {}, "sun maps in the making"}); lampMap = make(TexDesc{LSIDE, LSIDE, SLOTS, 1, fmtSun, Depth, {}, "lamp maps"});
+    if (auto o = plat::option("sunside"); !o.empty()) SIDE = std::max(256u, u32(std::atoi(o.c_str()))), askedSide = true;
+    makeSun(); lampMap = make(TexDesc{LSIDE, LSIDE, SLOTS, 1, fmtSun, Depth, {}, "lamp maps"});
 }
 void targets(U2 f) {
     full = f; for (Tex* t : {&aoRaw, &ao, &mask, &pyr, &metres, &last, &lastN, &nearRaw, &nearLit[0], &nearLit[1]}) if (*t) { drop(*t); *t = {}; }
@@ -24,7 +30,7 @@ void targets(U2 f) {
     U2 h{(f.x + 255) / 256 * 128, (f.y + 255) / 256 * 128}; pyr = make(TexDesc{h.x, h.y, 1, PYRAMID, Fmt::R32f, Write, {}, "depth pyramid"});   // whole multiples of 256 pixels: 8 steps without a rest (shaders/cull.hlsli)
 }
 // ---- the sun. Map 0 is drawn in every picture, map 1 in every second; maps 2 and 3 are made in quarters on a spare map and copied when they are whole: never more than two pieces of work in a picture, so no picture is dearer than the others. A map keeps the matrix it was drawn with.
-static V3 mapSun; static M4 sunMats[CASCADES]; static bool again; struct Making { bool on = false, whole = false; u32 part = 0; M4 m; V3 mid, L; Quat q; }; static Making making[CASCADES]; static u32 firstPart;   // firstPart: bit i = view i starts with an empty map
+static V3 mapSun; static M4 sunMats[CASCADES]; struct Making { bool on = false, whole = false; u32 part = 0; M4 m; V3 mid, L; Quat q; }; static Making making[CASCADES]; static u32 firstPart;   // firstPart: bit i = view i starts with an empty map
 void forget() { again = true; }
 static void sunViews(const View& v, FrameCB& cb, bool cut) {
     V3 to = cb.sun.xyz(), now = norm(to.y < .04f ? V3{to.x, .04f, to.z} : to); f32 same = dot(now, mapSun); if (same < .9f) cut = true; if (same < 1 - 1.4e-7f || cut) mapSun = now;   // the light turns in steps of .03 degrees: between them the texels stand still
@@ -89,13 +95,13 @@ void afterGbuffer(Cmd& c, const View& v, Shots& s) {
     auto pyramid = [&](u32 m, U2 a, u32 from) { struct { u32 src, d[4], w, h; } k{from, {uav(pyr, m), uav(pyr, m + 1), uav(pyr, m + 2), uav(pyr, m + 3)}, a.x, a.y}; c.use(pPyr); c.push(k); c.dispatchFor(desc(pyr).w >> m, desc(pyr).h >> m); };
     { GPU_PASS(c, "depth, sun mask"); c.read({s.depth, s.normal, sunMap}); for (i32 i = 0; i < 4; i++) c.to(pyr, St::Write, i); c.write({metres, mask}); pyramid(0, full, srv(s.depth));
         c.use(pMetres); struct { u32 src, d[4]; } a{srv(s.depth), {uav(metres, 0), uav(metres, 1), uav(metres, 2), uav(metres, 3)}}; c.push(a); c.dispatchFor(v.size.x, v.size.y);
-        c.use(pMask); struct { u32 depth, normal, dst, still; V4 range; } k{srv(s.depth), srv(s.normal), uav(mask), 0, ranges}; c.push(k); c.dispatchFor(v.size.x, v.size.y); s.sunShadow = mask; }
+        c.use(pMask); struct { u32 depth, normal, dst, still; V4 range; } k{srv(s.depth), srv(s.normal), uav(mask), best ? 1u : 0u, ranges}; c.push(k); c.dispatchFor(v.size.x, v.size.y); s.sunShadow = mask; }
     { GPU_PASS(c, "corners"); c.to(pyr, St::Read, 3); for (i32 i = 4; i < 8; i++) c.to(pyr, St::Write, i); c.read({metres}); c.write({aoRaw}); pyramid(4, {desc(pyr).w >> 3, desc(pyr).h >> 3}, srvMip(pyr, 3));
         c.use(pCorners); struct { u32 metres, normal, dst, steps; } b{srv(metres), srv(s.normal), uav(aoRaw), render::options().near_ > 0 ? 3u : 2u}; c.push(b); c.dispatchFor(v.size.x, v.size.y); }
     { GPU_PASS(c, "calm"); c.read({aoRaw, pyr}); c.write({ao}); c.use(pCalm); struct { u32 src, metres, dst; } d{srv(aoRaw), srv(metres), uav(ao)}; c.push(d); c.dispatchFor(v.size.x, v.size.y); s.ao = ao; s.depthPrev = pyr; }
     if (render::options().near_ > 0) { GPU_PASS(c, "near light"); bool lit = render::constants().tabD.w != 0; U2 q{(v.size.x + 3) / 4, (v.size.y + 3) / 4}, h{(v.size.x + 1) / 2, (v.size.y + 1) / 2}; V2 qf{f32(q.x), f32(q.y)}, hf{f32(h.x), f32(h.y)}; u32 a = nearNow ^= 1, b = a ^ 1;
         c.read({s.motion}); c.write({last, lastN}); c.use(pLast); struct { u32 motion, depth, normal, light, n; V2 size; } k{srv(s.motion), srv(s.depth), srv(s.normal), uav(last), uav(lastN), qf}; c.push(k); c.dispatchFor(q.x, q.y);
-        c.read({last, lastN}); c.write({nearRaw}); c.use(pNear); struct { u32 metres, normal, last, lastN, dst; V2 size; } m{srv(metres), srv(s.normal), srv(last), srv(lastN), uav(nearRaw), hf}; c.push(m); c.dispatchFor(h.x, h.y);
+        c.read({last, lastN}); c.write({nearRaw}); c.use(pNear); struct { u32 metres, normal, last, lastN, dst; V2 size; u32 steps; } m{srv(metres), srv(s.normal), srv(last), srv(lastN), uav(nearRaw), hf, best && render::options().forest > 2 ? 7u : 4u}; c.push(m); c.dispatchFor(h.x, h.y);
         c.read({nearRaw, nearLit[b]}); c.write({nearLit[a]}); c.use(pNear2); struct { u32 src, metres, normal, motion, old, dst; V2 size; } o{srv(nearRaw), srv(metres), srv(s.normal), srv(s.motion), srv(nearLit[b]), uav(nearLit[a]), hf}; c.push(o); c.dispatchFor(h.x, h.y); nearOk = lit; c.read({nearLit[a]}); } else nearOk = false;
 }
 void shade(Cmd& c, const View& v, Shots& s, Tex to) {

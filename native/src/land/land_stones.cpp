@@ -31,6 +31,6 @@ static void go(Cmd& c, Pso p, const M4* sun, const View* v) {
     for (u32 i = 0; i < nb; i++) if (u32 n = bins[i + 1] - bins[i]) { auto& l = sh[i / 3].lod[i % 3]; k.at = t.at + bins[i] * 4; k.off = l.off; k.scale = l.scale; c.push(&k, sun ? 8 : 12, 0); if (sun) c.push(sun, 16, 8); c.drawIndexed(l.count, n, l.first, 0); }
 }
 void cullStones(Cmd&, const View& v) { if (!ready) return; if (it.empty() && !stones().empty()) sortIn(); eyeNow = v.eye; }
-void drawStones(Cmd& c, const View& v) { if (!ready || it.empty()) return; gather(v.frustum, 1 / 260.f * v.fovY, 420, 22 / v.fovY, 0); static u32 said; if (said++ < 1) { size_t t = 0; for (auto& q : pick) t += sh[q.key / 3].lod[q.key % 3].count / 3; LOG("stones: %zu, %zu triangles in the first picture", pick.size(), t); } go(c, pStone, nullptr, &v); }
+void drawStones(Cmd& c, const View& v) { if (!ready || it.empty()) return; f32 more = sq(render::options().reach) /* 1.56 with Ultra */; gather(v.frustum, 1 / (260.f * more) * v.fovY, 420 * more, 22 * more / v.fovY, 0); static u32 said; if (said++ < 1) { size_t t = 0; for (auto& q : pick) t += sh[q.key / 3].lod[q.key % 3].count / 3; LOG("stones: %zu, %zu triangles in the first picture", pick.size(), t); } go(c, pStone, nullptr, &v); }
 void shadowStones(Cmd& c, const ShadowView& s) { if (!ready || it.empty() || s.moving) return; gather(s.frustum, std::max(1 / 160.f, s.texel * .02f), 300, 9, 1); go(c, pSun, &s.viewProj, nullptr); }
 }

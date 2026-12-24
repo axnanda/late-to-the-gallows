@@ -33,8 +33,10 @@ def surfaces(out, A):
     digits(out); m = Model('car/lamps'); p = np.array([[0, 0, 0], [.001, 0, 0], [0, .001, 0]], np.float32)
     for k in LAMPS:
         for on in (0, 1): m.add(p + [k * .002, on * .002, 0], None, None, [0, 1, 2], lamp(k, on), 0, keep=True)
+    for on in (0, 1): m.add(p + [on * .002, .009, 0], None, None, [0, 1, 2], dash(on), 0, keep=True)
     for k in range(11): m.add(p + [k * .002, .006, 0], None, None, [0, 1, 2], digit(k), 0, keep=True)
     return m.write(out, lods=(1,))
+def dash(on=0): return material('car.dash' + ('.on' if on else ''), color='car/decals', rough=.5, flags=CUT | DECAL | GLOW, glow='car/dash_g', glowPower=1.1 * on)      # dials and buttons; .on: lit from behind when the lamps burn
 def digit(k): return material(f'car.digit.{k if k < 10 else "none"}', color=f'car/digit_{k}', tint=(1, 1, 1, 1), rough=.12, spec=.5, flags=GLOW, glow=f'car/digit_{k}', glowPower=1.6)
 def digits(out):
     SEG = [63, 6, 91, 79, 102, 109, 125, 7, 127, 111, 0]; A, B, C, D, E, F = (-.26, .62), (.26, .62), (.26, 0.), (.26, -.62), (-.26, -.62), (-.26, 0.); L = [(A, B), (B, C), (C, D), (D, E), (E, F), (F, A), (F, C)]; y, x = np.mgrid[0:128, 0:128]; px = (x + .5) / 128 - .5; py = (.5 - (y + .5) / 128) * 1.7
@@ -70,7 +72,7 @@ def bake(out, A, name, mats, views, tris):
     rough = mix(rough, .14, np.clip(gc, 0, 1) * .62)                                               # the lacquer on top: one shine for two
     nr = (dt[..., :2] * 2 - 1) * .10; nr = mix(nr, (rs[..., :2] * 2 - 1), ex(ru)); wave = (big[..., :2] * 2 - 1) * coat[3]; nr = nr + wave; step = nd.gaussian_filter(ru + film * .25, .8); nr[..., 0] += np.gradient(step, axis=1) * .35; nr[..., 1] += np.gradient(step, axis=0) * .35; n = np.dstack([nr[..., 0], -nr[..., 1], np.ones((T, T))]); n /= np.linalg.norm(n, axis=2, keepdims=True); n = n * .5 + .5
     c = np.clip(col, 0, 1); texture(out, f'car/{name}_c', np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055), 'color', size=2048 if name in ('van', 'pickup', 'suv') else 1024); texture(out, f'car/{name}_n', n, 'normal', size=1024); texture(out, f'car/{name}_s', np.dstack([np.ones((T, T)), np.clip(rough, .08, 1), np.clip(metal, 0, 1), rs[..., 2]]), 'surf', size=1024 if name in ('van', 'pickup', 'suv') else 512, normals=n)
-SIDES = {}
+SIDES = {}; LINED = {'pickup': ((-.90, .52, -.10), (.90, 1.80, 1.05))}; PANES = {'windshield', 'glassL', 'glassR', 'glassL2', 'glassR2', 'glassBL', 'glassBR'}; PANE_DIRT = {'van': .85, 'pickup': 1., 'suv': .35, 'truck': .75}
 def car(out, A, name):
     mats, V = tables(A); g = glb(A / f'models/vehicles/{LIKE.get(name, name)}.glb'); views = V[LIKE.get(name, name)]; st = STYLE[name]; m = Model('car/' + name); m.piece('body'); bones = []; idxOf = {}
     for o in g.nodes:
@@ -102,6 +104,9 @@ def car(out, A, name):
                     else:
                         l = LAYERS[int(r[5])]; film = float(np.clip(st['dirt'] * r[10] * (fm[sel, 2].mean() * .95 + .08) * .95 * S(.0, .55, fm[sel, 0].mean()), 0, .8)); film = round(film * 8) / 8; t = np.array(r[:3]) if k > 2 else lin(st['paint'][k]); t = t * (1 - film) + DUST * film; norm = LAYNORM[int(r[5])]
                         mm = material(f'car.{key}', color=f'car/{l}_c', normal=f'car/{l}_n', surf=f'car/{l}_s', tint=(*np.clip(t * norm, 0, 1), 1), rough=min(1, mix(r[3], .94, film) * 1.16), metal=r[4] * (1 - film), uvScale=r[6], bump=max(.3, r[7]), flags=CLOTH if l in ('cloth', 'carpet') else 0)
+                    if painted and not wheel and pc is None and names[b] == 'body' and name in LINED:           # the sheet metal is one skin, seen from outside only: behind the seats it gets a lining, or one looks through the wall
+                        lo, hi = np.array(LINED[name]); q = p[inv].mean(1); t2 = np.all((q > lo) & (q < hi), 1) & ((gn[:, 2] > .45) | (np.abs(gn[:, 0]) > .5) | (gn[:, 1] > .5))
+                        if t2.any(): u2, i2 = np.unique(inv[t2], return_inverse=True); q = p[u2] - n[u2] * .009; w2 = np.where(np.abs(n[u2]).argmax(1)[:, None] == 0, q[:, [2, 1]], np.where(np.abs(n[u2]).argmax(1)[:, None] == 1, q[:, [2, 0]], q[:, [0, 1]])); r2 = mats[22][1]; m.add(q, -n[u2], w2, i2.reshape(-1, 3)[:, ::-1].copy(), material('car.lining', color='car/cloth_c', normal='car/cloth_n', surf='car/cloth_s', tint=(.16, .135, .10, 1), rough=1., uvScale=r2[6], bump=.8, flags=CLOTH), 0, col=np.tile(np.array([[.42, 1, 1, 1]], np.float32), (len(u2), 1)), level=level)
                     if pc is None: p, n = transform(Wi, p, n)
                     if wheel: p, n = transform(W, p, n)
                     m.add(p, n, uv, inv, mm, piece, col=col, level=level)
@@ -119,9 +124,20 @@ def car(out, A, name):
                             t = np.array([[0, 0], [1, 0], [1, 1], [0, 1]], np.float32); at_ = np.c_[(t[:, 0] + cell) / 3, t[:, 1], np.ones(4)] @ fit; i2 = np.array([0, 1, 2, 0, 2, 3]); i2 = i2 if np.dot(np.cross(at_[1] - at_[0], at_[2] - at_[0]), n[0]) > 0 else i2[::-1].copy()
                             m.add(at_.astype(np.float32), np.repeat(n[:1], 4, 0), np.stack([t[:, 0], 1 - t[:, 1]], 1), i2, dict(digit(0 if cell == 2 else 10), name=f'car.speed.{cell}'), piece, level=level, keep=True)
                         continue
-                    elif kind == 'print': uv = np.stack([uv[:, 0], 1 - uv[:, 1]], 1); mm = material('car.dash' if q else 'car.print', color='car/decals', rough=.5, flags=CUT | DECAL | (GLOW if q else 0), glow='car/dash_g' if q else '', glowPower=.0)
-                    else: q = q % 8; mm = {2: material('car.glass.dark', tint=(.02, .022, .022, .55), rough=.05, spec=.6, flags=GLASS), 3: material('car.glass.plastic', tint=(.35, .35, .33, .25), rough=.2, spec=.5, flags=GLASS), 4: material('car.glass.lens', tint=(.75, .78, .78, .12), rough=.04, spec=.6, flags=GLASS), 1: material('car.glass.dial', tint=(.6, .6, .6, .06), rough=.04, spec=.5, flags=GLASS)}.get(int(q), material('car.glass', tint=(.045, .06, .05, .16), rough=.04, spec=.6, flags=GLASS))
-                    m.add(p, n, uv, inv, mm, piece, level=level, keep=True)
+                    elif kind == 'print': uv = np.stack([uv[:, 0], 1 - uv[:, 1]], 1); mm = dash() if q else material('car.print', color='car/decals', rough=.5, flags=CUT | DECAL)
+                    else: q = q % 8; mm = {2: material('car.glass.dark', tint=(.02, .022, .022, .55), rough=.05, spec=.6, flags=GLASS), 3: material('car.glass.plastic', tint=(.35, .35, .33, .25), rough=.2, spec=.5, flags=GLASS), 4: material('car.glass.lens', tint=(.75, .78, .78, .12), rough=.04, spec=.6, flags=GLASS), 1: material('car.glass.dial', tint=(.6, .6, .6, .06), rough=.04, spec=.05, flags=GLASS)}.get(int(q), material('car.glass', tint=(.045, .06, .05, .16), rough=.04, spec=.6, flags=GLASS))
+                    m.add(p, n, uv, inv, mm, piece, level=level, keep=True, col=film(names[b], d['pos'][u]) if kind == 'glass' and names[b] in PANES else None)
+    def film(b, p):
+        "how dirty a window is at every corner (the shader makes specks and streaks of it): what the wipers do not reach, the lower edge, everything at the back"
+        lo, hi = p[:, 1].min(), p[:, 1].max(); low = 1 - (p[:, 1] - lo) / max(hi - lo, 1e-3)
+        if b == 'windshield':
+            clean = np.zeros(len(p))
+            for w in ('wiperL', 'wiperR'):
+                if w not in idxOf: continue
+                q = transform(np.linalg.inv(bones[idxOf[w]][1]), p); r = np.hypot(q[:, 0], q[:, 1]); a = np.arctan2(q[:, 1], q[:, 0]); clean = np.maximum(clean, S(.13, .20, r) * S(.67, .60, r) * S(-.10, .05, a) * S(1.86, 1.70, a))
+            k = .92 - .74 * clean
+        else: k = (.70 if b in ('glassBL', 'glassBR') else .34) + .30 * low ** 2
+        c = np.ones((len(p), 4), np.float32); c[:, 1] = 0; c[:, 2] = 1 - np.clip(k * PANE_DIRT.get(name, .7), .01, 1); return c
     for o in g.nodes:
         if o.mesh is None: continue
         part, kind = o.name.split(':')[0], o.name.split(':')[-1]; l = int(part[-1])

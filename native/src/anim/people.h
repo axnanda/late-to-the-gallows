@@ -5,6 +5,7 @@
 // Calls for DIFFERENT people may come from different jobs; add, drop and hold only from the main thread.
 #pragma once
 #include "anim.h"
+#include "rig.h"
 #include "../game/world.h"
 #include "../render/draw.h"
 #include <string>
@@ -17,8 +18,11 @@ void pose(Who w, const Pose& feet /* on the ground between the feet (sitting: un
 // hands: radio phone type tool hammer pull drag push carry pickup pouch throw drink cup cold(rub) handsup startle point smoke | body: sit (on a chair, .46 m; feet pose = on the ground under the chair), drive (feet pose = the point of the seat where the hips are), floor (sits on the ground, hurt), tied, crank
 void act(Who w, std::string_view what, f32 k = 1); void stopActs(Who w);
 void look(Who w, V3 at, f32 weight = 1);                               // eyes first, then head, then shoulders; weight 0 = looks where he goes
-void reach(Who w, i32 side /* 0 left, 1 right */, V3 at, V3 palm, f32 k);   // a hand to a place in the world: door handles, wheels, a wound. palm: where the palm looks. k 0 lets go
+void reach(Who w, i32 side /* 0 left, 1 right */, V3 at, V3 palm, f32 k, V3 along = {} /* where the fingers point; 0 = away from the shoulder */, anim::Grip grip = anim::Grip::Open);   // a hand to a place in the world: door handles, wheels, a wound. palm: where the palm looks. k 0 lets go
 void hold(Who w, res::ModelId gun, bool pistol = false);              // both hands on it; 0 = empty hands. Uses the points "grip.r"/"grip", "grip.l"/"fore", "mag", "sight", "muzzle", "butt" of the model if they exist; barrel along -Z
+struct Grasp { V3 at, along, palm; anim::Grip grip = anim::Grip::Hold; Pose thing; };   // where the hand is before the eyes (metres, x right, y up, -z ahead), where its fingers point, where its palm looks; how the thing lies round the middle of the fist
+void carry(Who w, res::ModelId m, const Grasp& g, bool up);         // a thing that does not fire, in the hand that does not fire (a left-handed man's right): it comes up from the pocket and goes back there; the gun stays in the other hand. Call it every step while something is there; m 0 = nothing
+Pose carried(Who w);                                                 // where that thing is, in the world, as of the last picture or step
 void gunAt(Who w, const Pose& gun /* world */, res::ModelId m, f32 reload = 0);   // the gun is laid and drawn by somebody else (the player's): both hands go to its grips. May be called again right before view(); m 0 = let go
 void kick(Who w, f32 k = 1); void reload(Who w, f32 t /* 0..1, 0 = not */); void flinch(Who w, V3 dir, f32 k = 1);
 void fall(Who w, V3 push /* m/s */, V3 at = {}); void rise(Who w) /* gets up by himself in about 2 s */; bool fallen(Who w); bool still(Who w) /* lies and does not move any more */; void drag(Who w, i32 bone, V3 to, f32 k) /* pulls a fallen one by a bone */;

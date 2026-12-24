@@ -8,7 +8,7 @@
 | `forest-place.bin` | 5.7 MB (3.8 in the repository) | rules of the first version, run once in node: `tools/export/forest.mjs OLD OUT place` |
 | `forest-mesh.bin` | 6.7 MB: 73 shapes, 3 levels, 222,148 corners of 20 bytes | tree generator of the first version: `... mesh`; cards cut to the outline of the leaves, 55 % of the card is left |
 | `forest-floor.bin` | 4 MB: kind of wood, openness, path, litter every 2 m | same |
-| pictures | 62 MB: leaves (the two boughs of white pine are drawn needle by needle: `tools/export/pine_spray.py`), bark (8 layers), ground sheet, trees far away (8 directions, 2 heights) | `tools/cook_forest.py` | Hemlock boughs in the same way: tools/export/hemlock_spray.py (own work; same cards, a fifth fewer filled points than the scan they replace). Maple, birch, oak and beech with leaves of their true size: tools/export/leaf_sprays.py (own work; three tenths fewer filled points than before). The pictures of trees far away still show the older sprays.
+| pictures | 62 MB: leaves (the two boughs of white pine are drawn needle by needle: `tools/export/pine_spray.py`), bark (8 layers), ground sheet, trees far away (8 directions, 2 heights) | `tools/cook_forest.py` | Hemlock boughs in the same way: tools/export/hemlock_spray.py (own work; same cards, a fifth fewer filled points than the scan they replace). Maple, birch, oak and beech with leaves of their true size: tools/export/leaf_sprays.py (own work; three tenths fewer filled points than before). The pictures of trees far away are drawn from the same meshes and the same leaves (`tools/export/far_bake.py` + `.cpp`, own work: 8 directions, 2 heights, 36 samples a pixel; same sheets, same size): run it again when a sheet of leaves changes.
 
 A plant is 32 bytes on the chip and goes up once; only felled trees are sent again.
 
@@ -17,6 +17,8 @@ A plant is 32 bytes on the chip and goes up once; only felled trees are sent aga
 2. **Bark, then things on the ground, then leaves, then far pictures**, each level near to far. Bark and litter have no holes at all, so the early depth test works for them and for everything behind.
 3. **Sun maps**: one level coarser per map, map 2 holds only far pictures turned to the sun, map 3 crowns of two triangles. Counted at (-300, 0), most in a picture: 134,000, 182,000, 56,000, 239,000 (the last in quarters).
 
+Trunks close up: while loading, `rounder()` splits the edges of the nearest level that bend round a thick stem (over 7 cm, under 6 m) and pushes the new points out onto the round: 24 sides in place of 12. Counted from the data: about 15,000 triangles more in all shapes together, some 500 (4 to 9 in a hundred) for a tree near by, none further off; under 1 MB of memory, not a byte in the packs.
+Turf: between the tufts of a meadow stands short grass, close (34 places a square metre, to 7 m) and thinner to 18 m; counted for a view of 85 degrees across on nothing but meadow: about 1,500 + 1,450 pieces of 10 triangles (66 within 2.5 m), 59 KB sent a picture. The steps of quality thin it like all that lies on the floor; test machines show four tenths of it.
 Far leaves: from 1.5 texels a pixel on a grain of one to two pixels that sticks to the twig is added to the cut (`fray` in `forest.hlsli`, about twenty sums per leaf pixel, no reads), else crowns are smooth lumps. 
 
 Change of level: no screen dither. Each leaf card has its own number; while one level goes its cards vanish one by one and the same share of the other comes. Bark changes once in the middle, where it is 2 to 3 pixels wide.
@@ -26,6 +28,16 @@ Wind: trunk, bough and leaf swing on top of each other in the vertex shader; the
 Floor: a fixed grid in the world; the number of the square decides what lies there. Rings: leaves to 9 m (.17 m apart) and to 24 m, twigs 17 m, grass 50 m (.42 m apart from 12 m on), ferns 42 m. Nothing pops in: size grows from zero in the outer fifth of a ring.
 
 Game side: `near` = squares of 8 m, `cover` = trunks exactly plus a veil of brush in squares of 2 m, `roof` = squares of 4 m. Measured on a busy test machine: 60 m of sight costs 1.3 to 5 microseconds. Leaves hide 20 % at 10 m, 49 % at 30 m, 77 % at 60 m.
+
+## Falling trees (`fell.cpp`)
+`forest::fell(id, push, height, by)` cuts a tree at a height; saw, axe, blast, heavy guns and cars all come through it (`src/matter/things.cpp`). At most 6 fall at once, others wait their turn; 240 may lie, then the oldest places are used again.
+
+- **Fall**: one body of 8 capsules in the physics, held at the edge of the cut on the side it falls to, slow at first, torn off the stump at about 55 to 70 degrees; the crown brakes in the air. Thin neighbours break where they are hit, thick ones shake and let it slide off. Down when it touches the ground or its upper part rests on something.
+- **What is below** goes through its own hurt function: player, men, machines, cars (blows on the roof).
+- **Lying**: a body that does not move, cover for rays and for `cover`, a barrier for way finding where it is higher than .36 m. The stump stays, solid.
+- **Picture**: the plant that stood there draws only what is below the cut; a second plant of the same model draws the rest, moved by a row of 96 bytes. What lies beyond the cut is pressed flat into its plane and gets rings.
+- **Cost, counted**: 96 bytes per felled tree per picture (23 KB at most), 7.7 KB more plants, one more test per lying trunk in `cover`, at most 6 moving bodies. Not measured on a console.
+- **Pictures**: `--fell=x,z,dx,dz,n` fells the n nearest trees over 8 m (test machines only). Tests: `fell:`.
 
 ## Why this suits the Series X
 - Vertices are fetched by number from one buffer: no input layouts, one index buffer, few pipeline changes (9 pipelines for drawing, 2 for culling).

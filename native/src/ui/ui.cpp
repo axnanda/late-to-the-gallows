@@ -22,11 +22,16 @@ struct Note { std::string s; f64 until, from; }; static Note notes[3]; static u3
 Settings& set() { return S; } const Settings& settings() { return S; } f32 since() { return f32(clock_ - openedAt); }
 struct Kept { u32 magic, size; Settings s; }; constexpr u32 MAGIC = 0x3253464c;
 #ifndef LF_BODY
-static void apply() { auto& o = render::options(); static const f32 sc[] = {.5f, .667f, .75f}; i32 g = std::clamp(S.graphics, 0, 2); o.scale = sc[g]; o.shadows = o.forest = o.fog = o.post = g; o.autoScale = S.autoScale; o.showTimes = S.times || plat::option("showtimes") != ""; snd::volume(S.volume, S.music); }
+static void apply() { auto& o = render::options(); static const f32 sc[] = {.5f, .667f, .75f, .834f}; i32 g = std::clamp(S.graphics, 0, 3); o.scale = sc[g]; o.shadows = o.forest = o.fog = o.post = g; o.reach = g > 2 ? 1.25f : 1; o.rays = S.rays; o.autoScale = S.autoScale; o.showTimes = S.times || plat::option("showtimes") != ""; snd::volume(S.volume, S.music); }
 #else
-static void apply() { auto& o = render::options(); static const f32 sc[] = {.5f, .667f, .75f}; i32 g = std::clamp(S.graphics, 0, 2); o.scale = sc[g]; o.shadows = o.forest = o.fog = o.post = g; o.autoScale = S.autoScale; o.showTimes = S.times || plat::option("showtimes") != ""; snd::volume(S.volume, S.music); auto& p = player::options(); p.fov = S.bodycam ? 108 : S.fov; p.shake = S.shake; p.bodyCam = S.bodycam; p.invert = S.invert; p.padSpeed = 2.6f * S.padSpeed; p.mouseSpeed = .0022f * S.mouseSpeed; }
+static void apply() { auto& o = render::options(); static const f32 sc[] = {.5f, .667f, .75f, .834f}; i32 g = std::clamp(S.graphics, 0, 3); o.scale = sc[g]; o.shadows = o.forest = o.fog = o.post = g; o.reach = g > 2 ? 1.25f : 1; o.rays = S.rays; o.autoScale = S.autoScale; o.showTimes = S.times || plat::option("showtimes") != ""; snd::volume(S.volume, S.music); auto& p = player::options(); p.fov = S.bodycam ? 108 : S.fov; p.shake = S.shake; p.bodyCam = S.bodycam; p.invert = S.invert; p.padSpeed = 2.6f * S.padSpeed; p.mouseSpeed = .0022f * S.mouseSpeed; }
 #endif
-static void readSettings() { haveSettings = true; std::vector<u8> b; Kept k; if (readFile(plat::info().write + "settings.bin", b) && b.size() == sizeof k) { memcpy(&k, b.data(), sizeof k); if (k.magic == MAGIC && k.size == sizeof(Settings)) S = k.s; } apply(); }
+static void readSettings() { // new settings are added at the end of the struct: a file of an older build is its beginning and still counts
+    haveSettings = true; std::vector<u8> b; u32 h[2]; if (readFile(plat::info().write + "settings.bin", b) && b.size() >= sizeof h) { memcpy(h, b.data(), sizeof h); if (h[0] == MAGIC && h[1] >= 64 && h[1] <= sizeof(Settings) && b.size() == sizeof h + h[1]) memcpy((void*)&S, b.data() + sizeof h, h[1]); }
+    if (S.made < 1) { S.made = 1; if (S.graphics == 2 && plat::info().console) S.graphics = 3; }   // Ultra came later than Full: whoever had the best there was gets the best there is, once
+    if (auto o = plat::option("graphics"); !o.empty()) S.graphics = std::clamp(atoi(o.c_str()), 0, 3); if (auto o = plat::option("rays"); !o.empty()) S.rays = o != "0";   // for pictures: --graphics=3 --rays=1
+    apply();
+}
 void keep() { apply(); keepAt = clk::now() + .6; }                      // written a moment later, once, so a held stick does not write a hundred files
 Screen screen() { return now; }
 static void change(Screen s) { if (s == now) return; now = s; openedAt = clock_; swallow = true; for (auto& r : rep) r = {0, true}; opened(s); }

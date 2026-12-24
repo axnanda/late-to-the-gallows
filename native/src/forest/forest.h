@@ -9,6 +9,7 @@ const Tree& tree(u32 id);
 f32 cover(V3 a, V3 b);                                                // 0 = open, 1 = nothing seen from a to b through leaves, trunks and bushes; 60 m cost under 2 us
 f32 roof(V3 p, bool evergreenOnly = false);                           // 0..1 how closed the crowns are above
 f32 bush(V3 p);                                                       // 0..1 how deep in undergrowth: hides, slows, rustles
-void fell(u32 id, V3 push, f32 atHeight);                             // it breaks there: physics gets a log and a stump, the crown thins out, neighbours are brushed
+void fell(u32 id, V3 push, f32 atHeight, Id by = {});                 // it breaks there: tips over its cut, breaks or brushes its neighbours, hurts what is below, lies there as cover and in the way; a stump stays (fell.cpp)
+u32 falling(); bool lies(u32 id, V3& foot, V3& tip);                  // how many are on their way down; where a felled one lies
 void rub(V3 p, f32 r, f32 strength);                                  // something moves through: bushes bend, leaves fall
 }

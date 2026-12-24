@@ -74,7 +74,7 @@ static u32 walkHand(Gait& g, const Move& m, f32 dt, Ground H, Ctl& c, Step* step
             V3 gap = flat(f.to - f.at); f32 gl = len(gap), reach = 11 * dt;
             if (s >= 1 && gl > reach) { f.at += gap * (reach / gl); f.at.y = std::max(f.at.y - 1.5f * dt, H(f.at.x, f.at.z, m.p.y) + DEEP + .01f); f.yaw += wrapAngle(f.tyaw - f.yaw) * .3f; f.u = 2; f.load = 0; }     // the plan changed under it: hurry, never jump
             else if (s >= 1) { f.at = f.to; f.yaw = f.tyaw; f.n = f.tn; f.swings = false; f.u = 0; steps[out++] = {f.at - Y * DEEP, clampf(.25f + sp * .3f + run * .3f)}; }
-            else { f32 e = s * s * (3 - 2 * s), k = mix(e, s, .25f), b = std::sin(PI * std::pow(s, .82f)); f.at.x = mix(f.from.x, f.to.x, k); f.at.z = mix(f.from.z, f.to.z, k); f32 hi = H(f.at.x, f.at.z, m.p.y) + DEEP; f.at.y = std::max(mix(f.from.y, f.to.y, k), hi - .01f) + b * lift * (m.limp && i == 0 ? .5f : 1); f.yaw = f.fyaw + wrapAngle(f.tyaw - f.fyaw) * k; f.n = norm(mix(f.fn, f.tn, k)); f.u = 1 + s; f.pit = s < .45f ? -to * (1 - smooth(0, .45f, s)) : th * smooth(.5f, .95f, s); f.load = 0; }
+            else { f32 e = s * s * (3 - 2 * s), k = mix(e, s, .25f), b = std::sin(PI * std::pow(clampf(s), .82f)); f.at.x = mix(f.from.x, f.to.x, k); f.at.z = mix(f.from.z, f.to.z, k); f32 hi = H(f.at.x, f.at.z, m.p.y) + DEEP; f.at.y = std::max(mix(f.from.y, f.to.y, k), hi - .01f) + b * lift * (m.limp && i == 0 ? .5f : 1); f.yaw = f.fyaw + wrapAngle(f.tyaw - f.fyaw) * k; f.n = norm(mix(f.fn, f.tn, k)); f.u = 1 + s; f.pit = s < .45f ? -to * (1 - smooth(0, .45f, s)) : th * smooth(.5f, .95f, s); f.load = 0; }
         }
         if (!f.swings) { bool on = need || busy; f32 u = on ? clampf(p / be) : .5f; f.u = u; f.pit = on ? (u < .16f ? th * (1 - u / .16f) : u > .66f ? -to * smooth(.66f, 1, u) : 0) : f.pit * (1 - easeK(18, dt)); f.load += ((on ? std::min({1.f, u / .14f, (1 - u) / .14f + .02f}) : .5f) - f.load) * easeK(30, dt); }
         // the sole turns round heel or toe, whichever is down
@@ -122,7 +122,7 @@ static u32 walkDog(Gait& g, const Move& m, f32 dt, Ground H, Ctl& c, Step* steps
             V3 gap = flat(f.to - f.at); f32 gl = len(gap), most = 11 * dt;
             if (s >= 1 && gl > most) { f.at += gap * (most / gl); f.at.y = std::max(f.at.y - 1.5f * dt, H(f.at.x, f.at.z, m.p.y) + FOOT + .01f); }
             else if (s >= 1) { f.at = f.to; f.swings = false; steps[out++] = {f.at - Y * FOOT, clampf(.12f + sp * .18f)}; }
-            else { f32 e = s * s * (3 - 2 * s) * .7f + s * .3f; f.at.x = mix(f.from.x, f.to.x, e); f.at.z = mix(f.from.z, f.to.z, e); f.at.y = std::max(mix(f.from.y, f.to.y, e), H(f.at.x, f.at.z, m.p.y) + FOOT - .01f) + std::sin(PI * std::pow(s, .85f)) * lift; }
+            else { f32 e = s * s * (3 - 2 * s) * .7f + s * .3f; f.at.x = mix(f.from.x, f.to.x, e); f.at.z = mix(f.from.z, f.to.z, e); f.at.y = std::max(mix(f.from.y, f.to.y, e), H(f.at.x, f.at.z, m.p.y) + FOOT - .01f) + std::sin(PI * std::pow(clampf(s), .85f)) * lift; }
         }
         c.foot[i] = f.at; f.load += ((f.swings ? 0.f : 1.f) - f.load) * easeK(26, dt); f32 gr = f.swings ? mix(f.from.y, f.to.y, .5f) : f.at.y; if (i < 2) { fr += gr; nf++; } else { re += gr; nr++; } if (i & 1) { le += gr; nl++; } else { ri += gr; ng++; } sx += f.load * dot(f.at - m.p, R); sz += f.load * dot(f.at - m.p, -F); w += f.load;
     }

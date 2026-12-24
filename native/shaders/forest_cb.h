@@ -26,6 +26,7 @@ cbuffer ForestCB : register(b2) {
     float4 rubV[16];       // xyz push, w strength now
     float4 kinds[96];      // H, crown base, crown radius, stem radius at size 1
     float4 farVar[32], farTile[32], farShape[64];   // far pictures: half width, middle height, half heights; tile; outline
+    uint4 fell;            // FELL trees that fall or lie: x table number, y first byte, z number of the first such plant (0 = none), w how many
 };
 #ifdef __cplusplus
 #undef float4x4

@@ -9,13 +9,16 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <vector>
 #ifdef __linux__
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
+#include <map>
+std::string& testOption(const char* name) { static std::map<std::string, std::string> all; static std::mutex m; std::lock_guard l(m); return all[name]; }
 static int fails; static plat::Info inf;
-namespace plat { const Info& info() { return inf; } void rumble(const Rumble&) {} void quit() {} void status(const char*, f32) {} u64 memoryUsed() { return 0; } u64 memoryLimit() { return 5120ull << 20; } std::string option(const char*, const char* o) { return o; } void askText(const char*, const std::string& n, void (*d)(void*, const std::string&), void* w) { d(w, n); } }
+namespace plat { const Info& info() { return inf; } void rumble(const Rumble&) {} void quit() {} void status(const char*, f32) {} u64 memoryUsed() { return 0; } u64 memoryLimit() { return 5120ull << 20; } std::string option(const char* n, const char* o) { auto& t = testOption(n); return t.empty() ? o : t; } void askText(const char*, const std::string& n, void (*d)(void*, const std::string&), void* w) { d(w, n); } }
 void testFail(const char* file, int line, const char* fmt, ...) { char t[600]; va_list a; va_start(a, fmt); vsnprintf(t, sizeof t, fmt, a); va_end(a); fails++; printf("   %s:%d  %s\n", file, line, t); }
 static bool wanted(const char* name, const char* want) { for (;;) { const char* e = strchr(want, '|'); size_t n = e ? size_t(e - want) : strlen(want); if (std::string(name).find(std::string(want, n)) != std::string::npos) return true; if (!e) return false; want = e + 1; } }   // "one|another": parts of names, for tests that disturb each other
 int main(int c, char** v) { // LF_DATA=folder with the packs, for tests that need real data

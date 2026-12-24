@@ -27,6 +27,8 @@ Local exposure: what lies in deep shade is lifted up to a third of the way to gr
 
 By moonlight clouds and sky are as bright against the ground as at noon, and a night shown so looks like a dull day. So at night what is bright round about is pressed by .90 in place of .40 (never more than 2 stops: lamps and screens stay white), and what is under a few nits gets a cold blue tint.
 
+Colour of the light: the eye gets used to it by a third (`K.tint` in `post.cpp`, from the sun and the sky of the picture's constants, off at night): the last sun stays warm without painting every crown orange. One sum on the processor a picture; the chip multiplied by this number before.
+
 When hours pass at once (the van's clock, held, a new evening) `render/frame.cpp` counts it as a cut, takes the brightness of the sky as the first guess for three pictures, and the light grid is made anew: its evening light was a thousand times brighter than moonlight and lay as an orange glow over the night.
 
 ## Sights

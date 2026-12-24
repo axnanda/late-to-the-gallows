@@ -51,7 +51,9 @@ static void grabbed(f32 dt) {   // tapping X tears loose: every tap counts, both
 }
 void workStart() { for (auto& b : in) for (auto& i : b) { i.o.verb.reserve(24); i.o.what.reserve(32); } n[0] = n[1] = gather = 0; shown.clear(); shown.reserve(8); acts.clear(); acts.reserve(8); job.verb.reserve(24); job.what.reserve(32); mine_.verb.reserve(24); mine_.what.reserve(32); pick = -1; jobAct = nullptr; carried = riding = taking = {}; fresh = tear = strikeT = pickT = 0; workSlow = 1; workStill = wasHeld = false; }
 bool isFresh() { return fresh > 0; }
+bool handsSpent = false;
 void workStep(f32 dt) {
+    if (handsSpent) { if (!C.hands.down) handsSpent = false; eat(C.hands); C.hands.held = 0; }
     grabbed(dt); workSlow = 1; workStill = false; C.reload.pressed = C.reload.pressed && !S.held;
     if (riding) { auto* m = robots::find(riding); if (!m || m->drive != robots::Drive::Player || C.crouch.pressed || S.held || S.down) { if (m) robots::ride(riding, {}); riding = {}; eat(C.crouch); crouchUsed = true; } else { robots::steer(riding, C.move, C.look, C.hands.pressed); C.move = C.look = {}; for (Act* a : {&C.hands, &C.crouch, &C.climb, &C.strike, &C.body, &C.aimA, &C.fireA}) eat(*a); C.aim = C.fire = 0; C.aimA.down = C.fireA.down = false; workStill = true; return; } }
     // the offers of the last step: nearest to the middle of the view first, four at most

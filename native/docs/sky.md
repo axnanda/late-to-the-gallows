@@ -28,6 +28,10 @@ Memory: clouds 39 MB, haze 21, light grid 32, box model 6, tables under 2.
 Colours of the air: the published numbers belong to 680, 550 and 440 nm; for red, green and blue of a screen we use values nearer to 610, 550 and 465 nm. Without that, dusk turned purple.
 Moonlight is about twice as bright as in life: one has to play by it.
 
+Night: a night is not a dark day. The sky after dark is shown at .22 of its counted brightness (`NIGHT_SKY`), clouds lose most of the moon on their heads (.17) and are read with a wider footprint, so they lie dim and even; the moon's straight light is shown at .6 (`MOON_SOFT`), its shadows are softer in contrast. `lightAt` takes `MOON_SOFT` out again: the eyes of the guards get the same numbers as before. Cost: sums only.
+Dusk: with the sun under the hills (11 to 1 degrees below) clouds are lit from the glow over the western horizon, taken from the same nine numbers of the sky and dimmed by the five reads towards the light that were made anyway. No read more.
+Lamps seen from afar: the pipeline of the stars draws, once the sun is under .10, one more small quad for each lamp that is lit (256 at most, 3 to 46 pixels wide): the lamp keeps its flux when it is smaller than a pixel, has a glow, fades in the haze, a floodlight shows only from its bright side. Counted: 256 x 6 corners, no reads but the haze at the corners, no new pipeline.
+
 ## Sources
 - S. Hillaire, *A Scalable and Production Ready Sky and Atmosphere Rendering Technique*, EGSR 2020; code (MIT): https://github.com/sebh/UnrealEngineSkyAtmosphere (constants and the table layout; opened)
 - E. Bruneton, *Precomputed Atmospheric Scattering* (BSD): https://github.com/ebruneton/precomputed_atmospheric_scattering

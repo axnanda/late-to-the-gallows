@@ -1,6 +1,6 @@
 // What arrives of the sun (or the moon) at every pixel: soft edges by the true size of the sun, then a short march through the depth picture for what the maps are too coarse for.
 #include "frame.hlsli"
-cbuffer K : register(b0) { uint depth, normal, dst, still; float4 range /* metres of depth in each map */; };
+cbuffer K : register(b0) { uint depth, normal, dst, best /* Ultra: more reads for the edge */; float4 range /* metres of depth in each map */; };
 static const float GOLD = 2.39996323;
 float2 disc(uint i, float n, float turn) { float r = sqrt((i + .5) / n), t = i * GOLD + turn, s, c; sincos(t, s, c); return float2(c, s) * r; }
 [RootSignature(ROOT)][numthreads(8, 8, 1)] void main(uint3 id : SV_DispatchThreadID) {
@@ -12,9 +12,10 @@ float2 disc(uint i, float n, float turn) { float r = sqrt((i + .5) / n), t = i *
     if (c < 4) {
         float t = sunTexel[c], wide = 2 * sunRange[c], side = nl < 0 ? -1 : 1, face = max(abs(nl), .12); p = mul(sunMat[c], float4(w + n * side * t * 1.2, 1)).xyz; p.z += (leaf ? 1.5 : .5) * t / range[c] + 1.0 / 65535;
         float2 tilt = leaf ? 0 : -side * float2(dot(n, sunMat[c][0].xyz), dot(n, sunMat[c][1].xyz)) * (wide * wide / (face * range[c]));                                  // the surface itself runs on under the blur: compare along its plane, or every slope would shade itself
-        if (c < 2) {
-            float reach = .2 / wide, sum = 0, m = 0; for (uint i = 0; i < 6; i++) { float2 o = disc(i, 6, turn) * reach; float z = maps.SampleLevel(sPoint, float3(p.xy + o, c), 0).x, at = p.z + dot(o, tilt); if (z > at) { sum += z - at; m++; } }
-            if (m > 0) { float r = min(max(sum / m * range[c] * sun.w, 1.2 * t) / wide, reach); lit = 0; for (uint k = 0; k < 12; k++) { float2 o = disc(k, 12, turn) * r; lit += maps.SampleCmpLevelZero(sShadow, float3(p.xy + o, c), p.z + dot(o, tilt)); } lit /= 12; }
+        if (c < 2 + best) {   // a map of Ultra is so fine that the third one shows the width of the sun too
+            uint seek = best ? 9 : 6, reads = best ? 18 : 12;
+            float reach = .2 / wide, sum = 0, m = 0; for (uint i = 0; i < seek; i++) { float2 o = disc(i, seek, turn) * reach; float z = maps.SampleLevel(sPoint, float3(p.xy + o, c), 0).x, at = p.z + dot(o, tilt); if (z > at) { sum += z - at; m++; } }
+            if (m > 0) { float r = min(max(sum / m * range[c] * sun.w, 1.2 * t) / wide, reach); lit = 0; for (uint k = 0; k < reads; k++) { float2 o = disc(k, reads, turn) * r; lit += maps.SampleCmpLevelZero(sShadow, float3(p.xy + o, c), p.z + dot(o, tilt)); } lit /= reads; }
         } else { float r = 1.3 * t / wide; lit = 0; for (uint k = 0; k < 6; k++) { float2 o = disc(k, 6, turn) * r; lit += maps.SampleCmpLevelZero(sShadow, float3(p.xy + o, c), p.z + dot(o, tilt)); } lit /= 6; }
     }
     if (lit > 0 && vz < 60) {                                                                              // contact: 10 steps towards the sun on the screen

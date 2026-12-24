@@ -1,6 +1,7 @@
 // Inside src/forest only: what the game side (forest.cpp) and the drawing side (forest_draw.cpp) share.
 #pragma once
 #include "forest.h"
+#include "../phys/phys.h"
 #include <atomic>
 namespace forest {
 constexpr f32 HALF = 1024, CELL = 32; constexpr u32 GN = 64;          // plants lie sorted by cells of 32 m
@@ -15,4 +16,8 @@ struct Variant { f32 H, lo, R, r; u32 lowPlant; };
 struct Rub { V3 p; f32 r, strength; f64 at; V3 dir; };
 struct Wood { std::vector<Plant> plants; std::vector<Cell> cells; std::vector<Variant> variants; u32 trees = 0, low = 0, dead = 0; std::vector<u32> dirty; /* plants that changed */ std::vector<Rub> rubs; std::span<const u8> floor; /* 1024 x 1024 x 4, 2 m: kind of wood, openness, path, litter */ std::vector<u8> canopy; /* 512 x 512, 4 m: all, evergreen */ pack::File floorKeep; std::atomic<bool> loaded{false}; };
 Wood& wood();
+// FELL (fell.cpp): what falls or lies: a place of its own for so many trees. Such a tree is drawn from its own model, everything above the cut, turned and moved; its foot stays where it stood as a plant that is cut
+constexpr u32 DOWNS = 240, FALLS = 6 /* so many are on the way down at once, the rest waits its turn */;
+struct Down { u32 tree = NONE; u8 state = 0 /* 0 free, 1 tips over the hinge, 2 loose, 3 lies */; Plant plant{}; Pose at /* the frame the tree stood in, where it is now */, shown /* in the last picture */; bool seen = false; f32 H = 1, cut = 0, rim = .1f, sway = 1; f32 g[4] = {} /* ground under foot, thirds and tip, against at.p.y */; f32 ax = 0, az = 0 /* along it, over its length on the ground */, side = 0 /* how the ground rises to its left */; phys::Body body; };
+Down* downs(); std::vector<u32>& downsChanged(); bool begun(u32 id, V3 push, f32 at, Id by); void fellStart(); void fellStep(); void fellSave(Out&); void fellLoad(In&); bool fellHides(V3 a, V3 b); void thinRoof(u32 id); void brushOf(V3 p, f32 r, f32 dense, f32 top);
 }

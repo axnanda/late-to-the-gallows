@@ -10,6 +10,10 @@ struct Def { std::vector<Shape> shapes; Pose at; f32 mass = 0 /* 0 = from the ma
 void load(); void start(); void step(); f32 stepMs(); void show(f32 part) /* app.cpp, before all others: moves shown() */;
 void dug(V3 p, f32 r);                                                // land calls it after dig(): the heights there are read again
 void treeGone(u32 id);                                                // forest calls it when a trunk no longer stands
+void treeCut(u32 id, f32 height, bool body);                           // forest: only so much of it still stands. body = false: the stump gets its body for loose things later, when the trunk has left it (call again with true)
+void trunksNear(V3 a, V3 b);                                          // trunks along this line get bodies for this step: for something long that moves
+void passTrunks(Body b);                                              // hangs in a neighbour: from now on it meets only what never moves
+void grip(Body b, f32 friction);
 void treesAgain();                                                    // all trunks anew from forest::near (after loading a game)
 Body add(const Def& d); void drop(Body b); bool alive(Body b);
 Pose pose(Body b); Pose shown(Body b) /* between the last two steps, for the picture */; V3 vel(Body b); V3 spin(Body b); f32 mass(Body b); Mat matOf(Body b); Id owner(Body b); void setOwner(Body b, Id i);

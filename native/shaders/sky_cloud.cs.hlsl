@@ -17,18 +17,21 @@ float fold(float c) { return lerp(hg(c, .72), hg(c, -.15), .35); }
     float3 sky = T2[tabC.x].SampleLevel(sWrapSoft, skyUv(normalize(float3(d.x, max(d.y, .03), d.z))), 0).rgb * (ex / light.x);
     if (t0 < 60000) {
         t1 = min(t1, t0 + 14000); uint plain = tabG.z & 1, n = (uint)lerp(36, 20, saturate(d.y * 1.4)) >> plain; float big = (t1 - t0) / n, fine = big * (plain ? .30 : .20), dt = big, t = t0 + big * h01(px.x * 7919 ^ hash(px.y + seed)), lod = log2(max(1, t0 * .0025 / 27)); float c = dot(d, sun.xyz), ph = fold(c), ph2 = lerp(fold(c * .5), 1 / (4 * PI), .5);
-        float3 lit = sunColor.rgb * ex, up = shLight(s, float3(0, 1, 0)) / PI * ex, down = skyDown.rgb * ex; float low = s.cloud.z - s.cloud.y; uint empty = 9;
+        float dark = light.w;   // a cloud in moonlight is a dim grey thing without drawing, bright only round the moon: less straight light, details as coarse as if it were three times as far
+        float3 lit = sunColor.rgb * (ex * lerp(1, .17, dark)), up = shLight(s, float3(0, 1, 0)) / PI * (ex * lerp(1, .36, dark)), down = skyDown.rgb * (ex * lerp(1, .3, dark)); float blur = 1 + 5 * dark; float low = s.cloud.z - s.cloud.y; uint empty = 9;
+        // when the sun is under the hills the glow it left over the horizon lights the clouds from that side: without it they lay there as flat grey cards
+        float glowK = smoothstep(-.21, -.10, s.sunDir.y) * (1 - smoothstep(-.01, .04, s.sunDir.y)); float3 west = normalize(float3(s.sunDir.x, .10, s.sunDir.z)), way = glowK > .3 ? west : sun.xyz, glow = shLight(s, west) / PI * (ex * glowK * (.75 + 1.6 * fold(dot(d, west)))); up *= lerp(1, .62, glowK); down *= lerp(1, .62, glowK);
         [loop] for (uint i = 0; i < (72u >> plain) && T > .02 && t < t1; i++, t += dt) {                                            // long steps through clear air; at the first cloud one step back and on in short ones, so that edges are drawn and not strewn
-            float3 p = d * t; p.y = sqrt(sq(R + p.y) + dot(p.xz, p.xz)) - R; p.xz += at; float k = shape(s, p, lod, true, t * PI / side);
+            float3 p = d * t; p.y = sqrt(sq(R + p.y) + dot(p.xz, p.xz)) - R; p.xz += at; float k = shape(s, p, lod, true, t * PI / side * blur);
             if (k <= 0) { if (++empty > 7) dt = big; continue; } if (empty > 7) { empty = 0; dt = fine; t -= big; continue; } empty = 0; float e = k * (.10 + .90 * k) * .042;
-            float od = 0, step = 38, w = 0; for (uint j = 0; j < 5; j++) { w += step; od += shape(s, p + sun.xyz * w, lod + 1, j < 2, t * PI / side + w * .12) * step; step *= 1.75; } od *= .034;
+            float od = 0, step = 38, w = 0; for (uint j = 0; j < 5; j++) { w += step; od += shape(s, p + way * w, lod + 1, j < 2, t * PI / side + w * .12) * step; step *= 1.75; } od *= .034;
             float h = saturate((p.y - s.cloud.y) / low), powder = 1 - .75 * exp(-e * 160);
-            float3 S = lit * (ph * exp(-od) + ph2 * .60 * exp(-od * .30) + .045 * exp(-od * .08)) * powder * 1.35 + lerp(down * .75 + up * .34, up * .90, h) * lerp(.50, 1, h) * 1.05;
+            float3 S = lit * (ph * exp(-od) + ph2 * .60 * exp(-od * .30) + .045 * exp(-od * .08)) * powder * 1.35 + glow * exp(-od * .5) + lerp(down * .75 + up * .34, up * .90, h) * lerp(.50, 1, h) * 1.05;
             float st = exp(-e * dt); L += T * S * (1 - st); seen += T * (1 - st) * t; weight += T * (1 - st); T *= st; }
     }
     // thin ice clouds at 8 km, drawn out by the wind up there
     float ti = -a + sqrt(a * a + 2 * R * 8200); float2 q = (d.xz * ti + at - s.drift.xy * 1.7) / 26000; float2x2 turn = float2x2(.86, .5, -.5, .86); q = mul(turn, q); float ci = T2[s.tab.z].SampleLevel(sWrapSoft, q * float2(1, .34) + .11, 1).x, cj = T2[s.tab.z].SampleLevel(sWrapSoft, q * float2(4.1, .9) + .53, 0).x; ci = saturate(ci * .7 + cj * .45 - .62) * 1.3; ci *= ci * .55 * saturate(d.y * 7);
-    float3 ice = (sunColor.rgb * (hg(dot(d, sun.xyz), .6) + .04) + skyUp.rgb * .4) * ex; float mist = 1 - exp(-ti / 90000); ice = lerp(ice, sky, mist);
+    float3 ice = (sunColor.rgb * (hg(dot(d, sun.xyz), .6) + .04) + skyUp.rgb * .4) * (ex * lerp(1, .2, light.w)); float mist = 1 - exp(-ti / 90000); ice = lerp(ice, sky, mist);
     if (weight > 1e-4) { float far = seen / weight, k = exp(-far / 27000); L = lerp(sky * (1 - T), L, k); }
     L += T * ice * ci; T *= 1 - ci; float edge = smoothstep(.004, .03, d.y); o = float4(min(L, 60000) * edge, lerp(1, T, edge));
     if (keep > 0) { float3 q = float3(d.x * s.cloud.y / d.y - shift.x, s.cloud.y, d.z * s.cloud.y / d.y - shift.y); float4 b = T2[old].SampleLevel(sClamp, domeUv(normalize(q)), 0); b.rgb *= ex / keep; o = lerp(o, b, .55 * saturate(1.6 - 2.5 * abs(b.a - o.a) * .4) * saturate(d.y * 40)); }   // the last one, moved on by the wind: every point has been looked at from several places, so edges are soft and still

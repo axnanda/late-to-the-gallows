@@ -22,7 +22,7 @@ enum BLayer : u8 { BStill, BMoving, BSmall, BTrunk, BCount };
 enum InfoFlag : u8 { FMoves = 1, FDriven = 2, FWalker = 4, FHidden = 8 /* rays pass: its owner has finer bodies */, FDoll = 16, FCar = 32, FGround = 64, FTrunk = 128 };
 struct Info { u32 id = NONE; Id owner; Mat mat = Mat::None; u8 flags = 0; u16 extra = 0 /* walker, doll or car number */; f32 mass = 0; i32 joint = -1; Pose prev, now, goal; u32 drivenAt = 0, bone = 0; };
 inline J::Vec3 to(V3 v) { return {v.x, v.y, v.z}; } inline V3 to(J::Vec3Arg v) { return {v.GetX(), v.GetY(), v.GetZ()}; } inline J::Quat to(Quat q) { return {q.x, q.y, q.z, q.w}; } inline Quat to(J::QuatArg q) { return {q.GetX(), q.GetY(), q.GetZ(), q.GetW()}; }
-struct Trunk { V3 p; f32 r, h; u32 id; bool stone = false; };   // an upright round post: a tree, or a boulder one can climb
+struct Trunk { V3 p; f32 r, h; u32 id; bool stone = false, stump = false /* cut: h is what still stands */; };   // an upright round post: a tree, or a boulder one can climb
 struct Sys { J::PhysicsSystem* ps = nullptr; std::vector<Info> info; u32 stepNo = 1; f32 part = 1; u32 helpers = 64 /* tests: 0 = the main thread alone */; std::vector<Touch> touches; };
 extern Sys S; extern u32 systemMemoryAsked;   // how often Jolt's blocks had to come from the system
 struct Stage { bool on = false; u32 n = 0; f32 cell = 1; V3 corner; std::vector<f32> h; std::vector<Trunk> trees; }; extern Stage stage;   // tests: a ground of their own instead of land and forest

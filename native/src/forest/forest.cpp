@@ -12,7 +12,7 @@ static std::vector<u32> tAt, tId;
 static constexpr u32 VG = 1024; static constexpr f32 VC = 2;                         // brush in squares of 2 m
 static std::vector<u8> veil, veilTop, crownLo, crownTop;                             // share of a view lost per metre (/400), height it reaches (/20 m); 4 m: where the crowns begin and end above the ground (/8 m)
 struct Log { V3 a, b; f32 r; }; static std::vector<Log> logs; static std::vector<u32> lAt, lId;
-struct Fallen { u32 id; V3 push; f32 at; }; static std::vector<Fallen> fallen;
+struct Was { u32 at; u8 is; u8 which; }; static std::vector<Was> was;                       // brush and roof as they were before trees fell
 static constexpr const char* SPECIES[] = {"hemlock", "spruce", "fir", "pine", "birch", "graybirch", "beech", "oak", "yellowbirch", "aspen", "ash", "tamarack", "apple", "snag", "redmaple", "sugarmaple", "low"};
 static u32 cellOf(f32 v, f32 c, u32 n) { i32 i = (i32)std::floor((v + HALF) / c); return (u32)std::clamp(i, 0, (i32)n - 1); }
 template <class F> static void lists(u32 count, u32 n, f32 c, std::vector<u32>& at, std::vector<u32>& id, F box) { // counting sort into squares
@@ -54,7 +54,7 @@ void load() {
 }
 static void floors();
 void start() { // on the ground as it is today; every tree stands again
-    if (!S.loaded) load(); if (!S.loaded) return; for (auto& f : fallen) { T[f.id].standing = true; S.plants[f.id].c = (S.plants[f.id].c & ~0x00ffff00u) | 255u << 8; S.dirty.push_back(f.id); } fallen.clear(); S.rubs.clear();
+    if (!S.loaded) load(); if (!S.loaded) return; fellStart(); S.rubs.clear();
     f64 off = 0; u32 n = 0; for (u32 i = 0; i < S.trees; i += 97) { off += std::abs(land::height(T[i].p.x, T[i].p.z) - T[i].p.y); n++; } if (n && off / n > .15) { for (u32 i = 0; i < S.plants.size(); i++) { auto& p = S.plants[i]; p.p.y = land::height(p.p.x, p.p.z) - .05f; if (i < S.trees) T[i].p.y = p.p.y; } S.dirty.assign(1, NONE); LOG("wood: set on the ground, %.2f m", off / n); for (auto& c : S.cells) if (c.trees + c.low) { c.mid.y = land::height(c.mid.x, c.mid.z) + 10; c.r += 6; } }
     floors();
 }
@@ -64,9 +64,9 @@ static void floors() {
         for (u32 z = c; z <= d; z++) for (u32 x = a; x <= b; x++) { auto& q = S.cells[z * GN + x]; for (u32 i = q.firstLow; i < q.firstLow + q.low; i++) { auto& p = S.plants[i]; V3 l = in * V3{p.p.x, r.at.p.y, p.p.z}; if (std::abs(l.x) > r.half.x + .25f || std::abs(l.z) > r.half.z + .25f || std::abs(p.p.y - r.at.p.y) > 4 || (p.c >> 16 & Gone)) continue; p.c |= u32(Gone) << 16; n++; if (S.dirty.empty() || S.dirty[0] != NONE) S.dirty.push_back(i); } } }
     if (n) LOG("wood: %u weeds taken out of the houses", n);
 }
-void step() { f64 t = W.time; while (!S.rubs.empty() && t - S.rubs.front().at > 3) S.rubs.erase(S.rubs.begin()); }
-void save(Out& o) { o.put((u32)fallen.size()); for (auto& f : fallen) o.put(f); }
-void load(In& in) { start(); u32 n = in.get<u32>(); for (u32 i = 0; i < n && !in.bad; i++) { auto f = in.get<Fallen>(); if (f.id < T.size()) fell(f.id, f.push, f.at); } }
+void step() { fellStep(); f64 t = W.time; while (!S.rubs.empty() && t - S.rubs.front().at > 3) S.rubs.erase(S.rubs.begin()); }
+void save(Out& o) { fellSave(o); }
+void load(In& in) { start(); fellLoad(in); }
 void near(V3 p, f32 r, std::vector<Tree>& out) {
     out.clear(); if (tAt.empty()) return; u32 a = cellOf(p.x - r, TC, TG), b = cellOf(p.x + r, TC, TG), c = cellOf(p.z - r, TC, TG), d = cellOf(p.z + r, TC, TG);
     for (u32 j = c; j <= d; j++) for (u32 i = a; i <= b; i++) for (u32 k = tAt[j * TG + i]; k < tAt[j * TG + i + 1]; k++) { auto& t = T[tId[k]]; f32 R = r + t.radius; if (!t.standing || len2(flat(t.p - p)) > R * R) continue; if (cellOf(std::max(t.p.x - t.radius - .05f, p.x - r), TC, TG) != i || cellOf(std::max(t.p.z - t.radius - .05f, p.z - r), TC, TG) != j) continue; out.push_back(t); }   // listed in several squares: taken from the first one that is looked at
@@ -82,16 +82,17 @@ f32 cover(V3 a, V3 b) {
             for (u32 k = lAt[c]; k < lAt[c + 1]; k++) { auto& l = logs[lId[k]]; f32 ex = l.b.x - l.a.x, ez = l.b.z - l.a.z, det = dx * ez - dz * ex; if (std::abs(det) < 1e-4f) continue; f32 px = l.a.x - a.x, pz = l.a.z - a.z, s = (px * ez - pz * ex) / det, u = (px * dz - pz * dx) / det; if (s < 0 || s > 1 || u < 0 || u > 1) continue; f32 y = a.y + dy * s, ly = l.a.y + (l.b.y - l.a.y) * u; if (std::abs(y - ly) < l.r) return 1; } }
         if (ti < tj) { i += si; ti += di; } else { j += sj; tj += dj; }
     }
+    if (fellHides(a, b)) return 1;
     // brush low down, crowns higher up
     u32 n = (u32)std::clamp(L / 3.f, 1.f, 48.f); f32 st = L / n; for (u32 q = 0; q < n && sum < 4.5f; q++) { f32 s = (q + .5f) / n, x = a.x + dx * s, z = a.z + dz * s, h = a.y + dy * s - land::height(x, z); if (h < -.05f) return 1; if (h < 5) sum += st * veilAt(x, z, h); if (h > 3) { u32 k = cellOf(z, 4, 512) * 512 + cellOf(x, 4, 512); f32 top = crownTop[k] * .125f; if (h < top) sum += st * S.canopy[k * 2] / 255.f * (h > crownLo[k] * .125f ? .075f : .012f); } }
     f32 k = 1 - std::exp(-sum); return k > .985f ? 1 : k;
 }
 f32 roof(V3 p, bool green) { if (S.canopy.empty()) return 0; f32 u = clampf((p.x + HALF) / 4 - .5f, 0, 510.99f), v = clampf((p.z + HALF) / 4 - .5f, 0, 510.99f); u32 i = (u32)u, j = (u32)v, g = green; f32 a = u - i, b = v - j; auto* c = &S.canopy[(j * 512 + i) * 2 + g]; return mix(mix(c[0], c[2], a), mix(c[1024], c[1026], a), b) / 255.f; }
 f32 bush(V3 p) { if (veil.empty()) return 0; f32 h = std::max(0.f, p.y - land::height(p.x, p.z)); return clampf(1 - std::exp(-12 * veilAt(p.x, p.z, std::min(h, .3f)))); }
-void fell(u32 id, V3 push, f32 at) {
-    if (id >= T.size() || !T[id].standing) return; auto& t = T[id]; t.standing = false; at = clampf(at, .1f, t.height * .9f); fallen.push_back({id, push, at}); auto& p = S.plants[id]; p.c = (p.c & ~0x00ffff00u) | (u32)clampf(at * 10, 1, 254) << 8 | NoCrown << 16; S.dirty.push_back(id);
-    f32 R = std::max(1.6f, t.crown); for (u32 j = cellOf(t.p.z - R, 4, 512); j <= cellOf(t.p.z + R, 4, 512); j++) for (u32 i = cellOf(t.p.x - R, 4, 512); i <= cellOf(t.p.x + R, 4, 512); i++) for (u32 g = 0; g < 2; g++) { auto& c = S.canopy[(j * 512 + i) * 2 + g]; c = (u8)(c * .65f); }
-    V3 d = norm(flat(push), {1, 0, 0}); for (f32 s = 2; s < t.height; s += 3) rub(t.p + d * s, 2.5f, 1);
-}
+void fell(u32 id, V3 push, f32 at, Id by) { if (id < T.size() && T[id].standing) begun(id, push, at, by); }
+Tree& treeOf_(u32 id) { return T[id]; } u32 treeCount() { return (u32)T.size(); }
+void thinRoof(u32 id) { auto& t = T[id]; f32 R = std::max(1.6f, t.crown); for (u32 j = cellOf(t.p.z - R, 4, 512); j <= cellOf(t.p.z + R, 4, 512); j++) for (u32 i = cellOf(t.p.x - R, 4, 512); i <= cellOf(t.p.x + R, 4, 512); i++) for (u32 g = 0; g < 2; g++) { u32 k = (j * 512 + i) * 2 + g; auto& c = S.canopy[k]; if (was.size() < was.capacity()) was.push_back({k, c, 0}); c = (u8)(c * .65f); } }
+void brushOf(V3 p, f32 r, f32 dense, f32 top) { if (veil.empty()) return; for (u32 j = cellOf(p.z - r, VC, VG); j <= cellOf(p.z + r, VC, VG); j++) for (u32 i = cellOf(p.x - r, VC, VG); i <= cellOf(p.x + r, VC, VG); i++) { u32 k = j * VG + i; if (was.size() + 2 > was.capacity()) return; u8 v = (u8)std::min(255.f, dense * 400), t = (u8)std::min(255.f, top * 20); if (v > veil[k]) was.push_back({k, veil[k], 1}), veil[k] = v; if (t > veilTop[k]) was.push_back({k, veilTop[k], 2}), veilTop[k] = t; } }
+void woodAsItWas() { if (was.capacity() < 16384) was.reserve(16384); for (size_t i = was.size(); i-- > 0;) (was[i].which == 0 ? S.canopy : was[i].which == 1 ? veil : veilTop)[was[i].at] = was[i].is; was.clear(); }
 void rub(V3 p, f32 r, f32 strength) { if (strength < .02f) return; for (auto& q : S.rubs) if (dist2(q.p, p) < .25f) { q.dir = p - q.p; q.p = p; q.strength = std::max(q.strength * .9f, strength); q.at = W.time; q.r = std::max(q.r, r); return; } if (S.rubs.size() >= 32) S.rubs.erase(S.rubs.begin()); S.rubs.push_back({p, r, strength, W.time, {}}); }
 }

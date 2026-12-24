@@ -189,10 +189,17 @@ void Rig::putHand(int s, const Goal& h, f32 k, bool level) {
     else if (h.bone == -2) handAt(s, {}, h.p, h.d, h.n, .09f, .02f); else if (h.bone >= 0) handAt(s, wq[h.bone], wp[h.bone] + rot(wq[h.bone], h.p), h.d, h.n, .07f, .02f); else { Quat q = level ? ry(yaw) : ry(yaw) * rx(pitch); handAt(s, q, cam + rot(q, h.p), h.d, h.n, .07f, .03f); }
     if (K[s] > .001f || based[s]) { ht[s] = mix(w0, ht[s], k); hq[s] = nlerp(q0, hq[s], k); } const auto& f = HANDS[(int)h.f]; for (int i = 0; i < 5; i++) for (int j = 0; j < 5; j++) want[s][i][j] += (f[i][j] - want[s][i][j]) * k; K[s] += (1 - K[s]) * k;
 }
+// The other hand leaves the gun, goes down to the pocket and comes up with the thing. The thing hangs on the hand as it really stands, not where it was wished: a short arm carries it along
+void Rig::toolHand() {
+    const int s = left ? 1 : 0; const f32 m = left ? -1.f : 1.f; auto X_ = [m](V3 v) { return V3{v.x * m, v.y, v.z}; }; f32 up = easy(clampf((tool.k - .3f) / .7f)), w = easy(clampf(tool.k / .3f)); Goal g; g.p = X_(tool.p) + V3{0, -.30f * (1 - up), .10f * (1 - up)}; if (!view) g.p += X_({-.07f, -.25f, .10f}); if (prone > .3f) g.p.y += .10f * prone; g.d = X_(tool.d); g.n = X_(tool.n); g.f = tool.f;
+    Quat q = view ? ry(yaw) * rx(pitch) : ry(yaw) * rx(pitch * .35f); f32 kk = K[s]; bool b = based[s]; V3 h0 = ht[s]; Quat q0 = hq[s]; handAt(s, q, cam + rot(q, g.p), g.d, g.n, .07f, .03f); Pose wrist{ht[s], hq[s]}, thing = Pose{cam + rot(q, g.p), q} * Pose{X_(tool.thing.p), tool.thing.q}, rel = inverse(wrist) * thing;
+    if (kk > .001f || b) { ht[s] = mix(h0, ht[s], w); hq[s] = nlerp(q0, hq[s], w); } const auto& f = HANDS[(int)g.f]; for (int i = 0; i < 5; i++) for (int j = 0; j < 5; j++) want[s][i][j] += (f[i][j] - want[s][i][j]) * w; K[s] += (1 - K[s]) * w; tool.at = rel;
+}
 void Rig::workHands(f32 dt, bool b0, bool b1, V3 pr, V3 pl) {
     based[0] = b0; based[1] = b1; K[0] = K[1] = 0; Quat hv = ry(yaw) * rx(pitch); cam = view ? vue : vue + rot(hv, {0, 0, -.09f}) + V3{0, .03f, 0}; if (bow > .01f) cam += V3{std::sin(yaw) * bow * .35f, -bow * .36f, std::cos(yaw) * bow * .35f}; int lead = 1; for (auto& e : work) if (e.what != Do::None) { const Info& d = INFO[(int)e.what]; if (d.lead < 0 && e.k > .3f) lead = -1; e.clock = std::fmod(e.clock + dt / d.per, 1.f); }
     for (int n = 0; n < 2; n++) { int s = lead < 0 ? n : 1 - n; f32 m = s ? 1.f : -1.f; for (auto& e : work) { if (e.what == Do::None || e.k < .002f) continue; const Info& d = INFO[(int)e.what]; i32 own = e.side ? e.side : d.side; if (own && own != (i32)m) continue; int as = d.side && e.side && e.side != d.side ? 1 - s : s; Goal g; if (!goalOf(e.what, as, e.t >= 0 ? e.t : e.clock, g)) continue; if (as != s && !g.limb) { g.p.x = -g.p.x; g.d.x = -g.d.x; g.n.x = -g.n.x; } putHand(s, g, e.k, d.level); }
         if (far[s].on && far[s].k > .002f) { Goal g; g.p = far[s].w; g.d = far[s].d; g.n = far[s].n; g.f = far[s].f; g.bone = -2; putHand(s, g, far[s].k, false); }
+        if (tool.on && tool.k > .002f && s == (left ? 1 : 0)) toolHand();
         f32 w = based[s] ? 1 : K[s]; V3 po = mix(s ? pr : pl, rot(ry(chestYaw), {m * .8f, -1, .25f}), K[s]); armTo(s, w, po); }
 }
 // ---- one step
@@ -240,10 +247,12 @@ void Rig::update(f32 dt, V3 root, f32 ryaw, int detail) {
 // ---- shoulders and arms: once a step, and once more before the picture for the player's own (dt 0)
 void Rig::arms(f32 dt, int detail) {
     const Ask& p = ask; vue = view ? viewAt : eye; f32 breathe = std::sin(breath) * (.006f + .008f * run + .016f * worn); bool busy = false; stow = 0; for (auto& e : work) if (e.what != Do::None) { e.k = e.rate > 0 ? damp(e.k, e.to, e.rate, dt) : e.to; if (e.to <= 0 && e.k < .004f) { e = {}; continue; } busy = true; i32 sd = e.side ? e.side : INFO[(int)e.what].side; if (sd != -1) stow = std::max(stow, e.k); } for (int s = 0; s < 2; s++) if (far[s].on) { far[s].k = far[s].rate > 0 ? damp(far[s].k, far[s].to, far[s].rate, dt) : far[s].to; if (far[s].to <= 0 && far[s].k < .004f) far[s].on = false; else { busy = true; if (s) stow = std::max(stow, far[s].k); } }
+    if (tool.on) { tool.k = clampf(tool.k + (tool.to > tool.k ? dt / .42f : -dt / .34f), std::min(tool.k, tool.to), std::max(tool.k, tool.to)); if (tool.to <= 0 && tool.k <= 0) tool.on = false; else busy = true; }
     for (int s = 0; s < 2; s++) { f32 m = s ? 1.f : -1.f, w = gun.on ? (.12f + .2f * aim) * (1 - sit) : 0; i32 C = s ? CLAV_R : CLAV_L; wq[C] = wq[SPINE2] * lq[C]; if (p.cold > .02f && !view) wq[C] = wq[C] * rz(m * p.cold * (.16f + .012f * std::sin(t * 61 + f32(s)) * std::max(0.f, std::sin(t * 1.7f)))); if (w > 0) wq[C] = nlerp(wq[C], ry(chestYaw + m * w) * rz(m * (.05f + .1f * aim) + breathe), .8f); chain(C); fk(C + 1); }
     V3 PR, PL; if (gun.on && (sit < .5f || ownGun)) { holdGun(dt); gunHands(); Quat q = ry(chestYaw); PR = rot(q, {.75f - .35f * prone, -1 + .3f * run, .5f}); PL = rot(q, {-.55f + .3f * prone, -1, .1f}); if (left) { PR = rot(q, {.55f - .3f * prone, -1, .1f}); PL = rot(q, {-.75f + .35f * prone, -1 + .3f * run, .5f}); } if (busy) workHands(dt, true, true, PR, PL); else { armTo(1, 1, PR); armTo(0, 1, PL); } }
     else if (sit > .5f) { if (p.lap || !wheel.on || p.seat > 0) lapHands(); else wheelHands(); PR = {.75f, -1, .25f}; PL = {-.75f, -1, .25f}; if (busy) workHands(dt, true, true, PR, PL); else { armTo(1, 1, PR); armTo(0, 1, PL); } }
     else { for (int s = 0; s < 2; s++) { memcpy(want[s], HANDS[(int)(run > .5f ? Grip::Fist : Grip::Rest)], sizeof(Fingers)); if (!busy) armTo(s, 0, {}); } if (busy) workHands(dt, false, false, {.75f, -1, .25f}, {-.75f, -1, .25f}); }
+    if (tool.on) { int H = left ? HAND_R : HAND_L; tool.at = Pose{wp[H], wq[H]} * tool.at; }
     if (detail > 1) { curl(0, dt); curl(1, dt); } else for (int b = FING_L; b < BONES; b++) fk(b);
 }
 void Rig::face(f32 dt, bool shut) {

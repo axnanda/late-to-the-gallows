@@ -2,8 +2,8 @@
 // A dark place stays darker in the picture than a bright one (curve below), as one sees it. The brightest parts pull it down, so windows and sky are not blown without reason.
 #include "post.hlsli"
 cbuffer K : register(b0) { uint oBuf; };
-float wishPlain(float s) { // stops below middle grey at which a place of mean light 2^s nits is shown: a third of a stop by day (a print, not a screen turned up), a stop less in the evening, 2 stops less by moonlight
-    return s > 8 ? -.3 : s > 0 ? -.3 - .7 * pow((8 - s) / 8, 1.6) : -1.0 - 1.0 * saturate(-s / 9); }
+float wishPlain(float s) { // stops below middle grey at which a place of mean light 2^s nits is shown: a third of a stop by day (a print, not a screen turned up), 1.2 stops less in the evening, 2.7 less by moonlight: a night must look like one
+    return s > 8 ? -.3 : s > 0 ? -.3 - .9 * pow((8 - s) / 8, 1.6) : -1.2 - 1.5 * smoothstep(0, 1, -s / 6.5); }
 float wish(float s) { return wishPlain(s); }
 [RootSignature(ROOT)][numthreads(1, 1, 1)] void main() { RWByteAddressBuffer B = WB[oBuf]; uint n[BINS], all_ = 0; uint i; for (i = 0; i < BINS; i++) { n[i] = B.Load(HISTO + i * 4); all_ += n[i]; }
     float lo = all_ * meter.x, hi = all_ * lerp(meter.y, .88, .9), top = all_ * .975, run = 0, s = 0, w = 0, q = 0, high = LOW; for (i = 0; i < BINS; i++) { float a = run, b = run + n[i], t = LOW + (i + .5) * STOPS / BINS, k = max(0, min(b, hi) - max(a, lo)); s += k * t; q += k * t * t; w += k; if (a < top) high = t; run = b; }

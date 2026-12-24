@@ -1,5 +1,6 @@
 // The order of one picture, its constants and its targets. The light itself: light.cpp. Empty parts draw nothing; the picture is still complete.
 #include "light.h"
+#include "rays.h"
 #include "scene.h"
 #include "size.h"
 #include "../core/clock.h"
@@ -8,6 +9,7 @@
 #include "../land/land.h"
 #include "../sky/sky.h"
 #include "../ui/ui.h"
+namespace cars { bool camOf(const std::string& name, const float (&a)[6], Pose& out); }   // src/cars/show.cpp: pictures from inside a car
 namespace render {
 using namespace gpu;
 void drawTimes(); static View V; static Shots S; static Options O; static FrameCB K; static U2 full, wantFull, was; static Tex litA, litB; static bool hasLand, hasSky, hasPost, plain, haveLast; static f32 wantExposure; static u32 debugView; static Pso pGround, pGroundSun, pEnd, pCopy; static V4 lastEye; static M4 lastVP;
@@ -25,7 +27,7 @@ void start() {
 }
 static U2 innerFor(U2 out, u32 lines) { lines = std::min(lines, out.y); return {std::min((u32(u64(out.x) * lines / out.y) + 1) & ~1u, out.x), lines}; }
 static void makeTargets(U2 out) {
-    wantFull = innerFor(out, LINES[0]); full = {(wantFull.x + 7) & ~7u, (wantFull.y + 7) & ~7u}; for (Tex* t : {&S.color, &S.normal, &S.misc, &S.motion, &S.depth, &S.hdr, &litA, &litB}) if (*t) { drop(*t); *t = {}; }
+    wantFull = innerFor(out, LINES[chooser.top]); full = {(wantFull.x + 7) & ~7u, (wantFull.y + 7) & ~7u}; for (Tex* t : {&S.color, &S.normal, &S.misc, &S.motion, &S.depth, &S.hdr, &litA, &litB}) if (*t) { drop(*t); *t = {}; }
     auto t = [](Fmt f, u32 use, const char* n) { return make(TexDesc{full.x, full.y, 1, 1, f, use, {}, n}); };
     S.color = t(Fmt::RGBA8, Target, "g color"); S.normal = t(Fmt::RGB10A2, Target, "g normal"); S.misc = t(Fmt::RGBA8, Target, "g misc"); S.motion = t(Fmt::RG16f, Target, "g motion"); S.hdr = t(Fmt::RGBA16f, Target, "g glow"); S.depth = t(Fmt::D32, Depth, "depth"); litA = t(Fmt::RGBA16f, Target | Write, "hdr a"); litB = t(Fmt::RGBA16f, Target | Write, "hdr b"); light::targets(full); haveLast = false; LOG("targets: %u x %u for a screen of %u x %u, %.0f MB on the chip in all", full.x, full.y, out.x, out.y, bytesUsed() / 1048576.);
 }
@@ -33,12 +35,14 @@ static f32 halton(u32 i, u32 b) { f32 f = 1, r = 0; for (; i; i /= b) { f /= f32
 static void chooseSize(U2 out) {
     { static bool once; if (!once) { once = true; if (plat::option("short") != "") O.fine = O.near_ = 0; } }   // short=1: as if the chip had been short of time, to look at it
     u32 lines = LINES[chooser.step]; if (O.autoScale && out.y > 900) { u32 was = chooser.step; lines = chooser.choose(frameMs(), O.targetMs); if (was != chooser.step && chooser.changes < 200) LOG("size: %u lines, the chip took %.1f ms", lines, frameMs());
+        if (O.forest > 2 && chooser.tooFar()) { O.forest = O.shadows = O.fog = O.post = 2; O.reach = 1; WARN("Ultra is too much here (%.1f ms at %u lines): the distances of Full from now on", frameMs(), lines); }   // the size of the targets and of the sun maps stays: nothing is made anew in the middle of play
         // Too slow even so: rather a plainer wood than a picture that jerks. A change in the menu brings the wood back, the mirrors and the coloured light come back with the next start.
         if (chooser.tooMuch(O.targetMs)) { const char* what = O.fine > 0 ? (O.fine = 0, "fine mirrors and clouds, contact under lamps") : O.near_ > 0 ? (O.near_ = 0, "coloured light from what is near") : O.forest > 1 ? (O.forest = 1, "some of the fine trees far away") : O.forest > 0 ? (O.forest = 0, "more of the fine trees far away, some small plants") : nullptr; if (what) WARN("the chip needs %.1f ms even at %u lines: left out from now on: %s", frameMs(), lines, what); } }
-    else if (!O.autoScale) lines = O.scale > 4 ? (u32)O.scale : std::max(180u, u32(f32(out.y) * O.scale)); V.size = innerFor(out, std::min(lines, LINES[0]));
+    else if (!O.autoScale) lines = O.scale > 4 ? (u32)O.scale : std::max(180u, u32(f32(out.y) * O.scale)); V.size = innerFor(out, std::min(lines, LINES[chooser.top]));
 }
 static void setView(f64 dt) {
     draw::Camera cam = draw::camera(); static bool own, asked; static std::string wish; static f32 at[6] = {0, 1.7f, 0, 0, 0, 60}; if (auto o = plat::option("cam"); !asked || o + "|" + plat::option("by") != wish) { if (asked) haveLast = false; wish = o + "|" + plat::option("by"); asked = true; own = sscanf(o.c_str(), "%f,%f,%f,%f,%f,%f", &at[0], &at[1], &at[2], &at[3], &at[4], &at[5]) >= 3; if (!own && len2(cam.at.p) == 0) { own = true; f32 x = 20, z = -315, yaw = 0; sscanf(plat::option("at").c_str(), "%f,%f,%f", &x, &z, &yaw); at[0] = x; at[2] = z; at[3] = yaw; } }
+    if (own && plat::option("of") != "" && cars::camOf(plat::option("of"), at, cam.at)) { cam.fovY = at[5] * PI / 180; cam.cut = false; } else   // --of=van: --cam is in that car's own frame (metres above its ground)
     if (own) { cam.at = {{at[0], land::height(at[0], at[2]) + at[1], at[2]}, yawPitchRoll(at[3] * PI / 180, at[4] * PI / 180)}; cam.fovY = at[5] * PI / 180; cam.cut = false; }   // --cam=X,METRES ABOVE GROUND,Z,YAW,PITCH,DEGREES: a camera of its own for pictures
     U2 out = screen(); V.outSize = out; chooseSize(out); V.frame++; static f32 hourWas = 0; static u32 settle = 0; bool jumped = std::abs(W.hour - hourWas) > .1f, cut = cam.cut || !haveLast || jumped /* hours passed at once (the van's clock, held, a new evening): nothing of the last picture's light holds */; hourWas = W.hour; settle = jumped ? 4 : settle ? settle - 1 : 0; V.cut = cut; f32 aspect = f32(out.x) / f32(out.y); V.near_ = std::max(.01f, cam.near_); V.fovY = clampf(cam.fovY, .02f, 2.6f);
     f32 r = f32(out.y) / f32(V.size.y); u32 phases = std::clamp(u32(8 * r * r + .5f), 8u, 64u), j = V.frame % phases + 1; V2 jp = plat::option("nojitter") != "" ? V2{} : V2{halton(j, 2) - .5f, halton(j, 3) - .5f}, ju{jp.x / f32(V.size.x), jp.y / f32(V.size.y)}, jOld{K.jitter.x, K.jitter.y};
@@ -58,7 +62,8 @@ static void plainSun(Cmd& c, const View& v, const ShadowView& s) { scene::shadow
 static void end3d(Cmd& c, u32 view) { c.read({S.color, S.normal, S.misc, S.motion, S.hdr, S.depth, S.ao, S.sunShadow}); c.targets({backBuffer()}); c.use(pEnd); struct { u32 t[8], view; } k{{srv(S.color), srv(S.normal), srv(S.misc), srv(S.motion), srv(S.hdr), srv(S.depth), srv(S.ao), srv(S.sunShadow)}, view}; c.push(k); c.draw(3); }
 static void world(Cmd& c, f64 dt) {
     if (live) chooseView();
-    if (U2 out = screen(); !S.color || innerFor(out, LINES[0]).x != wantFull.x || innerFor(out, LINES[0]).y != wantFull.y) makeTargets(out);
+    static i32 levelWas = -1; if (i32 l = ui::settings().graphics; l != levelWas) { levelWas = l; chooser.setTop(l > 2 ? 0 : SizeChooser::FULL); light::level(l); sky::level(l); }   // a choice in the menu (or the start): only then targets and maps are made anew
+    if (U2 out = screen(); !S.color || innerFor(out, LINES[chooser.top]).x != wantFull.x || innerFor(out, LINES[chooser.top]).y != wantFull.y) makeTargets(out);
     Tex glow = S.hdr, lit = V.frame & 1 ? litA : litB, last = V.frame & 1 ? litB : litA; S.hdrPrev = haveLast ? last : Tex{}; setView(dt); scene::prepare(c, V, K); V.cb = tmp(K).va; c.frameVa(V.cb); S.final_ = backBuffer(); if (haveLast) c.read({last}); auto sv = light::shadowViews();
     { GPU_PASS(c, "sky tables"); sky::prepare(c, V); } { GPU_PASS(c, "fx simulate"); fx::simulate(c, V); }
     { GPU_PASS(c, "culling"); { GPU_PASS(c, "land list"); land::cull(c, V); } { GPU_PASS(c, "wood list"); forest::cull(c, V, sv.data(), (u32)sv.size()); } { GPU_PASS(c, "things list"); scene::cull(c, V, S, sv.data(), (u32)sv.size()); } }

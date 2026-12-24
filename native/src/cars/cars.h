@@ -11,7 +11,7 @@ void start(); void step(); void show(f32 part); void save(Out&); void load(In&);
 Id add(Type t, const Pose& at); void control(Id c, f32 gas /* -1..1: negative brakes, then backs */, f32 brake, f32 steer /* + = left */, f32 hand); void ignition(Id c, bool on); void hurt(Id c, V3 at, V3 dir, f32 joule, Id by); bool enter(Id c, Id who, i32 seat); void leave(Id c, Id who); void driveAlong(Id c, std::span<const V3> road, f32 speed) /* an enemy at the wheel */;
 bool arrived(Id c); void halt(Id c) /* forget the road, brake */; void drop(Id c);
 // ---- for whoever sits in it (player, people): world places. Look: yaw + = left, relative to the car
-struct Eye { Pose at; bool busy = false /* getting in or out: do not steer, hands are at the door */; }; Eye eye(Id c, i32 seat, f32 yaw = 0, f32 pitch = 0, f32 lean = 0 /* -1..1: out of the window */);
+struct Eye { Pose at; bool busy = false /* getting in or out: do not steer, hands are at the door */; }; Eye eye(Id c, i32 seat, f32 yaw = 0, f32 pitch = 0, f32 lean = 0 /* -1..1: out of the window */, const Pose* car = nullptr /* where the car is taken to be; none = where it is drawn */);
 struct Hands { Pose l, r; f32 gripL = 1, gripR = 1; bool wheel = false; }; Hands hands(Id c, i32 seat);   // palm places: +Y out of the palm, -Z along the fingers
 Pose seatPose(Id c, i32 seat, f32 part = 1); bool shooting(Id c, Id who) /* LT, RT are for the gun, not for the pedals */;
 bool door(Id c, u32 side /* 0 left, 1 right, 2 back, 3 bonnet */, bool open); void wedge(Id c, f32 gas) /* something on the pedal */; bool wedged(Id c);

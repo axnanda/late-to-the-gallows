@@ -24,6 +24,8 @@ What it does: answers for everybody (height, normal, what lies there, water, roa
 - Tiles are cut away on the processor with the lowest and highest height of each square.
 - A normal place reads 3 maps, 4 noises and 2 to 3 layers x 2 pictures.
 
+5. **Wet or dry.** Dry ground is dull: roughness .84 and more (rock .70), never a mirror. Rain does three things, one after the other: the ground drinks and darkens (`wet.x`), water stands in hollows and ruts (`wet.z`), and while `wet.x` is over .55 a thin film lies on it. `ready()` in `light.hlsli` keeps rough things (bark, boards, leaves, earth) from becoming mirrors when wet: roughness .56 at the least; only what is smooth when dry, and puddles, mirror. That also saves the search for mirrors (over .34 none is made).
+
 ## Counted (04:13, camera in the wood, 65 degrees high)
 - Ground 217 tiles = 444,000 triangles in one draw; stones 369 = 166,000 triangles; water 79,786 triangles in 498 pieces over the whole map. 7 pipelines and 1 compute shader.
 - Memory on the chip: heights 16 MB, normals 21, colours 17, reliefs 17, kinds 2 x 5, stones and their skins 25, stains 16. In the pack 101 MB.

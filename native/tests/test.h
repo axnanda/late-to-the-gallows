@@ -1,6 +1,8 @@
 // Tests:  TEST("jobs: every piece once") { EXPECT(x == 1); NEAR(a, b, .01f); }     lf_tests [part of a name] [--list]
 #pragma once
 #include "../src/core/types.h"
+#include <string>
+std::string& testOption(const char* name);                              // what plat::option gives in tests: testOption("drive") = "van,25"; empty again when the test is over
 struct TestCase { const char* name; void (*f)(); TestCase* next; static TestCase*& first() { static TestCase* p; return p; } TestCase(const char* n, void (*g)()) : name(n), f(g), next(first()) { first() = this; } };
 void testFail(const char* file, int line, const char* fmt, ...);
 #define TEST_(id, name) static void id(); static TestCase LF_CAT(id, _case)(name, id); static void id()

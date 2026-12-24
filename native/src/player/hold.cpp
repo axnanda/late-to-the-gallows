@@ -66,9 +66,9 @@ void holdStep(f32 dt, f32 yr, f32 pr) {
 Pose hand(bool left) { return left != who.left ? W_.handL : W_.handR; }
 V3 aimDir() { Pose e = eyes(); V3 d = rot(e.q, W_.bore); if (Vw.k > .5f && !(Vw.sights && S.aiming > .5f)) { V3 to = norm(Vw.mark - muzzle(), d); d = norm(to + rot(e.q, {W_.bore.x, W_.bore.y, 0})); } return d; }
 // ---- once a picture
-void holdShow(const Pose& eye, f32 part) {
-    const auto& r = guns::mine(); u32 m = tool ? tool : N.spec ? res::model(N.spec->model) : 0; bool on = m && W_.low < .97f && r.raise > .03f && !S.dead; if (m != shownModel) { if (obj) draw::drop(obj); obj = m ? draw::add(m, W_.at) : draw::Obj{}; shownModel = m; } W_.seen = false; W_.model = m; if (!obj) { sightShow(W_.at, false); return; } bool bare = on && throughGlass() < .9f; draw::show(obj, bare); if (!on) { sightShow(W_.at, false); return; }
-    Pose g = Vw.k > .5f ? mix(W_.was, W_.at, part) : eye * W_.in; W_.seen = true; W_.shown = g; draw::move(obj, g); sightShow(g, bare);
+void holdShow(const Pose& g) {
+    const auto& r = guns::mine(); u32 m = tool ? tool : N.spec ? res::model(N.spec->model) : 0; bool on = m && W_.low < .97f && r.raise > .03f && !S.dead; if (m != shownModel) { if (obj) draw::drop(obj); obj = m ? draw::add(m, W_.at) : draw::Obj{}; shownModel = m; } W_.seen = false; W_.model = m; W_.shown = g; if (!obj) { sightShow(W_.at, false); return; } bool bare = on && throughGlass() < .9f; draw::show(obj, bare); if (!on) { sightShow(W_.at, false); return; }
+    W_.seen = true; draw::move(obj, g); sightShow(g, bare);
     const auto& md = res::get(m); if (md.pieces.empty()) return; f32 re = r.reload; auto put = [&](const char* n, const Pose& o) { i32 i = md.piece(n); if (i >= 0) draw::piece(obj, (u32)i, md.pieces[(size_t)i].rest * o); };
     f32 out = re > 0 && re < 1 ? smooth(.12f, .3f, re) * (1 - smooth(.5f, .68f, re)) : 0; put("mag", {{0, -.22f * out, .04f * out}, axisAngle({1, 0, 0}, .5f * out)}); f32 wait = N.spec && N.spec->rpm > 0 ? clampf(r.wait * N.spec->rpm / 60) : clampf(r.wait); f32 back = std::sin(clampf(wait) * PI); if (re > .8f && re < .95f) back = std::max(back, std::sin((re - .8f) / .15f * PI)); put("bolt", {{0, 0, .07f * back}, {}}); put("slide", {{0, 0, .035f * back}, {}}); put("pump", {{0, 0, .09f * back}, {}}); for (u32 i = 0; i < 8; i++) if (offs[i].on) { put(offs[i].name, offs[i].at); offs[i].on = false; }
 }

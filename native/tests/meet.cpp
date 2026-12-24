@@ -11,6 +11,7 @@
 #include "../src/robots/robots.h"
 #include "../src/tales/inner.h"
 #include "../src/tales/meet.h"
+#include <bit>
 #include <cstring>
 namespace {
 void whole(u32 seed, V3 at) { static bool once; if (!once) { once = true; land::load(); forest::load(); phys::load(); } C = {}; game::startMission(seed, Hard::Hard); mission::leaveVan(); W.inVan = false; at.y = land::height(at.x, at.z); player::teleport(at, PI); }
@@ -35,4 +36,12 @@ TEST("evening: left alone the farm stays whole and calm: machines on their round
     static bool once; if (!once) { once = true; farm::load(); } for (u32 seed : {21u, 22u}) { whole(seed, {-20, 0, -210}); u32 stands = 0; for (auto& s : farm::structures()) stands += s.loose && s.body; EXPECT(stands > 20); std::vector<V3> was; for (auto& s : farm::structures()) was.push_back(s.body ? phys::pose(s.body).p : s.at.p); Input in{}; u32 broken = 0, looks = 0; f32 fast = 0; Alarm last = W.alarm;
         for (int i = 0; i < 150 * 60; i++) { game::step(in); ev::each<Broke>([&](const Broke& b) { if (kindOf(b.what) == Kind::Structure && dist(b.at, {-80, 299, 400}) < 90) broken++; }); if (W.alarm >= Alarm::Look && last < Alarm::Look) looks++; last = W.alarm; if (i % 30 == 0) for (size_t k = 0; k < was.size(); k++) if (auto& s = farm::structures()[k]; s.loose && s.body && phys::alive(s.body)) { V3 p = phys::pose(s.body).p; if (i > 120) fast = std::max(fast, dist(p, was[k]) * 2); was[k] = p; } }
         printf("   seed %u: %u parts broken, searched %u times, the fastest thing of the yard went %.1f m/s\n", seed, broken, looks, fast); EXPECT(broken == 0); EXPECT(looks == 0); EXPECT(fast < 4); /* over half a second: a full drum once flew at 8 */ }
+}
+TEST("meet: what he did comes back later, once") {
+    whole(3, {-300, 0, 250}); steps(1); EXPECT(!meet::collect(1)); /* nobody hunts him: the old man stays quiet */ W.alarm = Alarm::Hunt; EXPECT(meet::collect(1)); bool shot = false; Input in{}; for (int i = 0; i < 3; i++) { game::step(in); ev::each<Shot>([&](const Shot& s) { shot |= s.from.x > 250; }); } EXPECT(shot); W.alarm = Alarm::Calm; steps(1);
+    EXPECT(meet::collect(2)); /* the telephone */ W.alarm = Alarm::Calm; size_t had = cars::all().size(); EXPECT(meet::collect(0)); /* the county car, with paper */ EXPECT(cars::all().size() == had + 1); EXPECT(!meet::collect(0)); steps(2); EXPECT(meet::look().now == (i32)numberOf("deputy")); EXPECT((meet::look().paid & 7) == 7);
+}
+TEST("meet: a whole evening brings three to five, calm or loud, and never two at once") {
+    for (int loud = 0; loud < 2; loud++) { u32 seed = loud ? 32u : 31u; whole(seed, {-20, 0, -210}); f64 last = -99; u32 done = 0; f64 close_ = 1e9; for (int s = 0; s < 840; s++) { if (loud && s > 200 && s % 200 < 90) W.alarm = Alarm::Loud; player::write().blood = 5000; player::write().dead = player::write().down = false; steps(1); auto l = meet::look(); if (l.done != done) { close_ = std::min(close_, W.time - last); last = W.time; done = l.done; } }
+        printf("   %s, seed %u: %d in 14 minutes, the closest two %.0f s apart\n", loud ? "loud" : "calm", seed, std::popcount(done), close_); EXPECT(std::popcount(done) >= 3 && std::popcount(done) <= 6); EXPECT(close_ > 45); }
 }

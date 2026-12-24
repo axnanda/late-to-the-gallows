@@ -30,6 +30,9 @@ struct Man { Id id; V3 p; f32 yaw; bool alive = true, down = false, tied = false
 const std::vector<Man>& men(); Man* man(Id i); u32 standing();
 void start(); void step(); void show(f32 part); void save(Out&); void load(In&);
 void hurt(Id man, i32 bone, f32 joule, V3 at, V3 dir, Id by); void grab(Id man, Id by) /* from behind: he is yours, his call dies with it */; void letGo(Id man, bool tied); void frighten(V3 at, f32 how, f32 radius);
+// ---- answers.cpp: what they do differently once one of his small tools has been seen through (gear::seenThrough)
+f32 flyHigher() /* metres their small drones stay further up: there are nets */; bool deafToYou() /* one voice too many was a box: WARDEN takes no bearing on you */; bool talksOver() /* it talks without a pause, so that no short word gets through; it hears less itself */; f32 keenEars() /* x the ears of machines: he has no warmth, so they listen */; bool tellsColdSpots(); const char* answer() /* the last one, for tests */;
+bool trip(Id man);                                                     // a wire at his shins: he lies there for a few seconds, awake and loud
 void hush(Id man, f32 seconds);                                        // his radio is held or blinded: no call leaves; when patience ends he shouts
 // the way from here to there on foot, for everybody who walks: corners of a path over ground, round trees, through doors. Asked in one step, answered in a later one. Main thread only; pts stay valid until dropWay
 struct Way { std::vector<V3> pts; bool ready = false, found = false; }; u32 findWay(V3 a, V3 b, f32 radius, bool quiet /* prefers cover */); const Way* way(u32 h); void dropWay(u32 h); bool openLine(V3 a, V3 b, f32 r); void blockWay(V3 p, f32 r, bool on);
