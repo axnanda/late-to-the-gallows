@@ -46,3 +46,8 @@ TEST("snd: a shot stands far above the wood, everything else steps back and retu
     // a long burst of the heaviest: held down, not clipped, and not left deaf afterwards
     mixer::reset(); for (u32 i = 0; i < 30; i++) { auto b = start("shot_belt", i, gain("shot_belt") * 1.3f, gain("shot_belt") * 1.3f); b.bus = mixer::Bang; b.delay = f32(i) * .1f; mixer::post(b); } x = render(3); pk = 0; for (f32 v : x) pk = std::max(pk, std::fabs(v)); EXPECT(pk < .985f); f32 first = mean(x, 0, .1f), last = mean(x, 2.5f, 2.9f); EXPECT(std::fabs(first - last) < 6); mixer::reset();
 }
+TEST("snd: what the place gives back of a rifle is still there after a second") {
+    if (!ready()) return; auto gain = [](const char* n) { u32 f = bank.family(n); return lin(bank.families[f].db - bank.sounds[bank.families[f].first].level); }; mixer::reset(); mixer::All a; a.room.wet = 0; mixer::post(a); // as things.cpp lays them: the shot and the tail behind it
+    auto c = start("shot_bolt", 60, gain("shot_bolt"), gain("shot_bolt")); c.bus = mixer::Bang; mixer::post(c); auto t = start("tail_rifle", 61, gain("tail_rifle") * 2.3f, gain("tail_rifle") * 2.3f); t.bus = mixer::Bang; t.delay = .012f; t.fade = .11f; mixer::post(t); auto x = render(1.6f);
+    f32 hit = mean(x, .02f, .12f), half = mean(x, .4f, .6f), one = mean(x, .8f, 1); printf("   shot %.1f, after half a second %.1f, after a second %.1f dB\n", hit, half, one); EXPECT(half > hit - 14); EXPECT(one > hit - 26); EXPECT(half < hit - 4); mixer::reset();
+}

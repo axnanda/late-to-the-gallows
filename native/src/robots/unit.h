@@ -34,7 +34,7 @@ enum { Jump, Clear, Contact, Thrown, LostIt, Warn, Busy, Bored, Tired, Panic, Mi
 // arms.cpp: who may shoot, and shooting
 void armsStart(); void equip(u32 i, Kit k); void refill(u32 i); bool shoots(u32 i) /* it carries a gun that works and has something in it */; bool mayShoot(u32 i); void arms(u32 i, u32& aimers, f32 dt); void dog(u32 i, f32 dt) /* what follows from its leap */; void freedom(f32 dt);
 // wits.cpp: where to stand, from which side, where to look for him
-void field(f32 dt); void posts(u32 i, f32 dt) /* a place to fire from */; bool narrow(u32 i) /* a doorway */; void saw(u32 i, V3 at, V3 v); f32 lastSeen() /* s ago, by anybody who can say so */; V3 whereNow(u32 i) /* his last place and the way he went, spread among them */;
+void field(f32 dt); void posts(u32 i, f32 dt) /* a place to fire from */; bool narrow(V3 p, f32 yaw, Id self, V3& out) /* a doorway */; void saw(u32 i, V3 at, V3 v); f32 lastSeen() /* s ago, by anybody who can say so */; V3 whereNow(u32 i) /* his last place and the way he went, spread among them */;
 void trace(); void drill();   // drill.cpp: --drill=...
 // hornet.cpp
 void hornets(f32 dt); void hornetThink(u32 i, f32 dt); void hornetFly(Machine& m, Unit& u, const Spec& S, f32 dt) /* on any thread */; void hornetAfter(u32 i); bool launch(u32 i, V3 at); void hornetDown(u32 i, bool shot) /* it is out: does it go off? */; V3 nest(u32 slot); f32 nestYaw();

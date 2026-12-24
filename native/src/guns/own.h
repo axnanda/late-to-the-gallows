@@ -21,7 +21,7 @@ template <class = void> bool behind() { return player::me().third; } template <c
 namespace guns_ask { using namespace player; using namespace guns_else; inline Pose gunNow() { return gun(); } inline V3 muzzleNow() { return muzzle(); } inline f32 rateNow() { return reloadRate(); } inline bool behindNow() { return behind(); } inline void pieceNow(std::string_view n, const Pose& p) { piece(n, p); } }
 namespace guns_cords { using namespace matter; using namespace guns_else; template <class F> void each(F f) { auto& all = traps(); for (u32 i = 0; i < all.size(); i++) f(i, all[i]); } inline void cut(u32 i) { spring(i); } }
 namespace guns {
-inline void piece_(std::string_view n, const Pose& p) { guns_ask::pieceNow(n, p); } void gasStart(); void gasStep(f32 dt); f32 barrelHeat(); void partsStart(); void partsStep(f32 dt, f32 sinceShot);
+inline void piece_(std::string_view n, const Pose& p) { guns_ask::pieceNow(n, p); } void gasStart(); void gasStep(f32 dt); f32 barrelHeat(); f32 blow(const Spec& s, bool soft) /* how hard a shot pushes gun and picture, gas.cpp */; void partsStart(); void partsStep(f32 dt, f32 sinceShot);
 constexpr u32 MostBullets = 256, MostArrows = 48, MostCharges = 24;
 enum class Fly : u8 { Bullet, Arrow, Net, Forty, Rocket, Thrown, Stone, Splinter };
 struct Bullet { V3 p, v; f32 k = 0 /* drag, 1/m */, gram = 0, bore = 0 /* mm */, way = 0, age = 0, wound = 1, hard = 0, fuse = 1e9f, blast = 0, fire = 0, smoke = 0, star = 0, punch = 0, spin = 0; Id by, last; u32 gun = 0, warned = 0; u16 many = 1 /* so many pellets fly together */; u8 hops = 0, holes = 0, load = 0, what = 0 /* Thrown */; Fly fly = Fly::Bullet; bool crack = false, live = true, tracer = false, fresh = true; };

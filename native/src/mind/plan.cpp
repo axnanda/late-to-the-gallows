@@ -20,7 +20,7 @@ void sendMachine(V3 at, u32 what) { Id best; f32 bd = 260; for (auto& r : robots
 
 void nextLeg(u32 broke) { // the nearest thing that still works is what he will want next
     using namespace mission; if (!mast()) return; V3 here = broke & Power ? V3{-86, YARD, 367} : broke & Drive ? now().drive : player::me().p; Aim a = NoAim; if (now().hasDrive || broke & Drive) a = AtExits; else { f32 bd = 1e9f; auto offer = [&](Aim k, V3 p, bool works, f32 worth) { f32 d = dist(flat(p), flat(here)) * worth; if (works && d < bd) { bd = d; a = k; } }; offer(AtMast, {-131, YARD, 403}, !(S.legs & Mast), .8f); offer(AtDrive, {-95, YARD, 385}, true, 1); offer(AtPower, {-86.5f, YARD, 367}, !(S.legs & Power), 1.6f); }
-    if (a == S.aim && W.time - S.aimAt < 400) return; S.aim = a; S.aimAt = W.time; static const char* const k[] = {"", "plan.mast", "plan.drive", "plan.power", "plan.exits"}; wardenSays(k[a], 1); V3 at; if (planPost(0, at)) sendMachine(at + V3{4, 0, 3}, 3);
+    if (a == S.aim && W.time - S.aimAt < 400) return; S.aim = a; S.aimAt = W.time; static const char* const k[] = {"", "plan.mast", "plan.drive", "plan.power", "plan.exits"}; wardenSays(k[a], 1); V3 at; if (planPost(0, at)) { f32 k = f32(u32(W.time * 3) % 8) * (TAU / 8); sendMachine(at + V3{std::cos(k), 0, std::sin(k)} * 7.f, 3); } /* each guards another side of it */
 }
 void pairs() { // after a search the men of the outer posts walk with those who go rounds: two see more than one, and their posts are empty
     if (W.time > S.pairsTill || W.alarm >= Alarm::Look) { for (auto& m : crew()) brainOf(m).mate = -1; return; }

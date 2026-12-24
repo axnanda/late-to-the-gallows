@@ -100,7 +100,7 @@ Hue hue(u32 k) { switch (k) { case BlueTall: return {{1.10f, .74f, .66f}, {.74f,
 f32 denseOf(u32 k) { switch (k) { case Juniper: case HemlockBush: case SpruceBush: return 1.5f; case BlueTall: case BlueLow: case OakScrub: return 1.1f; case BeechClump: case HobbleWide: return .80f; case Canes: case Meadowsweet: return .55f; case Winterberry: return .45f; default: return .36f; /* witch hazel, young maples, bare brush: you see through between the stems */ } }   // of a view, lost per metre of it
 }
 void brushShapes(std::vector<Kind>& kinds, std::vector<u8>& vs, std::vector<u32>& ix) {
-    Shrubs g{{kinds, {}, ix, {}, {}}}; g.v.resize(vs.size() / 20); memcpy(g.v.data(), vs.data(), g.v.size() * 20); size_t had = g.v.size(), corners = ix.size(); kinds.resize(FIRST_BRUSH + BRUSH);
+    Shrubs g{{kinds, {}, ix, {}, {}}}; g.v.resize(vs.size() / 20); if (!g.v.empty()) memcpy(g.v.data(), vs.data(), g.v.size() * 20); size_t had = g.v.size(), corners = ix.size(); kinds.resize(FIRST_BRUSH + BRUSH);
     for (u32 k = 0; k < BRUSH; k++) { Kind K{}; K.r = .01f; K.low = 6; for (u32 l = 0; l < 3; l++) { g.begin(5100 + k * 31); g.level = l; switch (k) { case Juniper: g.juniper(); break; case Canes: g.canes(); break; case Meadowsweet: g.meadowsweet(); break; case HemlockBush: g.evergreen(2.1f, 1.35f, true); break; case SpruceBush: g.evergreen(1.9f, .95f, false); break; default: g.shrub(LOOKS[k]); } g.end(K, l); } K.H = g.H; K.R = g.R; kinds[FIRST_BRUSH + k] = K; }
     vs.resize(g.v.size() * 20); memcpy(vs.data(), g.v.data(), vs.size()); LOG("wood: %u kinds of shrub grown, %zu corners, %zu triangles", u32(BRUSH), g.v.size() - had, (ix.size() - corners) / 3);
 }

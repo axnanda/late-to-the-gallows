@@ -48,7 +48,7 @@ extern Head_ H; void headStep(f32 dt); void headKick(f32 pitch, f32 yaw, f32 rol
 // ---- gun and hands (hold.cpp)
 struct Hold { Pose in /* gun in the eye's space */, at /* world */, was; Pose handR, handL; Spr sp[6]; f32 aim = 0, tuck = 0, run = 0, low = 0, swayT = 0, sx = 0, sy = 0, rest = 0, restT = 0, wall = 9, wallT = 0, arms = 1, viewUp = 0, viewSide = 0, up = 0, breathHeld = 0; bool rested = false, seen = false /* drawn in this picture */; u32 model = 0; Pose shown; V3 bore{0, 0, -1}; f32 yaw0 = 0, pitch0 = 0; }; extern Hold W_;
 // ---- the line of the sight (sights.cpp)
-struct Sighting { Pose line /* gun space: a point of the sight, -Z along the line of sight */; f32 relief = .22f /* from the eye to that point */; u8 kind = 0 /* 0 iron, 1 dot, 2 glass, 3 smart, 4 heat */; bool tube = false; V3 lens; f32 lensR = 0; Pose part, end; u32 partModel = 0, endModel = 0; }; extern Sighting Si;
+struct Sighting { V3 bead{}; bool beaded = false; /* the dot of paint on the front post of iron sights, gun space */ Pose line /* gun space: a point of the sight, -Z along the line of sight */; f32 relief = .22f /* from the eye to that point */; u8 kind = 0 /* 0 iron, 1 dot, 2 glass, 3 smart, 4 heat */; bool tube = false; V3 lens; f32 lensR = 0; Pose part, end; u32 partModel = 0, endModel = 0; }; extern Sighting Si; Pose ironLine(std::string_view model, Pose rear, V3 front);
 void sightOf(const guns::Spec* s, u32 model, u8 fitted, u8 muzzle, bool hand); f32 throughGlass(); void sightStart(); void sightShow(const Pose& gun, bool on);
 void holdStart(); void holdStep(f32 dt, f32 yawRate, f32 pitchRate); void holdAct(f32 dt); f32 slowBy(); void holdShow(const Pose& gun);
 

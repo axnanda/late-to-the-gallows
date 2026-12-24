@@ -576,3 +576,5 @@ Pictures put together by tools/export/surfaces.py (cut into boards, colours brou
 | green_metal_rust | Green Metal Rust | Rob Tuytel | https://polyhaven.com/a/green_metal_rust | CC0 1.0 |
 | plastered_wall | Plastered Wall | Amal Kumar | https://polyhaven.com/a/plastered_wall | CC0 1.0 |
 | clean_asphalt | Clean Asphalt | Dimitrios Savva | https://polyhaven.com/a/clean_asphalt | CC0 1.0 |
+
+The small attack drone, its rack, the light gun under the drones and the smoke tube on the dogs (tools/cook_arms.py): our own work, made of boxes and turned parts.

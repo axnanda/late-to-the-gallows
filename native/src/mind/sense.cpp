@@ -7,6 +7,7 @@
 #include "../land/land.h"
 #include "../matter/matter.h"
 #include "../phys/phys.h"
+#include "../mission/mission.h"
 #include "../player/player.h"
 #include "../sky/sky.h"
 #include "../snd/snd.h"
@@ -17,7 +18,7 @@ void senseStart() { B_ = {}; loud.clear(); loud.reserve(64); seenNow.clear(); se
 static bool ours(Id i) { /* a machine in the player's hands is not one of theirs, whatever it knocks over */ if (kindOf(i) != Kind::Robot && kindOf(i) != Kind::Drone) return kindOf(i) == Kind::Person; auto* m = robots::find(i); return m && m->drive != robots::Drive::Player; }
 static bool own(Id i) { Kind k = kindOf(i); return k == Kind::Person || k == Kind::Robot || k == Kind::Drone; }
 void senseShare() { // once per step, before anybody looks
-    auto& s = player::me(); auto& g = player::signs(); B_.on = !s.dead && !W.inVan; B_.stance = s.stance; B_.feet = s.p; B_.v = s.v; B_.car = s.inCar; B_.weapon = g.weapon; f32 speed = len(flat(s.v));
+    auto& s = player::me(); auto& g = player::signs(); B_.on = !s.dead && !(W.inVan && mission::now().phase == mission::Phase::Van) /* W.inVan is also true when he drives it through their yard */; B_.stance = s.stance; B_.feet = s.p; B_.v = s.v; B_.car = s.inCar; B_.weapon = g.weapon; f32 speed = len(flat(s.v));
     f32 tall = mix(player::build().height, mix(1.15f, .38f, clampf(s.stance - 1)), clampf(s.stance)); if (s.stance < .5f) tall = player::build().height; B_.height = g.height > .1f ? g.height : tall;
     if (g.height > .1f || g.visible > 0) { B_.visible = g.visible; B_.heat = g.heatC; B_.loud = g.loud; B_.smell = g.smell; B_.radio = g.radio; B_.head = len2(g.head) > 1 ? g.head : s.p + V3{0, B_.height - .12f, 0}; B_.mid = len2(g.at) > 1 && dist(g.at, s.p) < 4 ? g.at : s.p + V3{0, B_.height * .55f, 0}; }
     else { // the player's own signs are not built yet: the table of DESIGN 5
@@ -28,7 +29,7 @@ void senseShare() { // once per step, before anybody looks
     // sounds of the last step that mean something to them. Their own steps, voices and engines do not.
     loud.clear(); auto add = [&](const Heard& h) { if (loud.size() < loud.capacity()) loud.push_back(h); };
     if (B_.on && !B_.car && B_.loud > .5f && speed > .15f) add({B_.feet, B_.loud, Noise::Step, W.player});
-    ev::each<Noise>([&](const Noise& n) { if (n.by == W.player && n.what == Noise::Step) { if (B_.loud < n.loud) add({n.at, n.loud, n.what, n.by}); return; } if (own(n.by) && (n.what <= Noise::Voice || n.what == Noise::Machine || n.what == Noise::Engine || n.what == Noise::Horn || n.what == Noise::Tool || n.what == Noise::Fall)) return; if ((n.what == Noise::Wood || n.what == Noise::Metal || n.what == Noise::Glass) && ours(n.by)) return; /* they know their own clatter in the yard */ if (n.what == Noise::Shot || n.what == Noise::Blast) return; if (n.loud > 1) add({n.at, n.loud, n.what, n.by}); });
+    ev::each<Noise>([&](const Noise& n) { if (!n.by && n.what == Noise::Engine) return; /* their own generator in the shed: they know that sound */ if (n.by == W.player && n.what == Noise::Step) { if (B_.loud < n.loud) add({n.at, n.loud, n.what, n.by}); return; } if (own(n.by) && (n.what <= Noise::Voice || n.what == Noise::Machine || n.what == Noise::Engine || n.what == Noise::Horn || n.what == Noise::Tool || n.what == Noise::Fall)) return; if ((n.what == Noise::Wood || n.what == Noise::Metal || n.what == Noise::Glass) && ours(n.by)) return; /* they know their own clatter in the yard */ if (n.what == Noise::Shot || n.what == Noise::Blast) return; if (n.loud > 1) add({n.at, n.loud, n.what, n.by}); });
     ev::each<Shot>([&](const Shot& e) { if (!own(e.by) && e.loud > 1) add({e.from, e.loud, Noise::Shot, e.by}); }); ev::each<Blast>([&](const Blast& e) { add({e.at, 1500 * std::sqrt(clampf(e.kg, .05f, 9)), Noise::Blast, e.by}); });
     maskHere = snd::masking(B_.mid);
 }

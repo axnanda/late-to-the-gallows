@@ -22,7 +22,7 @@ bool launch(u32 i, V3 at_) {
     Machine& m = ms[i]; Unit& u = us[i]; if (m.type != Type::Hornet || u.stage != Nest || m.does != Does::Rack || m.health <= 0 || u.link < .2f) return false; phase(u, Wake); u.air = 0; u.tries = 0; u.goal = at_; u.aim = at_; u.ordered = false; m.drive = Drive::Warden; m.sure = 0; F.launched++; F.hornetT = sting().gap; ev::send(Said{m.id, m.p, "hornet.up", 400}); return true;
 }
 void hornets(f32 dt) {
-    F.hornetT -= dt; const auto& me = player::me(); if (!F.free || W.alarm < Alarm::Hunt || F.hornetT > 0 || lastSeen() > 8 || !mastUp() || W.inVan || me.dead || me.down || me.held || resting() || dist2(flat(F.last), flat(rack())) > sq(480.f) || (mission::now().legs & mission::Power)) return; if (W.hard == Hard::Fair && F.hot < 14) return;
+    F.hornetT -= dt; const auto& me = player::me(); if (!F.free || W.alarm < Alarm::Hunt || F.hornetT > 0 || lastSeen() > 8 || !mastUp() || (W.inVan && mission::now().phase == mission::Phase::Van) || me.dead || me.down || me.held || resting() || dist2(flat(F.last), flat(rack())) > sq(480.f) || (mission::now().legs & mission::Power)) return; if (W.hard == Hard::Fair && F.hot < 14) return;
     u32 up = 0, next = NONE; for (u32 i = 0; i < ms.size(); i++) if (ms[i].type == Type::Hornet) { if (us[i].stage == Nest) { if (next == NONE && ms[i].does == Does::Rack && ms[i].health > 0 && ms[i].jammed <= 0) next = i; } else up += us[i].stage < Fade; } if (next != NONE && up < LEVELS[(u32)W.hard & 3].air) launch(next, F.last);
 }
 void hornetThink(u32 i, f32 dt) {   // a few times a second: where to search

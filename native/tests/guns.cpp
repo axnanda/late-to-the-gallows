@@ -74,3 +74,7 @@ TEST("guns: the player's round cuts a trip cord and a cable") {
 TEST("guns: the port breathes, a warm barrel smokes and the blow of the shot is there; then all of it ends") {
     for (const char* k : {"bolt", "pistol", "m4", "pump"}) { Stage st; fx::start(); if (!find(k)) continue; give(k, 0); need(0); tick(60); f32 cold = barrelHeat(); fire(true); tick(); fire(false); EXPECT(cold == 0); EXPECT(barrelHeat() > .1f); tick(100); EXPECT(fx::grains(fx::PortGas) >= 1); EXPECT(fx::grains(fx::Wisp) >= 4); u32 n = fx::grains(fx::Wisp); EXPECT(n < 60); tick(600); n = fx::grains(fx::Wisp); tick(60); EXPECT(fx::grains(fx::Wisp) == n && barrelHeat() < .1f); }
 }
+TEST("guns: each shot pushes, and the heavy ones push more") {
+    for (auto& s : all()) if (powder(s)) EXPECT(blow(s, true) >= .5f && blow(s, false) <= 5.1f); else EXPECT(blow(s, false) == 0);
+    auto b = [](const char* k) { return blow(*find(k), false); }; EXPECT(b("bolt") > b("m4") * 1.5f); EXPECT(b("pump") > b("bolt")); EXPECT(b("fifty") > b("bolt") * 1.3f); EXPECT(b("xbow") == 0);
+}

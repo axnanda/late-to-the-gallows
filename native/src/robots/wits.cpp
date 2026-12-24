@@ -7,8 +7,10 @@ namespace robots {
 Field F; static std::vector<forest::Tree> stems;
 f32 lastSeen() { return f32(std::min(1e6, W.time - F.lastAt)); }
 void saw(u32 i, V3 at_, V3 v) { if (us[i].link < .2f) return; F.last = at_; F.lastV = v; F.lastAt = W.time; }
-bool narrow(u32 i) {   // between two walls that stand close: a doorway, a passage
-    const Machine& m = ms[i]; V3 c = m.p + V3{0, 1, 0}, r = right(m.yaw); auto a = phys::ray(c, c + r * .95f, phys::World, m.id); if (!a || kindOf(a.owner) == Kind::Tree) return false; auto b = phys::ray(c, c - r * .95f, phys::World, m.id); return b && kindOf(b.owner) != Kind::Tree;
+bool narrow(V3 p, f32 yaw, Id self, V3& out) {   // between two walls that stand close: a doorway, a passage; and which way is out of it. Whichever way the body has turned
+    V3 c = p + V3{0, 1, 0}; for (u32 k = 0; k < 4; k++) { V3 r = right(yaw + f32(k) * PI / 4); auto a = phys::ray(c, c + r * .95f, phys::World, self); if (!a || kindOf(a.owner) == Kind::Tree) continue; auto b = phys::ray(c, c - r * .95f, phys::World, self); if (!b || kindOf(b.owner) == Kind::Tree) continue;
+        V3 f = fwd(yaw + f32(k) * PI / 4); if (dot(f, fwd(yaw)) < -.1f) f = -f; if (phys::ray(c, c + f * 2.8f, phys::World, self)) f = -f; out = onGround(p + f * 2.8f); return true; }
+    return false;
 }
 V3 whereNow(u32 i) {   // the last place, further along his way the longer it is ago, and for each of them another spot round it
     f32 age = lastSeen(); const Unit& u = us[i]; f32 R = age < 3 ? std::min(u.ring, F.ring) * .7f : std::min(55.f, 4 + age * 1.1f); f32 a = u.sector && age < 12 ? u.bear : f32(i) * 2.39996f + std::floor(age / 9) * 1.7f; V3 c = F.last + F.lastV * (std::min(age, 14.f) * .8f); return onGround(c + V3{std::sin(a), 0, std::cos(a)} * (R * (age < 3 ? 1.f : .35f + .65f * f32((i * 7 + u32(age / 9)) % 5) * .25f)));

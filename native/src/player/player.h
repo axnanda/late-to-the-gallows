@@ -16,6 +16,7 @@ struct State {
 };
 const State& me(); State& write() /* player, guns and mind (grabs) only */; Pose eyes(); V3 aimDir() /* where the rounds go: sway, recoil and the clumsy gun included; from behind it converges on what the middle of the picture shows */; V3 bodyPoint(Zone z);
 void start(); void step(); void show(f32 part); void save(Out&); void load(In&);
+void nursed() /* they hold him and have bound his wounds: he stands again, weak */;
 void hurt(Zone z, f32 joule, V3 at, V3 dir, Id by); void blast(V3 at, f32 kg); void kick(f32 up, f32 side, f32 back) /* a shot: radians up and sideways, metres a second into the shoulder */; void shove(V3 v); void teleport(V3 p, f32 yaw); void enter(Id car, i32 seat); void leave();
 const Build& build(); void setBuild(const Build& b);
 // what others can sense of him now (senses in mind/ read only this)
@@ -23,7 +24,7 @@ struct Signs { f32 visible /* 0..1 of 90 m, against what is behind him, before d
 // hands: what E or X would do now
 struct Offer { std::string verb, what; Id on; V3 at; f32 seconds /* of work with busy hands; walking away breaks it off */; u32 code; }; const std::vector<Offer>& offers();   // up to four, first = tap
 void offer(const Offer& o, void (*act)(const Offer&));                // any part offers what is near, every step anew. Same `on` offered by two parts: both stay, the player's own generic ones give way
-i32 chosen();                                                          // while X is held: which of the offers is marked (-1 = the list is not open)
+const char* diedOf() /* one line for the card at the end, "" while he lives */; i32 chosen();                                                          // while X is held: which of the offers is marked (-1 = the list is not open)
 f32 working(const char*& what);                                        // 0 = hands free, else 0..1 how far the work is, and its verb (also for tending wounds)
 u32 him_() /* people::Who of the player's own body */; draw::Obj handsObj(); void holdItem(u32 model, const Pose& inHand, const Pose& gripL);   // for tools that are no gun: a model in the right hand (0 = nothing) in place of the gun of guns::mine()
 // ---- for guns/, matter/, mind/, cars/, ui/

@@ -2,13 +2,14 @@
 // Colour of the light: what a dull surface sends back divided by its own colour (g-buffer) is the light on it. The eye and every camera get used to the mean of that (post_eye.cs).
 // Ideas: histogram exposure and bilateral grid as in Unreal's documentation of local exposure; Chen, Paris, Durand 2007.
 #include "post.hlsli"
-cbuffer K : register(b0) { uint src, oGrid, oBuf, oAfter, oldAfter, oWide; };
+cbuffer K : register(b0) { uint src, oGrid, oBuf, oAfter, oldAfter, oWide; float cab; };
 groupshared uint gH[BINS], gS[32], gN[32], gSmoke, gMax, gWhite[3]; groupshared float gL[64];
 [RootSignature(ROOT)][numthreads(8, 8, 1)] void main(uint3 id : SV_DispatchThreadID, uint3 g : SV_GroupID, uint i : SV_GroupIndex) {
     gH[i] = gH[i + 64] = 0; if (i < 32) gS[i] = gN[i] = 0; if (i == 0) gSmoke = gMax = gWhite[0] = gWhite[1] = gWhite[2] = 0; GroupMemoryBarrierWithGroupSync();
     float2 uv = (id.xy + .5) / (CELLS.xy * 8); float3 c = T2[src].SampleLevel(sClamp, uv, 0).rgb; float s = log2(max(lum(c), 1e-7) / expo.x), z = binOf(s), k = z * CELLS.z - .5; int a = clamp(int(floor(k)), 0, 30); float f = saturate(k - a); uint v = uint((s + 32) * 64);
     // the middle counts more, and the ground more than the sky: one looks at the ground
-    float2 q = uv - float2(.5, .56); uint w = uint(16 * exp(-dot(q, q) * 3.2) * (uv.y < .38 ? .55 : 1) + .5); InterlockedAdd(gH[uint(z * BINS)], w);
+    float2 q = uv - float2(.5, .56); uint w = uint(16 * exp(-dot(q, q) * 3.2) * (uv.y < .38 ? .55 : 1) * (cab < 1 && T2[tA.y].SampleLevel(sPoint, inUv(uv), 0).x > .022 ? cab : 1) + .5);   // .022: nearer than 1.8 m
+    InterlockedAdd(gH[uint(z * BINS)], w);
     uint wa = uint((1 - f) * 64 + .5), wb = 64 - wa; InterlockedAdd(gS[a], (v * wa) >> 6); InterlockedAdd(gN[a], wa); InterlockedAdd(gS[a + 1], (v * wb) >> 6); InterlockedAdd(gN[a + 1], wb);
     RWByteAddressBuffer B = WB[oBuf]; float2 iu = inUv(uv); if (w && T2[tA.y].SampleLevel(sPoint, iu, 0).x > 0) { float3 a = T2[tB.x].SampleLevel(sPoint, iu, 0).rgb, e = c / (a * a + .02) / expo.x; float lo = min(a.r, min(a.g, a.b)); // not the sky, not metal, not what is nearly black
         if (lo > .12 && T2[tA.w].SampleLevel(sPoint, iu, 0).r < .4 && min(e.r, min(e.g, e.b)) > 1e-6) { uint n = uint(w * 4 * clamp(sqrt(lum(c) / expo.x * exp2(asfloat(B.Load(EYE_NOW)))), .1, 1.4)); uint2 r = uint2((clamp(log2(e.rb / e.g), -3.9, 3.9) + 4) * 64);

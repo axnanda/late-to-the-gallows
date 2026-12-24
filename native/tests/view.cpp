@@ -7,6 +7,8 @@
 #include "../src/land/land.h"
 #include "../src/mission/mission.h"
 #include "../src/player/parts.h"
+#include "../src/render/res.h"
+#include "../src/guns/guns.h"
 namespace {
 struct Pace { const char* name; std::vector<f64> dt; };
 const std::vector<Pace>& paces() { static const std::vector<Pace> p{{"60", {1 / 60.}}, {"30", {1 / 30.}}, {"20", {1 / 20.}}, {"uneven", {.0167, .031, .0145, .052, .0167, .0183, .024, .0401, .0131, .0166}}}; return p; }
@@ -50,4 +52,7 @@ TEST("camera: at once, even, steady, and alive") {
         testOption("drive") = "van,14"; ready({20, 0, -300}, 0); Id v = cars::van(); step1(); testOption("drive").clear(); for (int i = 0; i < 240; i++) step1(); f32 car = 0, eye = 0, cw = 0, ew = 0, cr = 0, er = 0; bool first = true; int n = 0; for (f64 t = 0; t < 12; t += dt, n++) { picture(dt); f32 c = std::asin(clampf(rot(carNow(v).q, {0, 0, -1}).y, -1, 1)), e = pitch(); if (!first) { f32 a = (c - cw) / f32(dt), b = (e - ew) / f32(dt); car += a * a; eye += b * b; cr = std::max(cr, std::abs(a)); er = std::max(er, std::abs(b)); } cw = c; ew = e; first = false; }
         printf("   in the van at 14 m/s, %2.0f a second: the car nods at %.1f degrees a second (at most %.0f), the picture at %.1f (at most %.0f)\n", 1 / dt, std::sqrt(car / f32(n)) * 180 / PI, cr * 180 / PI, std::sqrt(eye / f32(n)) * 180 / PI, er * 180 / PI); EXPECT(eye < car * .45f);
     }
+}
+TEST("view: who aims an iron sight has the post in the middle of the picture and the breech below it") {
+    const V3 rear{0, .0555f, -.309f}, front{0, .0555f, -.77f}; for (const char* n : {"gun/bolt", "gun/pistol"}) { Pose l = player::ironLine(n, {rear, {}}, front); V3 way = rot(l.q, {0, 0, -1}); EXPECT(dot(norm(front - l.p), way) > .99999f); if (std::string_view(n) == "gun/bolt") { f32 over = l.p.y + way.y * ((-.10f - l.p.z) / way.z) - .0525f; /* its breech is .0525 m high at -.10 */ EXPECT(over > .007f && over < .02f); } else EXPECT(l.p.y == rear.y); }
 }

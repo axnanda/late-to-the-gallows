@@ -8,7 +8,7 @@ def look(skin, col, rough=.7, metal=0., bump=.6):
     d = {'cast': 'metal', 'mill': 'metal'}.get(skin, skin); m = SKIN[skin][0]
     return material(f'arms.{skin}.{"".join("%02x" % int(255 * min(1, x)) for x in col)}', color=f'robot/{skin}_c', surf=f'robot/{skin}_s', normal=f'robot/{skin}_n', tint=(*np.clip(np.array(col) / m * .85, 0, 1), 1), rough=rough, metal=metal, detail='detail/robot_' + d, detailScale=TILES[LAYER.index(d)] * SPAN, flags=DETAIL, bump=bump)
 CARBON = look('carbon', (.035, .036, .038), .62); BLACK = look('plastic', (.03, .031, .033), .8); GREY = look('plastic', (.12, .125, .125), .85); STEEL = look('cast', (.20, .20, .205), .6, 1.); ALU = look('mill', (.42, .42, .43), .5, 1.); OLIVE = look('paint', (.13, .15, .085), .95, 1.); ORANGE = look('plastic', (.62, .16, .02), .8); RUBBER = look('rubber', (.022, .022, .022), .95)
-GLASS_ = material('arms.lens', tint=(.004, .004, .006, 1), rough=.05, spec=.9); RED = material('arms.red', tint=(.6, .012, .008, 1), rough=.25, flags=GLOW, glowPower=3.); BLUR = material('robot.blur', tint=(.016, .016, .017, .22), rough=.5, flags=GLASS | TWOSIDED)
+GLASS_ = material('arms.lens', tint=(.004, .004, .006, 1), rough=.05, spec=.9); RED = material('arms.red', tint=(.6, .012, .008, 1), rough=.25, flags=GLOW, glowPower=3.)
 def turn(axis, a):
     x, y, z = np.array(axis, float) / np.linalg.norm(axis); c, s = np.cos(a), np.sin(a); C = 1 - c; m = np.eye(4); m[:3, :3] = [[c + x * x * C, x * y * C - z * s, x * z * C + y * s], [y * x * C + z * s, c + y * y * C, y * z * C - x * s], [z * x * C - y * s, z * y * C + x * s, c + z * z * C]]; return m
 def at(x, y, z, r=None): m = np.eye(4) if r is None else r.copy(); m[:3, 3] = x, y, z; return m
@@ -57,7 +57,6 @@ def hornet(out):
         for b in range(3):
             q = turn((0, 1, 0), b * 2 * np.pi / 3)
             for r0, r1, c, tw in ((.006, .026, .012, .5), (.024, .046, .0135, .32), (.044, .063, .010, .2)): s.box((r1 - r0, .0016, c), GREY, q @ at((r0 + r1) / 2, .001, 0, turn((1, 0, 0), tw * w)), p, r=.0007)
-        s.lathe([(.064, .0012), (.012, .0014)], BLUR, UP, p, 28)
     m.point('eye', trs((0, .029, -.12)), 0); m.point('lamp', trs((0, -.064, .02)), 0); m.occlusion(reach=.06, rays=40); return m.write(out)
 def pod(out):
     m = Model('robot/pod'); s = Shape(m); m.piece('body')

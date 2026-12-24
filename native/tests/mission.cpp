@@ -15,7 +15,7 @@
 using namespace mission;
 // Only this part steps here: the others stand still, so each test proves the rules of the evening and nothing else.
 static bool have() { static bool once = [] { if (pack::has("data/land.height")) land::load(); return pack::has("data/land.height"); }(); return once; }   // the real ground, if it is cooked
-static void begin_(u32 seed = 3, Hard hard = Hard::Hard) { W = {}; W.seed = seed; W.rng = Rng(seed); W.hard = hard; W.player = makeId(Kind::Player, 1); W.dt = 1.f / 60; W.weather.windSpeed = 0; loadout() = ready()[2]; static bool sky_ = (sky::start(), true); (void)sky_; mission::start(); mission::leaveVan(); }
+static void begin_(u32 seed = 3, Hard hard = Hard::Hard) { W = {}; W.seed = seed; W.rng = Rng(seed); W.hard = hard; W.player = makeId(Kind::Player, 1); W.dt = 1.f / 60; W.weather.windSpeed = 0; loadout() = ready()[2]; static bool sky_ = (sky::start(), true); (void)sky_; mind::start(); mission::start(); mission::leaveVan(); }
 static void run(f32 secs) { for (i32 i = 0, n = i32(secs * 60 + .5f); i < n; i++) { W.dt = 1.f / 60; W.time += W.dt; W.hour += W.dt * W.worldSpeed / 3600; mission::step(); ev::turn(); } }
 static void at(f32 x, f32 z) { player::write().p = {x, land::height(x, z), z}; }
 static void doIt(u32 code, u32 n = 0) { player::Offer o; o.at = player::me().p; o.code = (0x4d0000 + code) | n << 24; mission::act(o); }

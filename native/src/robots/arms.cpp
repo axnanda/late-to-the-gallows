@@ -1,4 +1,5 @@
 // What the machines fight with. A carbine in the hands of some Hands, a light gun under some Hunters, a smoke tube on some Dogs, the heavy gun of the Sentry; and the Dog itself, that leaps and pins. Rules the player learns: nobody fires before weapons are free; a red lamp comes first, every time; a drone must hang still to fire; a magazine has an end, and the last one sends its bearer back to the rack; a shot arm or gun is out of the fight.
+#include "../mission/mission.h"
 #include "unit.h"
 #include "../fx/fx.h"
 #include "../guns/guns.h"
@@ -14,8 +15,8 @@ void armsStart() {
 void equip(u32 i, Kit k) { ms[i].kit = k; us[i].mv.gun = k == Carbine; refill(i); }
 void refill(u32 i) { Unit& u = us[i]; const Arm& A = ARMS[ms[i].kit]; u.rounds = A.mag; u.spare = A.spare; u.dry = false; u.reloadT = 0; u.mv.load = 0; ms[i].reloads = false; }
 bool shoots(u32 i) { u8 k = ms[i].kit; return (k == Carbine || k == Pod || k == Heavy) && !us[i].dry && !ms[i].blind; }
-bool mayShoot(u32 i) { Drive d = ms[i].drive; return F.free && (d == Drive::Rider || d == Drive::Warden); }
-void freedom(f32 dt) {   // weapons are free once he has fired or hurt somebody (robots.cpp, mind), or once the alarm has stood at Hunt for some seconds; and they stay free until nobody asks for him any more
+bool mayShoot(u32 i) { Drive d = ms[i].drive; return F.free && mission::now().phase != mission::Phase::Held /* he sits bound behind a door: nobody shoots through it */ && (d == Drive::Rider || d == Drive::Warden); }
+void freedom(f32 dt) { if (mission::now().phase == mission::Phase::Held) { F.hot = 0; return; }    // weapons are free once he has fired or hurt somebody (robots.cpp, mind), or once the alarm has stood at Hunt for some seconds; and they stay free until nobody asks for him any more
     if (W.alarm >= Alarm::Hunt) F.hot += dt; else if (W.alarm <= Alarm::Ask) F.hot = std::max(0.f, F.hot - dt * .05f); bool was = F.free; F.free = lawful() ? F.free : true; if (fired() || F.hot > LEVELS[(u32)W.hard & 3].free) F.free = true; if (F.hot <= 0 && !fired()) F.free = false; if (F.free && !was) for (auto& m : ms) if (m.kit && m.kit != Charge && m.motor > 0 && dist2(m.p, player::me().p) < 70 * 70) ev::send(Noise{m.id, m.p, 16, Noise::Machine});   // bolts go home: that is heard
 }
 static void spent(u32 i) { Unit& u = us[i]; const Arm& A = ARMS[ms[i].kit]; if (u.spare) { u.reloadT = A.reload; ms[i].reloads = true; ev::send(Noise{ms[i].id, ms[i].p, 14, Noise::Tool}); } else u.dry = true; }
@@ -23,11 +24,12 @@ static void smoke(u32 i) {   // a can before his feet: he sees nothing, and they
     Machine& m = ms[i]; Unit& u = us[i]; if (F.smokeT > 0 || u.leap || u.calm > 0) return; V3 to = u.seen - m.p; f32 d = len(flat(to)); if (d < 9 || d > ARMS[Smoker].reach) return; V3 f = body::muzzle(m.type, u.now), dir = norm(flat(to), fwd(m.yaw)); if (dot(dir, fwd(m.yaw)) < .5f) return; if (phys::ray(f, f + dir * 4 + V3{0, 3.2f, 0}, phys::World, m.id)) return;
     f32 a = 50 * PI / 180, v = std::sqrt(9.81f * d / std::sin(2 * a)) * 1.04f; guns::toss(m.id, f, dir * (v * std::cos(a)) + V3{0, v * std::sin(a), 0}, guns::SmokeCan); fx::burst({fx::Smoke, f, dir, .3f}); ev::send(Noise{m.id, m.p, 40, Noise::Tool}); u.shove -= dir * .5f; F.smokeT = ARMS[Smoker].pause * LEVELS[(u32)W.hard & 3].pause; if (--u.rounds == 0) u.dry = true;
 }
+static bool gunsOnHim() { for (u32 i = 0; i < ms.size(); i++) if (us[i].seenAge < 1.5f && shoots(i) && mayShoot(i) && ms[i].drive != Drive::Lost) return true; return false; }   // smoke would only blind their own
 void arms(u32 i, u32& aimers, f32 dt) {
-    Machine& m = ms[i]; Unit& u = us[i]; u.kick *= std::exp(-13 * dt); u.mv.kick = u.kick; u.quietT = std::min(99.f, u.quietT + dt); u.holdT = std::max(0.f, u.holdT - dt); if (m.kit == Bare || m.kit == Charge || m.does == Does::Out) { if (m.kit != Charge && !u.leap) m.warns = false; u.reloadT = 0; return; }
+    Machine& m = ms[i]; Unit& u = us[i]; u.kick *= std::exp(-13 * dt); u.mv.kick = u.kick; u.quietT = std::min(99.f, u.quietT + dt); u.holdT = std::max(0.f, u.holdT - dt); if (m.kit == Bare || m.kit == Charge || m.does == Does::Out) { if (m.kit != Charge && !u.leap && u.holdT <= 0) m.warns = false; u.reloadT = 0; return; }
     const Arm& A = ARMS[m.kit]; const Level& L = LEVELS[(u32)W.hard & 3]; const auto& me = player::me(); bool him = m.does == Does::Hunt && mayShoot(i) && u.fall == Fall::No; if (m.type == Type::Hand) u.mv.aim = toward(u.mv.aim, him && !u.dry && u.seenAge < 4 && u.reloadT <= 0 ? 1.f : 0.f, dt * 2.8f);
     if (u.reloadT > 0) { u.reloadT -= dt; u.mv.load = clampf(1 - u.reloadT / std::max(.1f, A.reload), .001f, 1); if (u.reloadT <= 0) { u.reloadT = 0; u.mv.load = 0; u.spare--; u.rounds = A.mag; m.reloads = false; ev::send(Noise{m.id, m.p, 12, Noise::Tool}); } u.burst = 0; m.warns = false; return; }
-    if (m.kit == Smoker) { if (!u.leap) m.warns = false; if (him && !u.dry && lastSeen() < 6 && u.seenAge < 8 && !me.down && !me.inCar) smoke(i); return; }
+    if (m.kit == Smoker) { if (!u.leap) m.warns = false; if (him && !u.dry && lastSeen() < 6 && u.seenAge < 8 && !me.down && !me.inCar && F.smokeT <= 0 && !gunsOnHim()) smoke(i); return; }
     // Behind something, but only just: a few rounds go where he was, so he keeps his head down while the others come round
     bool guess_ = u.seenAge > .6f && u.seenAge < 3.4f && u.quietT < 6 && W.hard >= Hard::Hard && m.kit != Pod && (m.kit == Heavy || u.spare || u.rounds > 12); bool gentle = W.hard <= Hard::Hard && (me.down || me.held); if (!him || u.dry || m.blind || resting() || gentle || me.dead || (u.seenAge > .6f && !guess_)) { u.burst = 0; if (u.quietT > 9) u.tellT = std::max(0.f, u.tellT - dt); m.warns = false; return; }
     V3 f = body::muzzle(m.type, u.now), t = u.seen + V3{0, std::max(.35f, player::signs().height * .62f), 0}; f32 d = dist(f, t), sp = len(m.v); if (d > A.reach) { m.warns = false; u.burst = 0; return; }
