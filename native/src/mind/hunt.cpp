@@ -7,6 +7,7 @@
 #include "crew.h"
 #include "../cars/cars.h"
 #include "../forest/forest.h"
+#include "../guns/guns.h"
 #include "../hack/hack.h"
 #include "../land/land.h"
 #include "../mission/mission.h"
@@ -73,7 +74,7 @@ void take(V3 T) { // no weapon seen, nobody hurt: two take his arm, two stand on
     for (u32 i = 0; i < n; i++) { auto& m = *c[i]; auto& b = brainOf(m); if (W.time - b.roleAt < 6 && m.doing >= Do::Hold && m.doing <= Do::Take) continue; b.duty = Duty::None; if (i < 2) setRole(m, b, Do::Take, i == 0 ? "take" : nullptr); else if (i < 4) setRole(m, b, Do::Cork, i == 2 ? "cork" : nullptr); else setRole(m, b, Do::Go, i == 4 ? "go" : nullptr); }
 }
 void fight(V3 T) {
-    if (P.op != Op::Fight) { if (P.lostAt > 0) { P.found++; LOG("hunt: found again after %.0f s (lost %u, found %u)", W.time - P.lostAt, P.lost, P.found); P.lostAt = -1; } newPlan(Op::Fight, W.time - seenLast() < 9 ? "somebody sees him" : "he fired", T, 40); if (P.first < 0) P.first = W.time; for (auto& m : crew()) if (brainOf(m).duty != Duty::Rifle) brainOf(m).duty = Duty::None; }
+    if (P.op != Op::Fight) { if (P.lostAt > 0) { P.found++; LOG("hunt: found again after %.0f s (lost %u, found %u)", W.time - P.lostAt, P.lost, P.found); P.lostAt = -1; } newPlan(Op::Fight, W.time - seenLast() < 9 ? "somebody sees him" : "he fired", T, 40); if (P.first < 0) P.first = firstMet() > 0 ? firstMet() : W.time; for (auto& m : crew()) if (brainOf(m).duty != Duty::Rifle) brainOf(m).duty = Duty::None; }
     P.mid = T; if (!drawn() || liesThere()) return take(T); /* he lies there and does not shoot: nobody fires, so somebody has to go and take him */ highPlace(T); u32 n = 0; for (auto& m : crew()) n += can(m) && reaches(m) && dist(m.p, T) < 320; if (!n) return;
     if (u32 up = standing(); up < 3 && W.time - seenLast() < 20) { for (auto& m : crew()) if (can(m)) { auto& b = brainOf(m); b.duty = Duty::None; setRole(m, b, Do::Retreat, "back"); } return; }
     if (Man* r = P.hasGun && n >= 3 ? rifleman() : nullptr) { if (brainOf(*r).duty != Duty::Rifle) wardenSays("plan.gun", 60); part(*r, Duty::Rifle, Do::Post, P.gun, T, "rifle"); n--; }
@@ -154,12 +155,12 @@ void sees() { // his car, if one of them stands near it and has it before his ey
     if (P.tick % 60 != 13 || crew().empty()) return; auto* v = cars::find(cars::van()); if (v && !v->seat[0]) { u32 i = (P.tick / 60) % (u32)crew().size(); auto& m = crew()[i]; bool him = P.carKnown && close(flat(P.carAt), flat(v->at.p), 12); if (!him && fit(m) && !m.inside && !brainOf(m).gone && known() && close(m.p, v->at.p, 45) && phys::clear(m.p + V3{0, 1.6f, 0}, v->at.p + V3{0, 1.2f, 0}, m.id, v->id)) { P.carKnown = true; P.car = v->id; P.carAt = v->at.p; P.carSeen = W.time; say(m.id, m.p, "hiscar", 60, 30); wardenSays("plan.car", 60); LOG("plan: %s has found his car at %.0f,%.0f", m.name, P.carAt.x, P.carAt.z); } }
 }
 void voices() { // no mast, no plan: each does what he saw himself, or what somebody shouted to him
-    if (P.op != Op::None) { P.op = Op::None; for (auto& m : crew()) brainOf(m).duty = Duty::None; } if (P.lostAt < 0 && P.first > 0 && W.time - seenLast() > 9) { P.lost++; P.lostAt = W.time; }
+    if (P.op != Op::None) { P.op = Op::None; for (auto& m : crew()) brainOf(m).duty = Duty::None; } if (P.first < 0) P.first = firstMet(); if (P.lostAt < 0 && P.first > 0 && W.time - seenLast() > 9) { P.lost++; P.lostAt = W.time; }
     u32 near_ = 0; for (auto& m : crew()) { auto& b = brainOf(m); if (!can(m) || m.knows < Alarm::Hunt) continue; f64 un = W.time - m.seenAt; if (un < 9) { if (!drawn()) { setRole(m, b, near_ < 2 ? Do::Take : Do::Go, near_ ? nullptr : "take"); near_++; continue; } if (m.doing < Do::Hold || m.doing > Do::Cork || b.duty == Duty::None) { b.slot = (i8)(near_ & 1); part(m, near_ % 3 == 2 ? Duty::Flank : Duty::Base, near_ % 3 == 2 ? Do::Go : Do::Hold, m.seen, m.seen, near_ ? nullptr : "hold"); } else b.dAt = m.seen; near_++; }
         else if (un < 100 + 40 * H()) { if (m.doing != Do::Search || b.atSpot) { b.duty = Duty::None; m.doing = Do::Routine; setRole(m, b, Do::Search, "shout.look"); b.team = -1; b.atSpot = false; b.hasHole = false; b.looked = 0; f32 r = std::min(40.f, 8 + f32(un) * .5f); b.spot = standAt(m.seen + V3{dice().range(-r, r), 0, dice().range(-r, r)}, .4f); } }
         else m.knows = Alarm::Ask; }
     if (!known()) return; u32 k = 0; for (auto& m : crew()) { // everybody saw that it is gone: without being told they go to what is left to guard, and look at each other
-        auto& b = brainOf(m); if (!can(m) || m.knows >= Alarm::Hunt) continue; static const V3 at[8] = {{-88, YARD, 394}, {-104, YARD, 377}, {-60, YARD, 372}, {-83, YARD, 364}, {-70, YARD, 430}, {-124, YARD, 396}, {-95, YARD, 425}, {-40, YARD, 398}}; V3 q = at[k++ % 8], u = norm(flat(q - FARM), {0, 0, -1}); if (m.doing == Do::Look && W.time < b.lookTill) continue; b.slot = (i8)k; part(m, Duty::Guard, Do::Post, standAt(q, .4f), q + u * 40.f); }
+        auto& b = brainOf(m); if (!can(m) || m.knows >= Alarm::Hunt) continue; static const V3 at[8] = {{-88, YARD, 394}, {-104, YARD, 377}, {-60, YARD, 372}, {-83, YARD, 364}, {-70, YARD, 430}, {-124, YARD, 396}, {-95, YARD, 425}, {-40, YARD, 398}}; bool walks = (k + u32(W.time / 150)) & 1; /* every second one stands, the others go from post to post, each at his own time, and then they change: nobody is a statue */ u32 turn_ = walks ? u32((W.time + k * 11) / 38) : 0; V3 q = at[(k++ + turn_ * 3) % 8] + (walks ? V3{2.5f, 0, 2} : V3{}), u = norm(flat(q - FARM), {0, 0, -1}); if (m.doing == Do::Look && W.time < b.lookTill) continue; b.slot = (i8)k; part(m, Duty::Guard, Do::Post, standAt(q, .4f), q + u * 40.f); }
 }
 }
 static void table() { // --plans=1: where each man is and what his part is, every ten seconds, with or without the mast
@@ -171,6 +172,7 @@ void sign(V3 at, bool now) { // while they search something points elsewhere: th
     if (W.alarm < Alarm::Look || W.alarm >= Alarm::Hunt || (!now && W.time - P.divertAt < 14) || !mast()) return; if ((P.op == Op::Line || P.op == Op::Ring) && !now && close(flat(at), flat(P.mid), P.r + 6) && P.op == Op::Ring) return; P.divertAt = W.time; u32 n = 0; for (u32 i = 0; i < 2; i++) { Man* m = nearest(at, 230, [](const Man& q) { return brainOf(q).duty != Duty::Rifle && q.doing != Do::Look; }); if (!m) break; auto& b = brainOf(*m); b.duty = Duty::None; m->doing = Do::Look; m->goal = standAt(at, .4f); b.lookTill = W.time + 26; b.wait = 0; n++; if (!i) say(m->id, m->p, "going", 10, 25); } machines(at, SWEEP, 1, 1, 1, 0); LOG("plan: a sign at %.0f,%.0f, %u men and a machine look there", at.x, at.z, n);
 }
 void huntStep() {
+    ev::each<Flash>([](const Flash& f) { if (kindOf(f.by) == Kind::Person && f.strength > .9f) LOG("hunt: a flash went off %.0f m from where they think he is", dist(f.at, P.mid)); });
     P.tick++; ev::each<Took>([](const Took& e) { if (e.by == W.player && kindOf(e.what) == Kind::Car && known()) LOG("plan: he has taken one of our cars"); }); if (P.tick % 30 != 13 || crew().empty()) return; V3 sh; f64 heard = heardLast(sh), un = W.time - seenLast(), newest = std::min(un, W.time - heard); for (auto& m : crew()) if (auto& b = brainOf(m); b.duty != Duty::None && (m.doing < Do::Hold || m.inside || !fit(m))) b.duty = Duty::None;   // whoever left his part has none, and somebody else gets it
     sees(); wants(); table(); if (!mast()) return voices(); silence();
     if (W.alarm >= Alarm::Hunt && newest < 9) { V3 T = un <= W.time - heard + 2 ? seenWhere() : sh; fight(T); if (drawn() && P.tick % 120 == 13) machines(T, ATTACK, 2 + H(), 2, 1 + H(), 1); } else if (W.alarm >= Alarm::Look) seek(); else raised();

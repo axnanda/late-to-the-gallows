@@ -1,9 +1,15 @@
 // The car in the hands of a player: stick and triggers as a person uses them, on the real hill road and on flat ground, dry, wet and frozen. The limits here are the feel of it: planted, slides only when asked to.
 #include "test.h"
+#include "../src/cars/cars.h"
 #include "../src/cars/dyn.h"
+#include "../src/cars/full.h"
 #include "../src/core/pack.h"
+#include "../src/farm/farm.h"
+#include "../src/forest/forest.h"
 #include "../src/game/game.h"
 #include "../src/land/land.h"
+#include "../src/mission/mission.h"
+#include "../src/player/player.h"
 #include <cstdio>
 #include <cstdlib>
 using namespace cars; using namespace cars::dyn;
@@ -43,6 +49,15 @@ TEST("drive: gas, stick and brake used like switches") {
             { State S = rolling(t, 16.7f); f32 b = 0; for (int i = 0; i < 200 && S.speed > 1; i++) { S.in.steer = 1; S.in.throttle = 0; S.in.brake = i > 30; tick(S, a); b = std::max(b, beta(S)); } printf(" | brake in bend %3.0f deg", b); EXPECT(b < 17); }
             { State S = rolling(t, 14); f32 b = 0, back = 0, most = 0; for (int i = 0; i < 420; i++) { S.in.throttle = i < 75 ? 0.f : .5f; S.in.steer = i < 60 ? 1.f : 0.f; S.in.hand = i >= 15 && i < 60; tick(S, a); b = std::max(b, beta(S)); if (i > 60 && (beta(S) > 4 || std::abs(S.yawRate) > .1f)) back = (i - 60) / 60.f; if (i == 419) most = S.speed; } printf(" | handbrake turn %3.0f deg, caught %.1f s after, %4.1f m/s", b, back, most); EXPECT(b > 25 && b < 90); EXPECT(back < 2.3f); }
             { State S = rolling(t, 18); world.kind = halfKind; f32 b = 0; S.in = {}; S.in.hand = 0; S.in.brake = 1; f32 x0 = S.p.x; for (int i = 0; i < 400 && S.speed > .3f; i++) { tick(S, a); b = std::max(b, beta(S)); } printf(" | brake half on leaves: turns %4.1f deg, %4.2f m aside\n", std::abs(std::atan2(S.Z.x, S.Z.z)) * 57.3f, std::abs(S.p.x - x0)); EXPECT(std::abs(std::atan2(S.Z.x, S.Z.z)) * 57.3f < 4); world.kind = flatKind; } }
+}
+// The whole world with its physics: the gate at the foot of the road. A car that had driven for a minute and a half without a scratch used to stand still at it as if before an invisible wall; one that broke it flew on at twice the speed
+TEST("drive: the farm gate gives way, after a long drive too, and pushes nobody") {
+    std::vector<V3> P; if (!hill(P) || !pack::has("data/forest-place.bin")) { printf("   no world here: skipped\n"); return; } static bool once; if (!once) { once = true; forest::load(); phys::load(); if (farm::parts().empty()) farm::load(); }
+    if (farm::parts().empty()) { printf("   no farm here: skipped\n"); return; }
+    for (f32 side : {-1.f, -.5f, 0.f, .5f, 1.f}) for (f32 since : {9.f, 200.f}) { C = {}; game::startMission(5, Hard::Fair); mission::leaveVan(); W.inVan = false; W.paused = false; player::teleport({20, land::height(20, -300), -300}, 0); Input in{}; for (int i = 0; i < 30; i++) game::step(in);
+        u32 k = 0; Full* f = fullOf(cars::van(), &k); const V3 gate{-46.1f, 0, 368.2f}, d = norm(V3{-14.2f, 0, 12.3f}); V3 a = gate - d * 14 + V3{-d.z, 0, d.x} * side; auto& S = f->S; dyn::put(S, {{a.x, land::height(a.x, a.z) + .05f, a.z}, yawPitchRoll(std::atan2(-d.x, -d.z), 0)}); phys::setPose(f->body, S.pose()); f->asleep = false; S.v = -S.Z * 18; for (auto& w : S.k) w.om = 18 / w.r; S.speed = 18; S.hand = 0; cars_()[k].hand = 0; phys::setVel(f->body, S.v, {}); f->told = S.v; f->spun = {}; f->sinceCrash = since;
+        f32 most = 0, least = 99, far = 0; bool hit = false; for (int i = 0; i < 90; i++) { control(cars::van(), .3f, 0, 0, 0); game::step(in); hit |= f->sinceCrash < 1; most = std::max(most, len(S.v)); far = dot(flat(S.p) - gate, d); if (far < 3) { least = std::min(least, len(S.v)); } }
+        printf("   the gate at 18 m/s, %4.1f m aside, %3.0f s after the last blow: counted %d, never under %.1f m/s at it, never over %.1f, %.1f m beyond\n", side, since, hit, least, most, far); EXPECT(hit); EXPECT(far > 3); EXPECT(most < 20); }
 }
 // TRACE="van,2,18,1.8,.30" lf_tests "trace drive"     a line ten times a second: vehicle, 0 dry .. 3 frost, m/s, hasty, brave
 TEST("trace drive") { const char* e = getenv("TRACE"); if (!e) return; char n[16]; int a; f32 v, h, b; if (sscanf(e, "%15[a-z],%d,%f,%f,%f", n, &a, &v, &h, &b) != 5) return; testOption("trace") = "1"; for (int k = 0; k < (int)Type::Types; k++) if (std::string(spec(Type(k)).name) == n) trip(Type(k), airs[a & 3], v, false, h, b); }

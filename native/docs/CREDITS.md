@@ -343,8 +343,8 @@ Guns started from free models (table one). Each was turned into this game's own 
 
 | Used for | Asset | Author | Source | Licence |
 |---|---|---|---|---|
-| bolt rifle | Bolt Action Rifle 7.62 | Mateusz Sadek, Poly Haven | https://polyhaven.com/a/bolt_action_rifle_7_62 | CC0, changed |
-| pistol | Service Pistol | Mateusz Sadek, Poly Haven | https://polyhaven.com/a/service_pistol | CC0, changed |
+| bolt rifle | Bolt Action Rifle 7.62 | Mateusz Sadek, Poly Haven | https://polyhaven.com/a/bolt_action_rifle_7_62 | CC0, changed; pictures of 4096 x 4096 as painted, wood toned down (tools/guns/fine_found.py) |
+| pistol | Service Pistol | Mateusz Sadek, Poly Haven | https://polyhaven.com/a/service_pistol | CC0, changed; pictures as painted (tools/guns/fine_found.py) |
 | carbine, quiet carbine, smart carbine, long rifle; handle and trigger of the forty, the 20 mm, the crossbow and the jam gun, stock of the forty | HK 416 A7 (free download) | r4m | https://sketchfab.com/3d-models/hk-416-a7-free-download-a16768f0ffa24737a4fe324a411cfbd9 | CC BY 4.0, changed |
 | scopes of the long rifle and the 20 mm | Sniper Scope NightForce v2 | XarMeX | https://sketchfab.com/3d-models/sniper-scope-nightforce-v2-907abe0a96e243b3b83b6abe47f681b7 | CC BY 4.0, changed |
 | lever gun | Henry Lever-Action Rifle | Zverev Kirill (Zverev) | https://sketchfab.com/3d-models/henry-lever-action-rifle-98000c9642354a65b3203f76403128db | CC BY 4.0, changed |
@@ -361,7 +361,7 @@ Guns started from free models (table one). Each was turned into this game's own 
 Licence texts: CC BY 4.0 http://creativecommons.org/licenses/by/4.0/ and CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
 
 
-Everything else in guns-detail.webp and guns-use.webp (steel, coatings, polymer, rubber, webbing, tape, checkering, wear) is made by calculation in tools/guns/textures.py. The older scans still used from gear_kit.glb are listed in CREDITS-gear.md.
+Everything else in guns-detail.webp and guns-use.webp (steel, coatings, polymer, rubber, webbing, tape, checkering, wear) is made by calculation in tools/guns/textures.py. The older scans still used from gear_kit.glb are listed in CREDITS-gear.md. Worn edges, dust and polish on the found guns are worked out by tools/guns/used.py in the cook.
 
 
 ## Ground, stones and water (src/land.js, src/stones.js, src/water.js)

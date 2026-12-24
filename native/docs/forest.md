@@ -93,6 +93,25 @@ Bytes sent per picture: lists 4 bytes per plant in view (about 0.1 MB for the ca
 
 Texture reads per pixel: bark 2 (8 to 1 anisotropic), leaf 2 (the second only behind the cut), far picture 3, floor 1. Sun maps 1 to 3 read none for near trees: cards are drawn whole and 38 % of them left out; that this gives the same shade is an estimate, not measured. The widest map draws far trees as solid crowns, a fifth smaller, for the same reason.
 
+## Shrubs, dead boughs, bark (24 December)
+118,500 shrubs of fourteen kinds (`forest_brush.cpp`: tall and low blueberry, witch hazel, hobblebush, juniper, raspberry canes, meadowsweet, beech clumps, hemlock and spruce bushes, winterberry, bare brush, scrub oak, young maples) are planted while the wood loads, one place every 1.9 m deciding for itself: along the road, along field walls, where the wood opens, in clumps on the meadow, among the trees. Nothing in the packs. Why there were none: the table that turned kinds of wood into plants had no entry for blueberry and bramble, and left the middle storey out near the road, the van and on open ground.
+
+- Shape: three levels, 700 to 3,600 triangles near (to 9 + 2.5 x height m), 220 to 510 in the middle, 6 to 110 to the end of sight (80 + 42 x height, at most 175 m; x 1.25 with Ultra, x .7 and x .45 on the two lower steps of the forest). No far pictures.
+- `forest::cover(eye, point)` contains them, in squares of 2 m with two densities: thick below 1 m, thin at the height of a standing man's eyes. `forest::bush(p)`: how deep in brush. `press(p, r, 1, dir)` breaks them (wheels, blasts, trunks): they lie down, burst leaves, are heard and hide less.
+- `PARKED` in `forest_brush.cpp` names the places where the van may wait and keeps them free; `tests/forest_brush.cpp` checks road, doors, rounds and van.
+- No two trees alike: `ownOf` in `forest.hlsli` lets each crown grow to one side, hang or rise, and the stem wander, from the number of the tree; `ownTint` gives each its colour, inner leaves stay duller. Meshes, sun maps and far pictures use the same.
+- `forest_boughs.cpp`: dry lower boughs on 23 kinds (at most 900 triangles on a tree near by, none beyond the middle level); `unfold` leads the bark once round the stem (it ran half way round and back, so that 69 stems were mirror images of themselves).
+
+Counted by `--count=1` at 960 x 540 with Ultra's trees (`--fullforest=2`), all passes of the forest without sun maps, triangles / pixels, without (`--woodparts=31`) and with shrubs and dead boughs:
+
+| place | without | with |
+|---|---|---|
+| among pines, a trunk before the eye (-62, 305) | 1,455,000 / 513,000 | 1,607,000 / 650,000 |
+| deep hardwoods (-300, 0) | 1,100,000 / 410,000 | 1,137,000 / 429,000 |
+| edge of the wood (-128, 330) | 1,077,000 / 694,000 | 1,173,000 / 757,000 |
+
+Bark reads one texel more (the mean of its picture, for the furrows). Not measured on the console.
+
 ## Open
 - Culling on the chip (`--gpucull=1`) made one good picture on a test machine, never one on a console; the processor's path is the default (about 1 ms on one core for the camera). When it is proven there, ask `scene::indirectWorks()`.
 - The last sun map holds up to 120,000 trees, each a solid diamond of 2 triangles (239,000 counted at (-300, 0), made in quarters). Map 2 holds far pictures only. Every map and the two lamps with shadows have lists of their own.

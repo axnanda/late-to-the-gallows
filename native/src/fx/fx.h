@@ -7,6 +7,7 @@ enum What : u32 { Muzzle, Tracer, Impact, Dust, Splinters, Sparks, Glass, Blood,
 struct Burst { What what; V3 at, dir{0, 1, 0}; f32 size = 1; u32 count = 0 /* 0 = as usual */; V4 color{}; u32 mat = 0; f32 seconds = 0; };
 void burst(const Burst& b); void tracer(V3 a, V3 b, f32 speed, V4 color);   // grains: how many of a look (looks.h) were born since the start, for tests
 u32 grains(u32 look);
+void heat(V3 at, f32 hot);   // hot air over the muzzle of the player's gun, 0..1: called every step as long as it is so
 struct Source { u32 v = 0; explicit operator bool() const { return v != 0; } }; Source source(const Burst& b, f32 perSecond); void move(Source s, V3 at, V3 dir, f32 strength = 1); void stop(Source s);   // fires, chimneys, exhausts. Smoke that goes on is ONE body in the wind (plume.h), lit by the nearest Flame source under it; color: share of light sent back, color.w how thick (1 = something burns)
 enum Mark : u32 { HoleWood, HoleMetal, HoleGlass, HoleEarth, HoleStone, BloodMark, Soot, Scratch, MudMark, Crack, Marks }; void jet(V3 at, V3 vel, bool dark /* oil and fuel */, f32 r /* metres */);   // one step of a stream out of a hole
 void mark(Mark m, V3 at, V3 normal, f32 size, Id on = {}, f32 turn = 0, f32 strength = 1);   // on: sticks to that body

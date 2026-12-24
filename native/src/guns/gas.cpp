@@ -20,7 +20,7 @@ void gasStep(f32 dt) {
     if (rig.shots != counted) { counted = rig.shots; push(*s); warm = std::min(1.4f, warm + clampf(.55f * std::sqrt(s->gram * s->pellets / 11), .16f, .9f)); due = .10f; if (s->cycle == Cycle::Self) portIn = .025f; cycled = false; }
     if (portIn >= 0 && (portIn -= dt) < 0) { portIn = -1; if (s->feed != Feed::Break && s->key != "revolver" && s->key != "six") breath(*s, 1); }
     if (rig.doing == Doing::Cycle && rig.done > .28f && !cycled && warm > .1f) { cycled = true; breath(*s, 1.2f); } if (rig.doing != Doing::Cycle) cycled = false;   // bolt, lever, pump: it comes when he opens
-    if (rig.raise < .5f) return; if (warm > .08f && (due -= dt) <= 0) { due = .042f; fx::burst({fx::Thread, guns_ask::muzzleNow(), rot(guns_ask::gunNow().q, {0, .5f, -.6f}), clampf(warm * 1.2f, .25f, 1)}); }
+    if (rig.raise < .5f) return; if (warm > .45f) fx::heat(guns_ask::muzzleNow(), (warm - .45f) * 1.4f); if (warm > .08f && (due -= dt) <= 0) { due = .042f; fx::burst({fx::Thread, guns_ask::muzzleNow(), rot(guns_ask::gunNow().q, {0, .5f, -.6f}), clampf(warm * 1.2f, .25f, 1)}); }
     warm = std::max(0.f, warm - dt * (.16f + .22f * warm));
 }
 }

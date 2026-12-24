@@ -7,6 +7,7 @@
 #include "../src/mind/crew.h"
 #include "../src/mind/lines.h"
 #include "../src/mission/mission.h"
+#include "../src/phys/phys.h"
 #include "../src/player/player.h"
 #include "../src/render/draw.h"
 #include <cstdio>
@@ -22,6 +23,7 @@ Man& who(const char* n) { for (auto& m : crew()) if (!strcmp(m.name, n)) return 
 bool said(const char* k) { return heard.count(k) > 0; }
 void sleep(Man& m) { grab(m.id, W.player); hurt(m.id, 0, 40, m.p, {1, 0, 0}, W.player); run(.1f); }
 void end() { pretend(nullptr); W = {}; }
+void before(Man& b, const Man& a, f32 far_) { for (int k = 0; k < 16; k++) { f32 w = .38f + k * TAU / 16; b.p = standAt(a.p + V3{std::cos(w), 0, std::sin(w)} * far_, .3f); b.yaw = yawTo(b.p, a.p); V3 e = b.p + V3{0, 1.6f, 0}; if (dist(flat(b.p), flat(a.p)) > 3.2f && phys::clear(e, a.p + V3{0, .5f, 0}, b.id, a.id) && forest::cover(e, a.p + V3{0, .4f, 0}) < .5f) return; } }   // a side from which he sees him: the place may lie behind a log
 void lookFor(V3 at) { tell({nodeOf(who("Dunphy").id)->id, Says::Noise, at, 5, .6f, W.time, {}}); tell({nodeOf(who("Brandt").id)->id, Says::Noise, at + V3{6, 0, 3}, 5, .6f, W.time, {}}); }
 }
 
@@ -34,10 +36,15 @@ TEST("crew: a door that stood shut is shut again, and the second one is told") {
     farm::openDoor((u32)n, 1, W.player); run(1); EXPECT(changes() >= 1); give(d, Task::Shut, D[(u32)n].at, {}, (u32)n); bool shut = false; for (int i = 0; i < 60 && !shut; i++) { run(1); shut = farm::doors()[(u32)n].goal < .5f; } EXPECT(shut); run(6); EXPECT(d.doing != Do::Errand); EXPECT(W.alarm == Alarm::Calm); printf("     %s:", D[(u32)n].name.c_str()); for (auto& h : heard) printf(" %s", h.c_str()); printf("\n"); farm::openDoor((u32)n2, 1, W.player); bool again = until(150, [] { return said("door.again"); }); printf("     the second, %s: %s\n", D[(u32)n2].name.c_str(), again ? "told" : "nobody passed"); end(); }
 TEST("crew: he sees by himself that a post is empty, asks, and tells it") {
     begin(); run(2); auto& a = who("Amsden"); sleep(a); EXPECT(a.down && a.alive); a.p = {600, land::height(600, -390), -390} /* carried away */; static bool went; went = until(150, [] { for (auto& m : crew()) if (m.doing == Do::Errand && brainOf(m).task == Task::Post) return true; return false; }); printf("     noticed after %.0f s\n", W.time); EXPECT(went); EXPECT(said("where.amsden")); bool told = until(40, [] { return said("post.empty"); }); EXPECT(told); end(); }
+TEST("crew: nobody stands in a stone, and the man at Split Rock looks over the slope") {
+    for (f32 hour : {16.6f, 21.f}) { begin(3, hour); run(1); u32 n = 0; for (auto& m : crew()) { if (!outside(m)) continue; auto h = phys::ray(m.p + V3{0, 7, 0}, m.p + V3{0, .5f, 0}, phys::World); bool in = h && h.mat == phys::Mat::Rock; n++; if (in) printf("     %s stands in a stone at (%.1f, %.1f), %.1f m of it above his feet\n", m.name, m.p.x, m.p.z, h.at.y - m.p.y); EXPECT(!in); }
+        auto& m = who("Moody"); u32 open = 0; for (int k = -3; k <= 3; k++) open += phys::clear(m.p + V3{0, 1.6f, 0}, m.p + V3{0, 1.6f, 0} + ahead(m.yaw + k * .25f) * 6, m.id); for (auto& w : crew()) if (w.job == (u8)Job::Watch && outside(w) && !brainOf(w).route) { V3 e = w.p + V3{0, 1.6f, 0}; u32 far_ = 0; for (int k = -3; k <= 3; k++) { V3 q = w.p + ahead(brainOf(w).postYaw + k * .3f) * 14; q.y = land::height(q.x, q.z) + 1.2f; far_ += forest::cover(e, q) < .3f; } printf("     %s sees 14 m far in %u of 7 directions\n", w.name, far_); EXPECT(far_ >= 3); }
+        printf("     %u men; Moody at (%.1f, %.1f) has %u of 7 ways open before him\n", n, m.p.x, m.p.z, open); EXPECT(n >= 4 && open >= 4); }
+    end(); }
 TEST("crew: a man who sleeps is woken by the first friend who sees him, and then he can tell") {
-    begin(); run(2); auto &a = who("Moody"), &b = who("Dunphy"); sleep(a); EXPECT(a.down && a.alive && a.blood >= 90); b.p = standAt(a.p + V3{5, 0, 2}, .3f); b.yaw = yawTo(b.p, a.p); bool up = until(25, [] { return !who("Moody").down; }); EXPECT(up); EXPECT(said("wake")); run(4); EXPECT(said("woke")); EXPECT(W.alarm >= Alarm::Ask); end(); }
+    begin(); run(2); auto &a = who("Moody"), &b = who("Dunphy"); sleep(a); EXPECT(a.down && a.alive && a.blood >= 90); before(b, a, 5.4f); bool up = until(25, [] { return !who("Moody").down; }); EXPECT(up); EXPECT(said("wake")); run(4); EXPECT(said("woke")); EXPECT(W.alarm >= Alarm::Ask); end(); }
 TEST("crew: a wound is bound before he is carried, and then it bleeds no more") {
-    begin(); run(2); auto &a = who("Moody"), &b = who("Dunphy"); hurt(a.id, 3, 60, a.p + V3{0, .9f, 0}, {1, 0, 0}, W.player); if (!a.down) hurt(a.id, 3, 60, a.p + V3{0, .9f, 0}, {1, 0, 0}, W.player); a.down = true; a.blood = 50; b.p = standAt(a.p + V3{4, 0, 2}, .3f); b.yaw = yawTo(b.p, a.p); bool ok = until(30, [] { return brainOf(who("Moody")).bound; }); EXPECT(ok || !a.alive); if (ok) { EXPECT(said("bind")); EXPECT(a.blood >= 60); bool carried = until(20, [] { for (auto& m : crew()) if (m.carries == who("Moody").id) return true; return who("Moody").inside; }); EXPECT(carried); } end(); }
+    begin(); run(2); auto &a = who("Moody"), &b = who("Dunphy"); hurt(a.id, 3, 60, a.p + V3{0, .9f, 0}, {1, 0, 0}, W.player); if (!a.down) hurt(a.id, 3, 60, a.p + V3{0, .9f, 0}, {1, 0, 0}, W.player); a.down = true; a.blood = 50; before(b, a, 4.5f); bool ok = until(30, [] { return brainOf(who("Moody")).bound; }); EXPECT(ok || !a.alive); if (ok) { EXPECT(said("bind")); EXPECT(a.blood >= 60); bool carried = until(20, [] { for (auto& m : crew()) if (m.carries == who("Moody").id) return true; return who("Moody").inside; }); EXPECT(carried); } end(); }
 TEST("crew: who has lost his nerve does not go alone; somebody comes with him") {
     begin(1, 18.2f); run(2); W.sunLux = 20; auto& d = who("Dunphy"); for (auto& m : crew()) m.nerve = 40; tell({nodeOf(d.id)->id, Says::Noise, standAt(d.p + V3{16, 0, -12}, .3f), 5, .6f, W.time, {}}); for (auto& m : crew()) if (&m != &d && dist(m.p, d.p) < 30) m.p = standAt(d.p + V3{45, 0, 5}, .3f); bool no = until(12, [] { return said("alone.no"); }); static u32 most; most = 0; if (no) until(20, [] { u32 n = 0; for (auto& m : crew()) n += m.doing == Do::Look; most = std::max(most, n); return n >= 2; }); printf("     refused %d, then %u went\n", no, most); EXPECT(no && most >= 2); end(); }
 TEST("crew: what you broke tells it what you want next, and two stand there") {

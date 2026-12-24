@@ -12,7 +12,7 @@ struct PaneDef { const char* piece; V3 at, n; V2 half; };              // a wind
 std::span<const DoorDef> doorsOf(Type t); std::span<const PaneDef> panesOf(Type t);
 constexpr u32 DOORS = 8; struct Dent { V3 at, dir; f32 depth, r; };
 struct Full {
-    Type type = Type::Van; const Spec* K = nullptr; dyn::State S; phys::Body body; bool asleep = false, gone = false; f32 still = 0; V3 told /* the speed physics was given */, last; f32 sinceCrash = 9;
+    Type type = Type::Van; const Spec* K = nullptr; dyn::State S; phys::Body body; bool asleep = false, gone = false; f32 still = 0; V3 told /* the speed physics was given */, last; f32 sinceCrash = 9; f32 rammed = 0 /* seconds left in which matter gives back the push of what broke: ram() has kept it already */; V3 spun /* the turning physics was given */;
     // orders for this step
     bool asked = false; f32 gas = 0, brake = 0, steer = 0, hand = 0; f32 wedge = 0; bool low = false; dyn::Route road; bool routed = false; f32 sees = 0; std::vector<dyn::Other> others; f32 horn = 0;
     f32 starting = 0; bool wantRun = false; u8 wipers = 0; f32 wiper = 0;

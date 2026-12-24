@@ -1,9 +1,11 @@
 """Guns, arsenal and kit: ../assets/models/guns-*.glb, ars-*.glb, kit.glb, gear_kit.glb -> model/gun/<id>, model/kit/<id>; their surfaces tex/gun/..., the shared fine grain tex/detail/<kind>.
 Gun space: -z to the muzzle, +y up, +x right, origin in the web of the firing hand. Points: muzzle, sight, front, eject, mag, butt, rail, barrel, grip.r, grip.l, palm.r (middle of the handle) and the old names."""
+import json, re, lf
 import numpy as np
 from PIL import Image
 from pathlib import Path
 from cooklib import *
+from guns.used import used, worn, rough as roughed
 # kind: tile in metres, relief, how far roughness follows the grain, how far colour follows; bare colour, metal, roughness   (order = number in the files)
 KINDS_ = [('steel', .060, .30, .28, .10), ('park', .040, .42, .16, .20), ('anod', .034, .34, .18, .16), ('poly', .026, .62, .20, .22), ('wood', .190, .55, .30, .85), ('rubber', .034, .60, .16, .24), ('web', .036, .95, .10, .60), ('tape', .050, .85, .14, .45), ('leather', .070, .85, .34, .55), ('check', .024, .95, .25, .55), ('stipple', .040, .85, .20, .35), ('cast', .060, .50, .22, .22), ('hull', .028, .90, .20, .25), ('plain', .060, .30, .30, .10)]
 def details(out, A):
@@ -35,23 +37,32 @@ def special(n):
     for k in sorted(SPECIAL, key=len, reverse=True):
         if n.startswith(k): return material(k, **SPECIAL[k])
 PAINTED = {'bolt': (4096, 2048), 'pistol': (2048, 2048)}   # by the hand of a painter, in full size (tools/guns/fine_found.py): colour, the other two; the fine grain that the small pictures of the others need would only lie over it like sand
-def textured(out, g, name, mt, pre='gun/', most=2048):
+def textured(out, g, name, mt, pre='gun/', most=2048, nets=()):
     """a material with pictures of its own: the glb's colour, normal and occlusion-roughness-metal. Named by what is on them, so what several guns share is there once. 2,600 dots to a metre are enough at 30 cm"""
     p = mt.get('pbrMetallicRoughness', {}); kw = {}; nor = None; mpu = mt.get('extras', {}).get('mpu', .6)
+    old = None
+    if nets and name not in PAINTED and mpu > .1 and all(k in p for k in ('baseColorTexture', 'metallicRoughnessTexture')) and 'normalTexture' in mt:    # what came flat and new gets its years
+        arm_ = load(g.picture(p['metallicRoughnessTexture']['index'])); nn = load(g.picture(mt['normalTexture']['index'])); q = nn.shape[1]; nn = np.asarray(Image.fromarray(nn).resize((q, q), Image.BICUBIC)) if nn.shape[0] == nn.shape[1] else None
+        if nn is not None: old = used(nets, nn, name not in ('auto12', 'fifty'), mpu, int(hashlib.sha1(nn.tobytes()).hexdigest()[:6], 16))
+    fit = lambda x, s_: np.asarray(Image.fromarray(x.astype(np.float32)).resize((s_[1], s_[0]), Image.BILINEAR))
     def put(tex, kind, half=0, **k):
-        im = g.picture(tex['index']); a = load(im); n = pre + 'p' + hashlib.sha1(a.tobytes()).hexdigest()[:10]; fine_ = PAINTED.get(name) if pre == 'gun/' and mpu > .3 else None; s = min(fine_[kind != 'color'] if fine_ else most if kind == 'color' else 1024, power2(max(a.shape[:2]))) >> half
+        im = g.picture(tex['index']); a = load(im)
+        if old is not None and kind == 'normal': a = old[3]
+        if old is not None and kind == 'color' and a.shape[0] < old[0].shape[0]: a = np.asarray(Image.fromarray(a).resize(old[0].shape[::-1], Image.BICUBIC))
+        if old is not None and kind == 'surf': a = a.copy(); o_ = [fit(x, a.shape) for x in old[:3]]; m_ = a[..., 2] / 255. * p.get('metallicFactor', 1.); f_ = p.get('roughnessFactor', 1.); a[..., 1] = np.clip(roughed(a[..., 1] / 255. * f_, m_, *o_) / max(f_, .05), 0, 1) * 255 + .5; a[..., 0] = a[..., 0] * (1 - .35 * o_[1])
+        n = pre + 'p' + hashlib.sha1((old[0].tobytes() if old is not None and kind == 'color' else b'') + a.tobytes()).hexdigest()[:10]; fine_ = PAINTED.get(name) if pre == 'gun/' and mpu > .3 else None; s = min(fine_[kind != 'color'] if fine_ else most if kind == 'color' else 1024, power2(max(a.shape[:2]))) >> half
         if 'mpu' in mt.get('extras', {}) and not fine_: s = min(s, max(256, 1 << int(np.ceil(np.log2(mpu * 2300)))) >> half)
         w, h = (s, max(4, s * power2(a.shape[0]) // power2(a.shape[1]))) if a.shape[1] >= a.shape[0] else (max(4, s * power2(a.shape[1]) // power2(a.shape[0])), s)
         if kind == 'surf': a = a.copy(); a[..., 3] = 255
         if kind == 'color':                                                                          # nothing real is as black as these pictures: polymer and black oxide give back 2 to 4 of 100, worn steel far more; a dark metal in these pictures is anodised or blued: 4 to 7 of 100, else a sight in the sun is pale grey
-            me = load(g.picture(p['metallicRoughnessTexture']['index']))[..., 2] / 255. if 'metallicRoughnessTexture' in p else np.zeros(a.shape[:2]); me = np.asarray(Image.fromarray((me * 255).astype('u1')).resize((a.shape[1], a.shape[0]), Image.BILINEAR)) / 255. * p.get('metallicFactor', 1.); l = a[..., :3] / 255.; l = np.where(l <= .04045, l / 12.92, ((l + .055) / 1.055) ** 2.4); dark = np.clip((.34 - l.max(2)) / .22, 0, 1); l = l * (1 - .55 * me * dark)[..., None]; fl = (.018 + (.075 - .045 * dark) * me)[..., None]; l = fl + l * (1 - fl); a = a.copy(); a[..., :3] = np.clip(np.where(l <= .0031308, l * 12.92, 1.055 * l ** (1 / 2.4) - .055), 0, 1) * 255 + .5
+            me = load(g.picture(p['metallicRoughnessTexture']['index']))[..., 2] / 255. if 'metallicRoughnessTexture' in p else np.zeros(a.shape[:2]); me = np.asarray(Image.fromarray((me * 255).astype('u1')).resize((a.shape[1], a.shape[0]), Image.BILINEAR)) / 255. * p.get('metallicFactor', 1.); l = a[..., :3] / 255.; l = np.where(l <= .04045, l / 12.92, ((l + .055) / 1.055) ** 2.4); dark = np.clip((.34 - l.max(2)) / .22, 0, 1); l = l * (1 - .55 * me * dark)[..., None]; fl = (.018 + (.075 - .045 * dark) * me)[..., None]; l = fl + l * (1 - fl); l = l if old is None else worn(l, me, *(fit(x, me.shape) for x in old[:3])); a = a.copy(); a[..., :3] = np.clip(np.where(l <= .0031308, l * 12.92, 1.055 * l ** (1 / 2.4) - .055), 0, 1) * 255 + .5
         return texture(out, n + '_' + kind[0], a, kind, size=(w, h), **k), a
     if 'normalTexture' in mt: kw['normal'], nor = put(mt['normalTexture'], 'normal')
     if 'baseColorTexture' in p: kw['color'], _ = put(p['baseColorTexture'], 'color')
     metal = p.get('metallicFactor', 1.); rough = p.get('roughnessFactor', 1.); grey = metal
     if 'metallicRoughnessTexture' in p: kw['surf'], o = put(p['metallicRoughnessTexture'], 'surf', 0, normals=nor); grey = float(o[..., 2].mean()) / 255
     if pre == 'gun/' and name in PAINTED and mpu > .3: return material(f'{pre}{name}{g.materials.index(mt)}', tint=(*p.get('baseColorFactor', (1, 1, 1, 1))[:3], 1), rough=rough, metal=metal, bump=1., **kw)
-    d, scale, bump = ('steel', 19., .24) if grey > .5 else ('poly', 29.4, .40)
+    d, scale, bump = ('steel', 38., 0) if grey > .5 else ('poly', 66., 0)   # finer than it was: the dots of real blasted steel and polymer are tenths of a millimetre; three times as large they made leather of it
     return material(f'{pre}{name}{g.materials.index(mt)}', tint=(*p.get('baseColorFactor', (1, 1, 1, 1))[:3], 1), rough=rough, metal=metal, detail='detail/' + d, detailScale=mpu * scale, bump=1., flags=DETAIL, **kw)
 POINTS = {'grip': 'grip.r', 'fore': 'grip.l', 'mag_s': 'mag', 'charge_s': 'charge'}
 def model(out, g, name, nodes, target, inv=None, lods=(1, .45, .16, .05)):
@@ -63,6 +74,13 @@ def model(out, g, name, nodes, target, inv=None, lods=(1, .45, .16, .05)):
             if o.parent < 0 or byI[o.parent] not in nodes: return None
             o = byI[o.parent]
         return None
+    def nets_(k):
+        r = []
+        for o in nodes:
+            if o.mesh is not None:
+                for d in g.prims(o):
+                    if d['matId'] == k and 'uv' in d: q, n_ = transform(inv @ o.world, d['pos'], d.get('nrm', normals_of(d['pos'], d['idx']))); r.append((q, n_, np.asarray(d['uv'], float), np.asarray(d['idx']).astype(int)))
+        return r
     for o in nodes:
         if o.mesh is None: continue
         h = home(o); W = inv @ o.world; pc = 0
@@ -79,7 +97,7 @@ def model(out, g, name, nodes, target, inv=None, lods=(1, .45, .16, .05)):
                 own(None, m, pc, d, mt, sky); continue
             k = d['matId']
             if k is None: mm = material('plain', tint=(.2, .2, .2, 1), rough=.6)
-            else: mm = mats.get(k) or mats.setdefault(k, textured(out, g, name, mt, target.split('/')[0] + '/', 1024 if target.startswith('kit/') or name not in FINE else 2048))
+            else: mm = mats.get(k) or mats.setdefault(k, textured(out, g, name, mt, target.split('/')[0] + '/', 1024 if target.startswith('kit/') or name not in FINE else 2048, nets_(k) if target.startswith('gun/') else ()))
             m.add(d['pos'], d['nrm'], d.get('uv'), d['idx'], mm, pc)
     for o in nodes:
         if o.mesh is not None: continue
@@ -91,7 +109,7 @@ def model(out, g, name, nodes, target, inv=None, lods=(1, .45, .16, .05)):
     for n in ('grip.r', 'muzzle', 'sight'):
         if target.startswith('gun/') and n not in P_: m.point(n, trs((0, 0, 0) if n == 'grip.r' else (0, .04, -.3 if n == 'muzzle' else 0)))
     size = np.concatenate([n['pos'] for n in m.nets]); m.occlusion(reach=float(np.clip(np.linalg.norm(size.max(0) - size.min(0)) * .12, .015, .15)), rays=40, power=.8); return m.write(out, lods)
-FINE = {'m4', 'bolt', 'pistol', 'dmr', 'pump', 'lever', 'revolver', 'hush'}                                # held a hand's width from the eye all evening: pictures of 2048; all others 1024
+FINE = {'m4', 'bolt', 'pistol', 'dmr', 'pump', 'lever', 'revolver', 'hush', 'belt'}                                # held a hand's width from the eye all evening: pictures of 2048; all others 1024
 BYMAT = {'deckscreen': 'x_deck', 'lens': 'x_lens', 'led': 'x_led', 'map': 'x_paper', 'jar': 'x_jar', 'visorlens': 'x_visor'}
 OLD_ = ['map', 'binos', 'mud', 'flare', 'flare1', 'radio_scrap', 'visor', 'drone', 'deck', 'jammer', 'ghillie', 'suit', 'ammo20']
 def jobs(A): return ['details', *sorted(p.name for p in (A / 'models').glob('guns-*.glb') if 'lite' not in p.name), *sorted(p.name for p in (A / 'models').glob('ars-*.glb')), 'kit.glb', 'gear_kit.glb']
@@ -99,7 +117,7 @@ def one(job, out, assets, data):
     A = Path(assets); r = []
     if job == 'details': details(out, A); return r
     g = glb(A / 'models' / job)
-    if job.startswith(('guns-', 'ars-')): i = job.split('-', 1)[1][:-4]; r.append(model(out, g, i, g.nodes, 'gun/' + i))
+    if job.startswith(('guns-', 'ars-')): i = job.split('-', 1)[1][:-4]; r.append(model(out, g, i, g.nodes, 'gun/' + i)); must = {b for a, b in re.findall(r'\{"(\w+)", "(\w+)", \{', Path(__file__).with_name('..').joinpath('src/guns/parts.cpp').read_text().split('works')[1]) if a == i} & {o.name.split(':')[-1] for o in g.nodes if o.mesh is not None}; got = {p_['name'] for p_ in json.loads(lf.read_model(Path(out) / f'model/gun/{i}.lfm').get('PIEC', '[]'))}; assert must <= got, f'{i}: {must - got} should move (src/guns/parts.cpp) but is lost in the body'
     elif job == 'kit.glb':
         by = {}
         for o in g.nodes:

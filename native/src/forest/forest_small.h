@@ -5,6 +5,8 @@ namespace forest {
 struct Kind { f32 H, lo, R, r; u32 low; u32 lod[3][4]; }; static_assert(sizeof(Kind) == 68);   // a shape: height, crown base, crown and stem radius; per level first corner and count of what is solid, then of what is cut out by a picture
 constexpr u32 FIRST_GROWN = 73;                                        // shapes made while loading (forest_grown.cpp), after those of data/forest-mesh.bin
 enum Grown : u32 { HayTall, HayLow, Turf, Goldenrod, Sedge, HeapA, HeapB, HeapC, NeedleHeap, MossHeap, BeechSprout, MapleSprout, OakSprout, Hobble, BranchA, BranchB, GROWN };
+u32 unfold(std::vector<Kind>& kinds, std::vector<u8>& corners, std::vector<u32>& order);   // bark runs once round a stem, not half way and back
+void deadBoughs(std::vector<Kind>& kinds, std::vector<u8>& corners, std::vector<u32>& order);   // dry lower boughs on the stems of living trees (forest_boughs.cpp)
 void grown(std::vector<Kind>& kinds, std::vector<u8>& corners, std::vector<u32>& order);
 // Shrubs (forest_brush.cpp): shapes made while loading like the grown ones, but placed once like the trees and drawn with them, to 170 m
 enum Brush : u32 { BlueTall, BlueLow, Witch, HobbleWide, Juniper, Canes, Meadowsweet, BeechClump, HemlockBush, Winterberry, BareBrush, OakScrub, MapleBrush, SpruceBush, BRUSH };

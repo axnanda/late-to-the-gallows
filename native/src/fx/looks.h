@@ -44,9 +44,9 @@ inline const Look looks[Looks] = {
     /* MetalBit   */ {.6f, 9.8f, .02f, .35f, .012f, .012f, 1, 1, 0, .9f, 0, Hard | Rest, {.42f, .42f, .43f}, 0, 5, .8f, .7f, 4, .5f, 26, .01f, 0, 0, 1, 1, .6f, Chip, 0, 0, 0},
     // what every shot leaves: the jet that is thrown out ahead, the cloud that stays and drifts, the breath out of the port, the thread that rises from a warm barrel; and the dust of a hit, made to be seen from fifty metres
     /* GasJet     */ {6.0f, 0, .4f, -1, .05f, .85f, .45f, .44f, .008f, .10f, Puff, Once, {.64f, .64f, .65f}, 0, 14, .85f, .34f, .62f, .4f, 1.6f, .01f, 0, .7f, 1.6f, 1, .2f, 0, 0, .12f, 0},
-    /* GasCloud   */ {2.0f, 0, .7f, -1, .10f, 1.25f, .55f, .27f, .02f, .18f, Puff, Once, {.64f, .65f, .67f}, 0, 2.6f, .9f, 1.05f, 3.4f, .4f, .7f, .06f, 0, .75f, 1.3f, 1, .25f, 0, 0, .10f, 0},
+    /* GasCloud   */ {2.0f, 0, .7f, -1, .10f, 1.25f, .55f, .24f, .02f, .18f, Puff, Once, {.64f, .65f, .67f}, 0, 2.6f, .9f, 1.05f, 3.4f, .4f, .7f, .06f, 0, .75f, 1.3f, 1, .25f, 0, 0, .10f, 0},
     /* PortGas    */ {5, 0, .5f, -1, .025f, .42f, .5f, .45f, .01f, .15f, Puff, Once, {.66f, .66f, .67f}, 0, 2.6f, .7f, .35f, .9f, .3f, 1.4f, .006f, 0, .35f, 2, 1, .2f, 0, 0, .25f, 0},
-    /* Wisp       */ {3, 0, .8f, -1, .010f, .16f, .7f, .34f, .04f, .15f, Puff, Once, {.68f, .69f, .71f}, 0, .12f, .6f, .5f, 1.5f, .3f, .9f, .002f, 0, .28f, 3.2f, 1, .25f, 0, 0, .45f, 0},
+    /* Wisp       */ {3, 0, .8f, -1, .010f, .16f, .7f, 0.50f, .04f, .15f, Puff, Once, {.68f, .69f, .71f}, 0, .12f, .6f, .5f, 1.5f, .3f, .9f, .002f, 0, .28f, 3.2f, 1, .25f, 0, 0, .45f, 0},
     /* HitDust    */ {2.2f, 0, .75f, -1, .16f, 1.9f, .42f, .62f, .01f, .15f, Puff, Once, {.36f, .31f, .24f}, 0, 3.4f, .7f, .45f, 2.2f, .35f, .5f, .05f, 0, .4f, .8f, 1, .3f, 0, 0, .05f, .08f},
 };
 }

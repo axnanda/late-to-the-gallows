@@ -32,9 +32,12 @@ void input() {
 // ---- pointing
 static f32 reachOf(u32 l, V3 from) { u32 f = far_(link(l)); f32 far0 = 120, leaf = 60; if (f == g.mast) far0 = 420, leaf = 300; else if (auto* m = robots::find(node(f).body); m && m->type == robots::Type::Bird) far0 = 420, leaf = 300; return through(from, pointAt(l), far0, leaf); }
 static void point() {
-    d.near_.clear(); Pose e = d.wedged ? d.wedge : player::eyes(); V3 dir = d.wedged ? rot(d.wedge.q, {0, 0, -1}) : player::aimDir(); auto& ls = mind::links(); u32 n = (u32)ls.size(), best = NONE, rays = 0; f32 bestA = 9; static f32 ang[MaxLinks];
-    for (u32 i = 0; i < n && i < MaxLinks; i++) { ang[i] = 9; if (!canPoint(i)) { ex(i).reach = 0; continue; } V3 to = pointAt(i) - e.p; f32 m = len(to); if (m > 430 || m < .3f) continue; f32 a = std::acos(clampf(dot(to, dir) / m, -1, 1)); if (a > .36f) continue; ang[i] = a; if (rays < 4 && (i + (u32)(W.time * 60)) % 4 == 0) ex(i).reach = reachOf(i, e.p), rays++; if (ex(i).reach > .02f && d.near_.size() < 16) d.near_.push_back(i); }
-    std::sort(d.near_.begin(), d.near_.end(), [&](u32 a, u32 b) { return ang[a] != ang[b] ? ang[a] < ang[b] : a < b; });
+    d.near_.clear(); Pose e = d.wedged ? d.wedge : player::eyes(); V3 dir = d.wedged ? rot(d.wedge.q, {0, 0, -1}) : player::aimDir(); auto& ls = mind::links(); u32 n = (u32)ls.size(), best = NONE, first = NONE, nc = 0; f32 bestA = 9; static f32 ang[MaxLinks]; static u16 cand[MaxLinks];
+    for (u32 i = 0; i < n && i < MaxLinks; i++) { ang[i] = 9; if (!canPoint(i)) { ex(i).reach = 0; continue; } V3 to = pointAt(i) - e.p; f32 m = len(to); if (m > 430 || m < .3f) continue; f32 a = std::acos(clampf(dot(to, dir) / m, -1, 1)); if (a > .36f) continue; ang[i] = a; cand[nc++] = (u16)i; if (first == NONE || a < ang[first]) first = i; }
+    // Whether radio gets there costs a ray, so four a step, and all in view take turns (in the direction of the farm there are dozens); what he points at is asked in every step.
+    if (nc) { u32 at = (u32)(W.time * 60 + .5) * 4 % nc; for (u32 j = 0; j < 4 && j < nc; j++) { u32 i = cand[(at + j) % nc]; if (i != first) ex(i).reach = reachOf(i, e.p); } ex(first).reach = reachOf(first, e.p); }
+    for (u32 j = 0; j < nc; j++) if (ex(cand[j]).reach > .02f) d.near_.push_back(cand[j]);
+    std::sort(d.near_.begin(), d.near_.end(), [&](u32 a, u32 b) { return ang[a] != ang[b] ? ang[a] < ang[b] : a < b; }); if (d.near_.size() > 16) d.near_.resize(16);
     if (k.strike.pressed && d.near_.size() > 1) { u32 at = 0; while (at < d.near_.size() && d.near_[at] != d.link) at++; u32 nx = d.near_[(at + 1) % d.near_.size()]; if (ang[nx] < .21f) { d.link = nx; d.lock = .5f; d.listen = 0; skip = nx; } }
     for (u32 i : d.near_) { f32 a = ang[i]; if (i == d.link) a -= .05f; if (i == skip) a -= .06f; if (link(i).beads.size() && !ex(i).bait) a -= .012f; if (a < bestA) bestA = a, best = i; }
     f32 hold = d.link != NONE && d.link < n ? ang[d.link] : 9; bool ok = d.link != NONE && canPoint(d.link) && ex(d.link).reach > .01f && hold < (d.lock >= 1 ? .15f : .13f) && !(best != NONE && best != d.link && best != skip && d.lock >= 1 && !d.holding && ang[best] < .06f && hold > .09f);
