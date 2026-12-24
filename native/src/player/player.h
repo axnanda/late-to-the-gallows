@@ -23,6 +23,7 @@ const Build& build(); void setBuild(const Build& b);
 // what others can sense of him now (senses in mind/ read only this)
 struct Signs { f32 visible /* 0..1 of 90 m, against what is behind him, before distance and leaves */; f32 heatC /* above the air, as seen from above and the side: 20 = a dry man in a coat; mud and foil included */; f32 loud /* metres, now */; f32 smell /* 1 = 80 m downwind */; f32 radio /* 0..10 */; bool lamp, face, weapon; V3 at, head; f32 height; }; const Signs& signs();
 // hands: what E or X would do now
+std::string_view throwAct(f32 power, bool low) /* the arm for a throw: far, middle, short, from below */; f32 throwWait(f32 power, bool low) /* seconds until it leaves the fingers */;   // acts_body.cpp
 struct Offer { std::string verb, what; Id on; V3 at; f32 seconds /* of work with busy hands; walking away breaks it off */; u32 code; }; const std::vector<Offer>& offers();   // up to four, first = tap
 void offer(const Offer& o, void (*act)(const Offer&));                // any part offers what is near, every step anew. Same `on` offered by two parts: both stay, the player's own generic ones give way
 const char* diedOf() /* one line for the card at the end, "" while he lives */; i32 chosen();                                                          // while X is held: which of the offers is marked (-1 = the list is not open)

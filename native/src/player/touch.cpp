@@ -1,6 +1,6 @@
 // What his hands touch while they do not lie on a gun: rungs, the edge he climbs over, a wall beside him, wet branches, a door, the thing he works on, his own wounds, the water he swims in. And what stays on them: earth, blood, wet, cold.
 // It asks the world for at most three rays every tenth of a second, changes nothing in the world and hands its wishes to people::reach(). A hand never jumps: place, turn and weight each ease.
-#include "motion.h"
+#include "acts.h"
 #include "../anim/people.h"
 #include "../farm/farm.h"
 #include "../hack/hack.h"
@@ -8,7 +8,7 @@
 namespace player {
 using people::Stains;
 namespace {
-struct Wish { f32 k = 0; V3 p, palm, along; anim::Grip grip = anim::Grip::Rest; f32 fast = 12; };
+using Wish = Lay;
 struct Side { f32 k = 0; V3 p /* before him: his own feet and yaw */, palm{0, -1, 0}, along{0, 0, -1}; anim::Grip grip = anim::Grip::Rest; V3 wall, wallN; f32 wallK = 0; bool wallOn = false; };
 Side sd[2]; f32 rayT = 0, branch = 0, branchT = 0, trip = 0; f64 last = 0; Stains st; f32 handWet = 0;
 const V3 UP{0, 1, 0};
@@ -27,6 +27,7 @@ void onRungs(Wish* w) {
 }
 // ---- over a wall or up on something: both palms on the edge, then the body goes past them
 void onEdge(Wish* w) {
+    if (layEdge(w)) return;   // the edge that is there (acts_body.cpp); without one, the place where it should be
     const Over& o = L.over; const V3 r = cross(o.dir, UP); const f32 span = dist(flat(o.from), flat(o.to)), in_ = std::min(o.up > 1.2f ? .42f : .5f, span * .5f), k = smooth(.02f, .14f, o.k) * (1 - smooth(o.hop ? .62f : .70f, o.hop ? .80f : .92f, o.k)); if (o.up < .35f) return;
     for (int h = 0; h < 2; h++) { const f32 m = h ? 1.f : -1.f; if (o.hop && o.up < 1.1f && h != (who.left ? 1 : 0)) { V3 a = L.p + UP * 1.15f + o.dir * .25f + r * (m * .38f); w[h] = {k * .7f, a, -UP, norm(o.dir + r * (m * .4f)), anim::Grip::Open, 10}; continue; }   // a low rail: one hand is enough, the other keeps the balance
         V3 a = o.from + o.dir * in_ + r * (m * .21f); a.y = o.top + .022f; w[h] = {k, a, norm(-UP + o.dir * .12f), norm(o.dir + r * (-m * .28f)), o.up > 1.2f && o.k < .35f ? anim::Grip::Claw : anim::Grip::Flat, 20}; }
@@ -110,7 +111,7 @@ void touchShow(u32 him, f32 yaw, bool gun) {
     const f32 dt = clampf(f32(W.time - last), 0, .1f); last = W.time; if (dt > 0) soils(dt); people::stain(him, st); if (S.dead) return;
     Wish w[2]; bool seek = (rayT -= dt) <= 0; if (seek) rayT = .1f; const bool hold = S.held || S.asDead || hack::deck().hand || carrying() || acting() /* acts.cpp has them */ || (!gun && armsWork() > .35f && L.mode == Mode::Walk && L.tripT <= 0);
     if (hold) {} else if (L.mode == Mode::Climb) onRungs(w); else if (L.mode == Mode::Over) onEdge(w); else if (L.mode == Mode::Swim) swims(w, yaw); else if (tending()) tends(w, yaw);
-    else if (!S.down) { Wish a[2]; alongWalls(w, yaw, gun, dt, seek); auto over = [&] { for (int h = 0; h < 2; h++) { if (a[h].k > w[h].k) w[h] = a[h]; a[h] = {}; } }; throughBrush(a, yaw, gun, dt); over(); if (!gun) { catches(a, yaw, dt); over(); } works(a, yaw, gun); over(); const bool full = people::busyHand(him) > .1f; if (full) w[who.left ? 1 : 0].k *= L.mode == Mode::Walk ? 0.f : 1.f; if (!gun && !full && S.shake < .4f && std::max(w[0].k, w[1].k) < .05f) habits(w, yaw, dt); else { hb.still = 0; hb.what = 0; } }
+    else if (!S.down) { Wish a[2]; alongWalls(w, yaw, gun, dt, seek); auto over = [&] { for (int h = 0; h < 2; h++) { if (a[h].k > w[h].k) w[h] = a[h]; a[h] = {}; } }; throughBrush(a, yaw, gun, dt); over(); if (!gun) { catches(a, yaw, dt); over(); } layGround(a, yaw, gun, dt); over(); layCrawl(a, yaw, gun, dt); over(); layWade(a, yaw, gun, dt); over(); works(a, yaw, gun); over(); const bool full = people::busyHand(him) > .1f; if (full) w[who.left ? 1 : 0].k *= L.mode == Mode::Walk ? 0.f : 1.f; if (!gun && !full && S.shake < .4f && std::max(w[0].k, w[1].k) < .05f) habits(w, yaw, dt); else { hb.still = 0; hb.what = 0; } }
     if (S.inCar) return; const Pose home{L.p, axisAngle(UP, yaw)}, back = inverse(home);
     for (int h = 0; h < 2; h++) {
         Side& s = sd[h]; const Wish& q = w[h]; const bool on = q.k > .01f; s.k = ease(s.k, on ? q.k : 0, on ? std::max(9.f, q.fast * .8f) : 8.f, dt); if (s.k < .012f && !on) { s.k = 0; people::reach(him, h, L.p, {}, 0); continue; }

@@ -1,11 +1,15 @@
 // The buildings of src/farm become frames here: every board a node, in farm's own order, so the number of a node is the number of the part. Farm keeps the picture and the bodies while they stand; what breaks is taken out there.
 // Also what only the farm has: the mast on its guy wires, cables in a blast, crates and drums that move as a whole.
 #include "frame.h"
+#include "bits.h"
 #include "../cars/cars.h"
 #include "../farm/farm.h"
 #include "../fx/fx.h"
 #include "../land/land.h"
+#include "../mind/mind.h"
 #include "../platform/platform.h"
+#include "../player/player.h"
+#include "../snd/snd.h"
 namespace matter {
 bool withFarm = true;
 static std::array<std::array<f32, 2>, 64> hingeHurt;                      // and its two hinges
@@ -40,12 +44,33 @@ void farmPlace() {
 }
 void farmRemove(u32 part) { farm::remove(part); }
 u32 farmLook(u32 part) { return farm::look(part); }
+// The whole leaf as one piece, as it stands now. hang: the point it still hangs on, null = it falls or flies
+static bool leafOff(u32 d, const V3* hang, V3 push) {
+    auto& q = farm::doors()[d]; if (q.gone || q.slides) return false; auto& P = farm::parts(); auto& S = farm::structures()[q.structure]; u32 one = NONE; f32 best = 1e9f; for (u32 i = S.firstPart; i < S.firstPart + S.parts; i++) if ((P[i].flags & farm::Leaf) && !(P[i].flags & farm::Gone)) if (f32 k = dist2(P[i].at, q.at); k < best) best = k, one = i; if (one == NONE || best > 4) return false;
+    static std::vector<u32> leaf; static std::vector<Pose> where; leaf.clear(); where.clear(); Pose turn = farm::frameOf(one) * inverse(Pose{q.hinge, S.at.q}); u32 chunk = P[one].chunk; for (u32 i = S.firstPart; i < S.firstPart + S.parts; i++) if (P[i].chunk == chunk && !(P[i].flags & farm::Gone) && partThere(i)) { leaf.push_back(i); where.push_back(turn * partPose(i)); } if (leaf.empty()) return false; frameUnhinge(leaf, where, hang, push); return true;
+}
+// the wood round the lock: the post splits and the plate comes out with a piece of it
+static void jambSplits(const farm::Door& q, V3 edge, V3 dir, f32 joule, Id by) {
+    static std::vector<u32> l; partsNearList(edge, .20f, l); u32 n = 0; for (u32 i : l) { if (n >= 2) break; Mat m = partMat(i); if (i < farm::parts().size() && (farm::parts()[i].flags & farm::Leaf)) continue; if (m != Mat::Wood && m != Mat::Board) continue; V3 h = partHalf(i); if (std::max({h.x, h.y, h.z}) > 1.6f || std::min({h.x, h.y, h.z}) > .03f) continue; hitPart(i, edge, dir, joule, by, false); n++; }
+    bitsOut(Bit::Long, edge, dir, 3, 6, {.03f, .15f, .03f}); bitsOut(Bit::Splinter, edge, dir, 4, 16, {.03f, .18f, .03f}); bitsOut(Bit::Tin, edge, dir, 3, 2, {.02f, .02f, .02f}, {}, .5f); (void)q;
+}
 // Doors: the lock sits at the free edge, at the height of a hand. Shots into it or one hard blow tear it out, and the leaf swings. A blast near throws leaves open.
 static void doorBlow(u32 d, f32 joule, bool onLock, Id by) {
     if (d >= farm::doors().size() || d >= lockHurt.size()) return; auto& q = farm::doors()[d]; if (q.gone || q.wedged) return; V3 edge = q.at * 2.f - q.hinge; edge.y = q.at.y;
-    if (q.locked) { if (!onLock && joule < 900) return; lockHurt[d] += joule * (onLock ? 1.f : .35f); if (lockHurt[d] < 2600) return; farm::lockDoor(d, false); fx::burst({fx::Sparks, edge, {0, 1, 0}, .7f}); fx::burst({fx::Splinters, edge, {0, .4f, 0}, .5f}); ev::send(Noise{by, edge, 60, Noise::Metal}); }
+    V3 dir = norm(flat(q.at - player::me().p), q.out); if (q.locked) { if (!onLock && joule < 900) return; lockHurt[d] += joule * (onLock ? 1.f : .35f); if (lockHurt[d] < 2600) { bitsOut(Bit::Splinter, edge, {0, .4f, 0}, 1.5f, 5, {.02f, .08f, .02f}); return; } farm::lockDoor(d, false); fx::burst({fx::Sparks, edge, {0, 1, 0}, .7f}); fx::burst({fx::Splinters, edge, {0, .4f, 0}, .9f}); ev::send(Noise{by, edge, 60, Noise::Metal}); jambSplits(q, edge, dir, 900 + joule * .4f, by); wreck({Wreck::Crack, edge, {.1f, .4f, .1f}, dir, (u32)Mat::Wood, 9, 0, by}); }
     else if (joule < 400) return;
     if (q.open < .1f) farm::openDoor(d, onLock ? .16f : clampf(joule / 5000, .2f, 1), by, 2.2f);
+}
+// A boot against the lock. Three or four good kicks for a locked door, and everybody hears them; one that is only shut flies open and knocks down who stands behind it
+static f64 kickedAt = -9; static constexpr u32 KickCode = 0x4b1c;
+static void kick(const player::Offer& o) {
+    u32 d = o.on.v & 0xffff; if (d >= farm::doors().size() || W.time - kickedAt < .55) return; kickedAt = W.time; auto& q = farm::doors()[d]; if (q.gone || q.slides) return; auto& me = player::me(); V3 dir = norm(flat(q.at - me.p), q.out), edge = q.at * 2.f - q.hinge; edge.y = q.at.y; f32 J = 1000 * clampf(.6f + me.strength * .005f, .5f, 1.1f); const bool was = q.locked;
+    ev::send(Noise{W.player, q.at, was ? 110.f : 70.f, Noise::Wood}); snd::Play p; p.at = q.at; p.vary = .08f; p.gain = 1.1f; p.pitch = .85f; snd::play("body_l", p); p.gain = .8f; p.pitch = 1; snd::play("wood_l", p); player::kick(.022f, .006f * (R.chance(.5f) ? 1.f : -1.f), .6f); plat::rumble({.8f, .4f, 0, 0}); farm::jolt(q.at + V3{0, 1, 0}, dir * 1.4f, 4); fx::burst({fx::Dust, q.at, -dir, .6f, 0, {}, (u32)Mat::Wood});
+    if (q.wedged) { lockHurt[d] += J * .5f; if (lockHurt[d] > 3200) { farm::wedgeDoor(d, false); lockHurt[d] = 0; } return; } doorBlow(d, J, true, W.player); if (farm::doors()[d].locked) return; if (was && R.chance(.35f)) { V3 hang{q.hinge.x, q.at.y - q.height * .38f, q.hinge.z}; if (leafOff(d, &hang, dir * 2.2f)) return; }
+    farm::openDoor(d, 1, W.player, 5); for (auto& m : mind::men()) if (m.alive && std::fabs(m.p.y - me.p.y) < 1.2f && dist2(flat(m.p - q.at - dir * .45f), {}) < sq(.75f)) mind::hurt(m.id, -1, 140, m.p + V3{0, 1.2f, 0}, dir, W.player);
+}
+void kickOffer() {
+    if (!linked_) return; auto& me = player::me(); if (me.inCar || me.dead) return; i32 i = farm::doorNear(me.p, 1.45f); if (i < 0) return; auto& q = farm::doors()[(size_t)i]; if (q.gone || q.slides || q.goal > .3f || (!q.locked && !q.wedged && len(flat(me.v)) < 1.8f)) return; V3 at = q.at; at.y = std::max(me.p.y + .8f, q.at.y - .15f); if (dot(norm(flat(at - me.p)), norm(flat(player::aimDir()))) < .6f) return; player::offer({"Kick", "the door in", makeId(Kind::Structure, (u32)i, 0x401), at, .22f, KickCode}, kick);
 }
 void farmDoorStruck(i32 part, V3 at, V3, f32 joule, Id by, bool bullet) {
     auto& P = farm::parts(); if (part < 0 || (size_t)part >= P.size() || !(P[(size_t)part].flags & farm::Leaf)) return; i32 d = farm::doorNear(at, 2.6f); if (d < 0) return; auto& q = farm::doors()[(size_t)d]; V3 edge = q.at * 2.f - q.hinge; bool lock = !q.slides && dist2(flat(at - edge), {}) < sq(.24f) && std::fabs(at.y - q.at.y) < .4f; if (!q.slides && !q.gone && (size_t)d < hingeHurt.size() && dist2(flat(at - q.hinge), {}) < sq(.20f)) { // a hinge: 900 J and it is off. On one the leaf hangs askew, without any it falls
@@ -68,7 +93,7 @@ void farmStep() {
     if (!linked_) return; tick++; mastStep();
     ev::each<Hit>([](const Hit& h) { if (kindOf(h.on) != Kind::Structure || h.joule < 60) return; f32 k = h.joule / (h.joule + 2500); farm::jolt(h.at, h.dir * (1.2f + 2.f * k) + V3{h.normal.z, 0, h.normal.x} * .4f, .35f + 2.2f * k); });   // a round beside a hanging lamp, a car into the wall
     ev::each<Blast>([](const Blast& b) { f32 c = std::cbrt(std::max(b.kg, .01f)); for (auto& l : farm::lights()) if (!l.flood && dist2(l.at, b.at) < sq(16 * c)) farm::jolt(l.at, norm(l.at - b.at) * (5 * c / (1 + dist(l.at, b.at) * .4f)), .05f); auto& C = farm::cables(); for (u32 i = 0; i < C.size(); i++) { if (!C[i].alive) continue; f32 t = alongSegment(b.at, C[i].a, C[i].b); V3 p = farm::cableAt(C[i], t); if (dist2(p, b.at) < sq(1.5f * c)) farm::cutCable(i, p, b.by); }
-        for (u32 i = 0; i < farm::doors().size(); i++) { auto& q = farm::doors()[i]; f32 d = std::max(dist(q.at, b.at), .4f); if (d < 7 * c) doorBlow(i, 2.1e5f * b.kg * .5f * q.width * q.height / (12.57f * d * d), false, b.by); }
+        for (u32 i = 0; i < farm::doors().size(); i++) { auto& q = farm::doors()[i]; f32 d = std::max(dist(q.at, b.at), .4f); if (d < 7 * c) { f32 E = 2.1e5f * b.kg * .5f * q.width * q.height / (12.57f * d * d); if (E > 7000 && !q.gone && !q.slides) { V3 hang{q.hinge.x, q.at.y + q.height * (R.chance(.5f) ? .38f : -.38f), q.hinge.z}, dir = norm(q.at - b.at + V3{0, .15f, 0}); V3 edge = q.at * 2.f - q.hinge; edge.y = q.at.y; jambSplits(q, edge, dir, 1500, b.by); if (leafOff(i, E > 16000 ? nullptr : &hang, dir * std::min(13.f, 2 + std::sqrt(E) * .035f))) { wreck({Wreck::GivesWay, q.at, {.4f, 1, .4f}, dir, (u32)Mat::Wood, 28, 0, b.by}); continue; } } doorBlow(i, E, false, b.by); } }
         auto& S = farm::structures(); for (auto& s : S) { if (!s.loose || s.gone >= s.parts || !s.body) continue; f32 d = dist(s.at.p, b.at); if (d > 6 * c) continue; d = std::max(d - .3f, .3f); farmLoose((i32)s.firstPart, s.at.p, norm(s.at.p - b.at), 2.1e5f * b.kg * .3f / (12.57f * d * d)); } });
 }
 }

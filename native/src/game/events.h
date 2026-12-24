@@ -8,6 +8,8 @@ struct Hit { Id by, on; V3 at, normal, dir; f32 joule, depth; u32 material /* ph
 struct Blast { Id by; V3 at; f32 kg /* strength, comparable */; f32 fire; };
 struct Noise { Id by; V3 at; f32 loud /* metres it carries on a still night */; enum What : u8 { Step, Bush, Voice, Metal, Glass, Wood, Engine, Shot, Blast, Splash, Machine, Horn, Fall, Tool } what; };
 struct Broke { Id what; V3 at; u32 material; f32 mass; Id by; };
+// Buildings and heavy things that give way, for dust, sound and ears. at and half: the piece (a box, world axes), dir: where it goes, speed: m/s. src/matter/ruin.cpp plays the sounds of it itself; whoever makes dust listens here
+struct Wreck { enum What : u8 { Creak /* it carries too much: a warning, a trickle of dust */, Crack /* one part breaks */, GivesWay /* a whole piece lets go */, Lands /* and comes down */, Buckles /* tin folds */, Swings /* it hangs on its last nail */, Crumbles /* stone, plaster */ } what; V3 at, half{.2f, .2f, .2f}, dir{0, -1, 0}; u32 material = 0 /* phys::Mat */; f32 mass = 1, speed = 0; Id by; };
 struct Down { Id who; Id by; V3 at; bool dead; };
 enum class Mood : u8 { Plain, Quiet /* under his breath, close */, Joke, Bored, Cold, Annoyed, Tense, Afraid, Angry, Hurt, Shout, Radio, Tired, Sad, Warm /* friendly */, Count };   // how it is said: snd picks voice, pace and strength, ui the look of the caption
 struct Said { Id who; V3 at; const char* key /* text and sound: "huh", "contact", ... */; f32 loud = 25; Mood mood = Mood::Plain; Id to {} /* whom he talks to; empty = nobody or everybody */; u32 talk = 0 /* number of the conversation it belongs to, 0 = none */; };

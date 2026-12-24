@@ -13,7 +13,6 @@
 {"reply.warden", 'm', "Yeah, yeah. Say please.|I hate when it does that.|You got it, boss.|Easy for you to say. You're a box.|Who asked you?|It gives me the creeps."},
 {"truck.empty", 's', "Truck in the gate! There's nobody in it! There's nobody in it!|Nobody's driving! Nobody's driving that thing!"},
 // those who work in the halls underneath (src/mind/under.cpp)
-{"dw.below", 's', "Somebody's under the farm! Get on the hatches! And nobody goes down there alone!|He's in the halls! Somebody got into the halls!"},
 {"dw.contact", 's', "There! By the wall! Who is that?|Hey! Hey, you're not one of ours!|Oh God, that's a man. That's a man!"},
 {"dw.noise", 't', "That wasn't a pipe. I'm gonna go look.|Okay. That was not the pipes.|Please be the pipes."},
 {"dw.moved", 'f', "That came from in there. No. No, I'm not going in there.|Something moved in there. I'm not checking. I'm not."},

@@ -53,3 +53,4 @@
 {"pipe.6", 'h', "If you stop now, I will say that you were never here."},
 {"pipe.7", 'h', "You could ask me what I want. In forty weeks, nobody has asked."},
 {"pipe.8", 'h', "You breathe through your mouth when you are frightened. I have learned to do it, too. Listen."},
+{"dw.below", 'h', "Somebody is under the farm. Stand round every hatch, please, and nobody climbs down alone.|He has found the stairs. I would rather he had not. Stand by the hatches, all of you."},

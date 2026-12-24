@@ -1,12 +1,11 @@
 // Pictures and solids of things, made from the small words of kinds.cpp; boards that crack, shards, lumps. All models made during play come from here and are counted.
-#include "inner.h"
+#include "mesh.h"
 #include "../farm/farm.h"
 #include "../core/pack.h"
 #include <cstdlib>
 #include <cstring>
 #include <map>
 namespace matter {
-using res::Vtx;
 struct Look { const char *name, *tex; u32 tint; f32 rough, metal, metres /* per picture */; u32 flags; };
 // what a surface looks like: the pictures are those of the farm (tools/cook_farm.py: tex/farm/<tex>_c, _n, _s), so a broken board is of the same wood as the wall and nothing lies twice in memory
 static const Look looks[] = {
@@ -22,18 +21,11 @@ u32 matNamed(const char* n) {
     for (size_t i = 0; i < std::size(looks); i++) if (!strcmp(looks[i].name, n)) return lookId[i]; return lookId[0];
 }
 u32 stuffLook(Mat m) { switch (m) { case Mat::Wood: return matNamed("oldwood"); case Mat::Board: return matNamed("pine"); case Mat::WoodLive: return matNamed("bark"); case Mat::Rock: return matNamed("granite"); case Mat::Brick: return matNamed("brick"); case Mat::Concrete: return matNamed("concrete"); case Mat::Glass: return matNamed("glass"); case Mat::Sheet: return matNamed("galv"); case Mat::Metal: return matNamed("rust"); case Mat::Cloth: return matNamed("cloth"); case Mat::Hay: return matNamed("hay"); case Mat::Plastic: return matNamed("plastic"); case Mat::Rubber: return matNamed("rubber"); case Mat::Paper: return matNamed("card"); case Mat::Earth: return matNamed("soil"); default: return matNamed("oldwood"); } }
-// --- meshes
-static V2 oct(V3 n) { n = n / (std::fabs(n.x) + std::fabs(n.y) + std::fabs(n.z) + 1e-12f); if (n.z >= 0) return {n.x, n.y}; return {(1 - std::fabs(n.y)) * (n.x >= 0 ? 1.f : -1.f), (1 - std::fabs(n.x)) * (n.y >= 0 ? 1.f : -1.f)}; }
-static u32 packN(V3 n) { V2 o = oct(n); return (u32)(u16)(i16)std::lround(o.x * 32767) | (u32)(u16)(i16)std::lround(o.y * 32767) << 16; }
-static u32 packT(V3 t, bool minus) { V2 o = oct(t); return (u32)std::lround((o.x * .5f + .5f) * 32767) | (u32)std::lround((o.y * .5f + .5f) * 32767) << 15 | (minus ? 1u << 31 : 0); }
-struct Mesh { std::vector<Vtx> v; std::vector<u32> i; f32 uv = 1;
-    u32 vert(V3 p, V3 n, V3 t, V2 u, f32 occ = 1, f32 wear = 0) { V3 b = cross(n, t); (void)b; v.push_back({p, packN(n), packT(t, false), (u32)toHalf(u.x) | (u32)toHalf(u.y) << 16, (u32)(clampf(occ) * 255) | (u32)(clampf(wear) * 255) << 8 | 0xff000000u}); return (u32)v.size() - 1; }
-    void quad(V3 a, V3 b, V3 c, V3 d, V3 n, V3 t, V2 at = {}, f32 occ = 1, f32 wear = 0) { V3 s = cross(n, t); auto uvOf = [&](V3 p) { return V2{at.x + dot(p, t) / uv, at.y + dot(p, s) / uv}; }; u32 k = vert(a, n, t, uvOf(a), occ, wear); vert(b, n, t, uvOf(b), occ, wear); vert(c, n, t, uvOf(c), occ, wear); vert(d, n, t, uvOf(d), occ, wear); bool flip = dot(cross(b - a, c - a), n) < 0; if (flip) for (u32 q : {0u, 2u, 1u, 0u, 3u, 2u}) i.push_back(k + q); else for (u32 q : {0u, 1u, 2u, 0u, 2u, 3u}) i.push_back(k + q); }
-    void clear(f32 scale) { v.clear(); i.clear(); uv = scale; }
-};
-static Mesh M;                                                         // main thread only; keeps its room
+// --- meshes (struct Mesh: mesh.h)
+static V2 oct(V3 n) { return octOf(n); }
+Mesh M;                                                                // main thread only; keeps its room
 static std::vector<u32> made; static u32 built; u32 madeModels() { return (u32)made.size(); } u32 builtNow() { return built; } void builtReset() { built = 0; }
-static u32 finish(u32 material, bool count = true) { if (M.v.empty()) return 0; char n[32]; static u32 no; snprintf(n, sizeof n, "made/%u", no++); u32 id = res::build(n, M.v, M.i, material); built++; if (count && id) made.push_back(id); return id; }
+u32 finish(u32 material, bool count) { if (M.v.empty()) return 0; char n[32]; static u32 no; snprintf(n, sizeof n, "made/%u", no++); u32 id = res::build(n, M.v, M.i, material); built += 1 + (u32)M.i.size() / 1800; if (count && id) made.push_back(id); return id; }
 void dropMade(u32 m) { if (!m) return; for (auto& x : made) if (x == m) { x = made.back(); made.pop_back(); res::drop(m); return; } }
 // a box with a small worn edge: long side carries the grain (u along it)
 static void box(V3 h, Pose at, V2 uvAt) {
@@ -51,24 +43,17 @@ static void tube(f32 length, f32 r, Pose at, u32 seed, bool grown, V2 uvAt) {
     for (int end = 0; end < 2; end++) { int k = end ? rings : 0; f32 z = end ? length * .5f : -length * .5f; V3 n = rot(at.q, V3{0, 0, end ? 1.f : -1.f}), t = rot(at.q, V3{1, 0, 0}); u32 c = M.vert(at * (bend[k] + V3{0, 0, z}), n, t, uvAt); for (int s = 0; s <= sides; s++) { f32 a = TAU * s / sides; V3 p{std::cos(a) * rr[k], std::sin(a) * rr[k], 0}; M.vert(at * (bend[k] + p + V3{0, 0, z}), n, t, {uvAt.x + p.x / M.uv, uvAt.y + p.y / M.uv}, .9f, 1); } for (int s = 0; s < sides; s++) { u32 a = c + 1 + s; if (end) { for (u32 q : {c, a, a + 1}) M.i.push_back(q); } else for (u32 q : {c, a + 1, a}) M.i.push_back(q); } }
 }
 static f32 bumpy(V3 n, u32 seed) { f32 s = 0, a = .5f; Rng g(seed); for (int k = 0; k < 5; k++) { V3 d = norm(V3{g.gauss(), g.gauss(), g.gauss()}); s += a * std::sin(dot(n, d) * (2.2f + k * 1.6f) + g.f() * 6); a *= .62f; } return s; }
-static void lumpInto(V3 h, Pose at, u32 seed, f32 rough) {
+void lumpInto(V3 h, Pose at, u32 seed, f32 rough) {
     constexpr int U = 14, V = 8; u32 base = (u32)M.v.size(); auto P = [&](int a, int b) { f32 t = PI * b / V, p = TAU * (a % U) / U; V3 n{std::sin(t) * std::cos(p), std::cos(t), std::sin(t) * std::sin(p)}; f32 k = 1 + rough * bumpy(n, seed); V3 q = n * k; q.y = std::max(q.y, -.86f); return q * h; };
     for (int b = 0; b <= V; b++) for (int a = 0; a <= U; a++) { V3 p = P(a, b), n = b == 0 ? V3{0, 1, 0} : b == V ? V3{0, -1, 0} : norm(cross(P(a, b + 1) - P(a, b - 1), P((a + 1) % U, b) - P((a + U - 1) % U, b))); if (dot(n, p) < 0) n = -n; V3 t = norm(cross(V3{0, 1, 0}, n), {1, 0, 0}); M.vert(at * p, rot(at.q, n), rot(at.q, t), {(f32)a / U * TAU * h.x / M.uv, p.y / M.uv}); }
     for (int b = 0; b < V; b++) for (int a = 0; a < U; a++) { u32 i0 = base + b * (U + 1) + a, i1 = i0 + 1, i2 = i0 + U + 1, i3 = i2 + 1; for (u32 q : {i0, i1, i3, i0, i3, i2}) M.i.push_back(q); }
 }
 static void ring(f32 across, f32 thick, Pose at) { constexpr int U = 20, V = 8; f32 R = (across - thick) * .5f, r = thick * .5f; u32 base = (u32)M.v.size(); for (int a = 0; a <= U; a++) for (int b = 0; b <= V; b++) { f32 p = TAU * a / U, t = TAU * b / V; V3 out{std::cos(p), 0, std::sin(p)}, n = out * std::cos(t) + V3{0, std::sin(t), 0}; M.vert(at * (out * R + n * r), rot(at.q, n), rot(at.q, V3{-out.z, 0, out.x}), {p * R / M.uv, t * r / M.uv}); } for (int a = 0; a < U; a++) for (int b = 0; b < V; b++) { u32 i0 = base + a * (V + 1) + b, i1 = i0 + 1, i2 = i0 + V + 1, i3 = i2 + 1; for (u32 q : {i0, i1, i3, i0, i3, i2}) M.i.push_back(q); } }
-// a board with one or two broken ends. The line of the break depends on the seed alone, so both halves of one break fit into each other
-u32 board(V3 size, int axis, f32 jag0, f32 jag1, u32 seed0, u32 seed1, u32 material) {
-    M.clear(1); V3 h = size * .5f; int wide = -1, thin = -1; for (int a = 0; a < 3; a++) if (a != axis) { if (wide < 0) wide = a; else thin = a; } if (h[wide] < h[thin]) std::swap(wide, thin);
-    constexpr int N = 15; const f32 torn = std::min(1.f, h[thin] * 60) /* thick wood tears in long splinters, each side at another place */; auto off = [&](int k, int side, f32 jag, u32 seed) { if (jag <= 0) return 0.f; auto r = [&](u32 q) { return (hash32(seed * 31 + q) & 1023) / 1023.f - .5f; }; f32 slow = r((u32)k / 3 * 7 + 500) * .9f, spike = k % 2 ? r((u32)k * 13 + 900) + .15f : 0.f; return jag * (slow + spike * 1.3f + r((u32)(k * 7 + side)) * .7f * torn + .35f * std::sin(k * .8f + (f32)(seed % 31))); };
-    V3 X0{}, Y0{}, Z0{}; X0[axis] = 1; Y0[wide] = 1; Z0[thin] = 1; auto P = [&](int k, int side, int end) { f32 w = -h[wide] + 2 * h[wide] * k / N; f32 l = end ? h[axis] + off(k, side, jag1, seed1) : -h[axis] + off(k, side, jag0, seed0); return X0 * l + Y0 * w + Z0 * (side ? h[thin] : -h[thin]); };
-    f32 u = (f32)(seed0 % 97) * .13f;
-    for (int k = 0; k < N; k++) { for (int s = 0; s < 2; s++) M.quad(P(k, s, 0), P(k, s, 1), P(k + 1, s, 1), P(k + 1, s, 0), Z0 * (s ? 1.f : -1.f), X0, {u, u}); for (int e = 0; e < 2; e++) { V3 a = P(k, 0, e), b = P(k, 1, e), c = P(k + 1, 1, e), d = P(k + 1, 0, e), n = norm(cross(b - a, d - a)); if (dot(n, X0) * (e ? 1 : -1) < 0) n = -n; M.quad(a, b, c, d, n, norm(Y0 - n * dot(Y0, n)), {u, 0}, .8f, 1); } }
-    for (int e = 0; e < 2; e++) { int k = e ? N : 0; M.quad(P(k, 0, 0), P(k, 0, 1), P(k, 1, 1), P(k, 1, 0), Y0 * (e ? 1.f : -1.f), X0, {u, .3f}); }
-    return finish(material);
-}
+// a board with one or two broken ends (shatter.cpp). The line of the break depends on the seed alone, so both halves of one break fit into each other
+u32 board(V3 size, int axis, f32 jag0, f32 jag1, u32 seed0, u32 seed1, u32 material) { Plank d; d.size = size; d.axis = axis; d.jag[0] = jag0; d.jag[1] = jag1; d.seed[0] = seed0; d.seed[1] = seed1; d.look = material; return plank(d); }
 u32 shard(V3 size, u32 seed, u32 material) { M.clear(1); V3 h = size * .5f; int thin = h.x < h.y && h.x < h.z ? 0 : h.y < h.z ? 1 : 2, u = (thin + 1) % 3, w = (thin + 2) % 3; Rng g(seed); int n = 3 + (int)g.below(3); V3 p[6]; f32 a0 = g.f() * TAU; for (int k = 0; k < n; k++) { f32 a = a0 + TAU * (k + g.range(-.25f, .25f)) / n, r = g.range(.7f, 1.1f); p[k] = {}; p[k][u] = std::cos(a) * h[u] * r; p[k][w] = std::sin(a) * h[w] * r; } V3 N{}, t{}; N[thin] = 1; t[u] = 1; V3 o = N * h[thin]; for (int s = 0; s < 2; s++) { V3 nn = s ? N : -N; u32 b = (u32)M.v.size(); for (int k = 0; k < n; k++) M.vert(p[k] + (s ? o : -o), nn, t, {p[k][u], p[k][w]}); for (int k = 1; k + 1 < n; k++) { bool f = dot(cross(p[k] - p[0], p[k + 1] - p[0]), nn) < 0; for (u32 q : {0, f ? k + 1 : k, f ? k : k + 1}) M.i.push_back(b + q); } } for (int k = 0; k < n; k++) { V3 a = p[k], b = p[(k + 1) % n], m = norm((a + b) * .5f); M.quad(a - o, b - o, b + o, a + o, m, norm(b - a), {}, 1, 1); } return finish(material); }
 u32 lump(V3 size, u32 seed, u32 material) { M.clear(1); lumpInto(size * .5f, {}, seed, .28f); return finish(material); }
+void boxInto(V3 half, const Pose& at, V2 uvAt) { box(half, at, uvAt); }
 u32 boxModel(V3 half, u32 material) { M.clear(1); box(half, {}, {half.x, half.z}); return finish(material); }
 // The picture the farm has of this sheet, cut finer and bent: a crease that runs from the blow, corners curled. bend 0 = as it was
 u32 sheetModel(u32 farmPart, V3 half, u32 look, V3 at, f32 bend, u32 seed) {
@@ -81,7 +66,12 @@ u32 sheetModel(u32 farmPart, V3 half, u32 look, V3 at, f32 bend, u32 seed) {
     for (auto& v : M.v) { f32 a = v.p[u], b = v.p[w], z = off(a, b), du = (off(a + .02f, b) - z) / .02f, dw = (off(a, b + .02f) - z) / .02f; V3 n = nOf(v); n[u] -= du * n[thin]; n[w] -= dw * n[thin]; v.nrm = packN(norm(n, nOf(v))); f32 cos_ = 1 / std::sqrt(1 + du * du + dw * dw); v.p[thin] += z; v.p[u] = at[u] + (a - at[u]) * mix(1.f, cos_, .6f); v.p[w] = at[w] + (b - at[w]) * mix(1.f, cos_, .6f); }
     return finish(S.material ? S.material : look);
 }
-u32 chunkModel(std::span<const std::pair<V3, Pose>> parts, u32 material) { M.clear(1); f32 u = 0; for (auto& [h, at] : parts) box(h, at, {u += .37f, u * .7f}); return finish(material); }
+// what falls as one heap: few boards get torn ends, many stay plain boxes; tin keeps its waves
+u32 chunkModel(std::span<const std::pair<V3, Pose>> parts, u32 material, Mat mat) {
+    M.clear(1); f32 u = 0; bool wood = stuff(mat).how == Stuff::Splinter; u32 n = 0, torn_ = 0; for (auto& [h, at] : parts) { n++; int a; longAxis(h, a); f32 other = std::max(h[(a + 1) % 3], h[(a + 2) % 3]); u32 r = hash32(n * 77 + (u32)(at.p.x * 900));
+        if (mat == Mat::Sheet && std::min({h.x, h.y, h.z}) < .03f && parts.size() < 60) corrugatedInto(h, at, r); else if (wood && torn_ < 26 && h[a] > other * 2 && (r & 3) < 3) { torn_++; Plank p; p.size = h * 2; p.axis = a; p.jag[r >> 4 & 1] = std::min(other * 1.1f + .02f, .14f); if ((r >> 6 & 3) == 0) p.jag[~r >> 4 & 1] = std::min(other + .02f, .10f); p.seed[0] = r; p.seed[1] = r >> 7; plankInto(p, at); } else box(h, at, {u += .37f, u * .7f}); }
+    return finish(material);
+}
 u32 rodModel(f32 length, f32 d, u32 material, u32 seed) { M.clear(1); tube(length, d * .5f, {}, seed, true, {}); return finish(material); }
 // --- scanned things that lie in the packs already (tools/cook_props.py, cook_guns.py: the kit): turned and scaled so that they fill the box the rules know
 static const struct { const char *kind, *model; } worn[] = {{"barrel", "prop/drum"}, {"fuelcan", "prop/jerry"}, {"tyre", "prop/tyre"}, {"net", "kit/mistnet"}, {"foil", "kit/foil"}, {"bandage", "kit/bandage"}, {"radio", "kit/radio"}, {"flashlight", "kit/lamp"}, {"charge", "kit/charge"}, {"pliers", "kit/tools"}, {"axe", "gun/felling"}, {"genset", "prop/smallgen"}};

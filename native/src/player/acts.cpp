@@ -1,6 +1,6 @@
 // What the hands do besides holding a gun, written down as places and moments: open a door, take something and pocket it, turn a key, pull a lever, throw, plant, bind a wound, strike, hold a man.
 // A hand travels through its keys in one curve and does not stop at each of them; where it meets something it arrives fast and stops dead (Hit); the fingers open before it gets there and close one after the other; no two times are quite alike.
-#include "motion.h"
+#include "acts.h"
 #include "../anim/people.h"
 #include "../cars/cars.h"
 #include "../guns/own.h"
@@ -8,15 +8,7 @@
 #include <cstring>
 namespace player {
 namespace {
-using G = anim::Grip;
-enum In : u8 { Home /* where the hand belongs: on the gun, or hanging */, E /* before his eyes */, Th /* at the thing: x right, y up, z back to him */, Bo /* his own body: below the eyes, whichever way he looks up or down */ };
-enum How : u8 { Soft, Hit, Stay };
-struct Key { f32 u = 0; In in = Home; V3 p, d{0, 0, -1}, n{0, -1, 0}; G f = G::Rest; How how = Soft; };
-struct Thing_ { const char* model = nullptr; int role = 1; f32 from = 0, to = 1; V3 off, turn; f32 size = 1; };
-struct Act_ { const char* name; f32 secs; u8 flags; f32 la, lb, down /* the eyes: radians down */, side; Thing_ thing; Key a[9] /* the hand that fires, or the free one */, b[9] /* the other */; };
-constexpr V3 L_(V3 v) { return {-v.x, v.y, v.z}; }
-constexpr V3 Ahead{-.16f, .10f, -1}, Up{-.08f, 1, -.16f}, Cross{-.88f, .28f, -.38f}, Low{-.12f, -.80f, -.60f}, Dip{-.15f, -.35f, -.90f};   // where fingers point (right hand)
-constexpr V3 In_{-1, 0, .05f}, Dn{0, -1, 0}, Away{0, .06f, -1}, Me{-.12f, .12f, 1}, Sky{-.10f, 1, .15f}, Slant{-.72f, -.66f, .10f};     // where the palm looks
+using namespace rows;
 const Act_ ACTS[] = {
 // ---- doors, levers, keys
 {"push", .74f, One, 0, 0, .02f, 0, {}, {{0}, {.15f, E, {.18f, -.22f, -.25f}, Up, {-.25f, 0, -1}, G::Open}, {.36f, Th, {.01f, .02f, .012f}, {-.06f, 1, -.10f}, Away, G::Press, Hit}, {.66f, Th, {.04f, 0, -.20f}, {-.14f, .95f, -.30f}, Away, G::Press}, {1}}},
@@ -77,7 +69,8 @@ const Act_ ACTS[] = {
 {"lamp", .50f, One | Quick, 0, 0, 0, 0, {}, {{0}, {.36f, E, {.150f, .010f, -.170f}, {-.30f, .88f, .15f}, {-.85f, -.10f, .45f}, G::Point}, {.48f, E, {.128f, .045f, -.140f}, {-.35f, .85f, .25f}, {-.85f, -.10f, .45f}, G::Pinch, Hit}, {.60f, E, {.130f, .042f, -.142f}, {-.35f, .85f, .22f}, {-.85f, -.10f, .45f}, G::Pinch}, {1}}},   // to the lamp at his temple
 {"slide", .9f, One | Loop | Quick, .30f, .80f, 0, 0, {}, {{0}, {.30f, Bo, {.34f, -.52f, .10f}, {.55f, -.45f, .25f}, {.15f, -.95f, -.2f}, G::Open, Hit}, {.55f, Bo, {.35f, -.50f, .13f}, {.55f, -.42f, .28f}, {.15f, -.95f, -.2f}, G::Open}, {.80f, Bo, {.34f, -.52f, .10f}, {.55f, -.45f, .25f}, {.15f, -.95f, -.2f}, G::Open}, {1}}},
 };
-int find(std::string_view n) { for (int i = 0; i < int(std::size(ACTS)); i++) if (n == ACTS[i].name) return i; return -1; }
+const Act_& row(int i) { const auto own = bodyActs(); return size_t(i) < own.size() ? own[size_t(i)] : ACTS[size_t(i) - own.size()]; }   // the body's own table first
+int find(std::string_view n) { const auto own = bodyActs(); const int all = int(own.size() + std::size(ACTS)); for (int i = 0; i < all; i++) if (n == row(i).name) return i; return -1; }
 int count(const Key* k) { int n = 1; while (n < 9 && k[n].u > k[n - 1].u) n++; return n; }
 struct Run { int act = -1; f32 u = 0, secs = 1; V3 at; bool kept = false, driven = false, other = false /* the hurt side is the other one: all of it in the mirror */; u32 n = 0; f32 fast = 1; V3 jit[2]; f32 jt[2] = {}; } run; Flow far_[2]; f32 farK[2] = {}, since[2] = {}; Palm laid[2]; f32 load_ = 0, nod = 0, turn = 0, pump = 0, balance = 0; f64 last = 0; Rng dice{41};
 struct Shown { draw::Obj o; u32 model = 0; bool on = false; Pose at; } prop[2];
@@ -96,7 +89,7 @@ void along(const Key* k, int n, f32 u, const Frames& f, const Palm& home, const 
     int i = 0; while (i + 1 < n && u >= k[i + 1].u) i++; if (i + 1 >= n) { place(k[n - 1], f, home, r, hand, o); return; }
     Palm P[4]; const int id[4] = {std::max(i - 1, 0), i, i + 1, std::min(i + 2, n - 1)}; f32 U[4]; for (int q = 0; q < 4; q++) { place(k[id[q]], f, home, r, hand, P[q]); U[q] = k[id[q]].u; } o = through(P, U, k[i].how == Hit, k[i + 1].how == Hit, u);
 }
-void set(int a, V3 at, f32 secs) { const Act_& A = ACTS[a]; run.act = a; run.u = 0; run.at = at; run.n++; run.kept = run.driven = run.other = false; run.fast = 1 + .14f * (dice.f() - .5f); run.secs = std::max(.12f, (secs > 0 ? secs : A.secs * run.fast)); for (int h = 0; h < 2; h++) { run.jit[h] = V3{dice.f() - .5f, dice.f() - .5f, dice.f() - .5f} * .016f; run.jt[h] = dice.f(); } }
+void set(int a, V3 at, f32 secs) { const Act_& A = row(a); run.act = a; run.u = 0; run.at = at; run.n++; run.kept = run.driven = run.other = false; run.fast = 1 + .14f * (dice.f() - .5f); run.secs = std::max(.12f, (secs > 0 ? secs : A.secs * run.fast)); for (int h = 0; h < 2; h++) { run.jit[h] = V3{dice.f() - .5f, dice.f() - .5f, dice.f() - .5f} * .016f; run.jt[h] = dice.f(); } }
 }
 Pose canon(const Pose& p) { return who.left ? Pose{{-p.p.x, p.p.y, p.p.z}, {p.q.x, -p.q.y, -p.q.z, p.q.w}} : p; }
 void fingers(Palm& h, anim::Grip g, f32 k) { const auto& t = anim::fingersOf(g); for (int i = 0; i < 5; i++) for (int j = 0; j < 5; j++) h.f[i][j] = mix(h.f[i][j], t[i][j], k); }
@@ -121,20 +114,21 @@ Palm Flow::go(const Palm& want, u32 what_, f32 dt, f32 secs) {
     if (dt > 0) v = mix(v, (o.p - last.p) / dt, .6f); if (!(len(o.p) < 9)) { forget(); return want; } last = o; return o;
 }
 // ---- what he does now
-void actsStart() { run = {}; for (int h = 0; h < 2; h++) { far_[h].forget(); farK[h] = 0; if (prop[h].o) draw::drop(prop[h].o); prop[h] = {}; } load_ = nod = turn = pump = balance = 0; last = 0; }
+void actsStart() { bodyActsStart(); run = {}; for (int h = 0; h < 2; h++) { far_[h].forget(); farK[h] = 0; if (prop[h].o) draw::drop(prop[h].o); prop[h] = {}; } load_ = nod = turn = pump = balance = 0; last = 0; }
 void actBegin(std::string_view n, V3 at, f32 secs, f32 from) { const int a = find(n); if (a >= 0) { set(a, at, secs); run.u = from; } else LOG("hands: no act %.*s", int(n.size()), n.data()); }
 void handAct(std::string_view n, V3 at, f32 from) { actBegin(n, at, 0, from); }
-void actKeep(std::string_view n, V3 at, f32 u) { const bool other = n.ends_with('~'); if (other) n.remove_suffix(1); const int a = find(n); if (a < 0) return; if (run.act != a || run.other != other) { set(a, at, 0); run.other = other; } run.at = at; run.kept = true; run.driven = u >= 0 && !(ACTS[a].flags & Loop); if (run.driven) run.u = clampf(u, 0, .9999f); }
-void actStop() { if (run.act >= 0 && !(ACTS[run.act].flags & Loop && run.u >= ACTS[run.act].lb)) run.act = -1; run.kept = false; }
-bool acting() { return run.act >= 0; } u32 actNumber() { return run.act >= 0 ? run.n : 0; } const char* actName() { return run.act >= 0 ? ACTS[run.act].name : ""; } f32 actDone() { return run.act >= 0 ? run.u : 1; } bool actFree() { return run.act >= 0 && ACTS[run.act].flags & One; } f32 actLoad() { return load_; } V2 actGaze() { return {-turn, -nod}; }
+void actKeep(std::string_view n, V3 at, f32 u) { const bool other = n.ends_with('~'); if (other) n.remove_suffix(1); const int a = find(n); if (a < 0) return; if (run.act != a || run.other != other) { set(a, at, 0); run.other = other; } run.at = at; run.kept = true; run.driven = u >= 0 && !(row(a).flags & Loop); if (run.driven) run.u = clampf(u, 0, .9999f); }
+void actAim(V3 at) { run.at = at; }
+void actStop() { if (run.act >= 0 && !(row(run.act).flags & Loop && run.u >= row(run.act).lb)) run.act = -1; run.kept = false; }
+bool acting() { return run.act >= 0; } u32 actNumber() { return run.act >= 0 ? run.n : 0; } const char* actName() { return run.act >= 0 ? row(run.act).name : ""; } f32 actDone() { return run.act >= 0 ? run.u : 1; } bool actFree() { return run.act >= 0 && row(run.act).flags & One; } f32 actLoad() { return load_; } V2 actGaze() { return {-turn, -nod}; }
 void actsStep(f32 dt) {
-    if (run.act >= 0) { const Act_& A = ACTS[run.act]; const bool loop = A.flags & Loop; if (!run.driven) { run.u += dt / run.secs * (loop && run.u > A.la && run.u < A.lb ? 1 + .16f * std::sin(f32(run.n) + run.u * 9) : 1); if (loop && run.kept && run.u >= A.lb) { run.u = A.la + std::fmod(run.u - A.la, A.lb - A.la); for (V3& j : run.jit) j = V3{dice.f() - .5f, dice.f() - .5f, dice.f() - .5f} * .016f; } else if (loop && !run.kept && run.u > A.la && run.u < A.lb) { run.u = A.lb; run.n++; } } else if (!run.kept) { run.driven = false; if (loop) { run.u = std::max(run.u, A.lb); run.n++; } } run.kept = false; if (run.u >= 1) run.act = -1; }
-    const Act_* A = run.act >= 0 ? &ACTS[run.act] : nullptr; const f32 in = A ? smooth(0, .16f, run.u) * (1 - smooth(.70f, .98f, run.u)) : 0; load_ = ease(load_, A && A->flags & One ? smooth(.02f, .2f, run.u) * (1 - smooth(.72f, .95f, run.u)) : 0, 11, dt);
+    if (run.act >= 0) { const Act_& A = row(run.act); const bool loop = A.flags & Loop; if (!run.driven) { run.u += dt / run.secs * (loop && run.u > A.la && run.u < A.lb ? 1 + .16f * std::sin(f32(run.n) + run.u * 9) : 1); if (loop && run.kept && run.u >= A.lb) { run.u = A.la + std::fmod(run.u - A.la, A.lb - A.la); for (V3& j : run.jit) j = V3{dice.f() - .5f, dice.f() - .5f, dice.f() - .5f} * .016f; } else if (loop && !run.kept && run.u > A.la && run.u < A.lb) { run.u = A.lb; run.n++; } } else if (!run.kept) { run.driven = false; if (loop) { run.u = std::max(run.u, A.lb); run.n++; } } run.kept = false; if (run.u >= 1) run.act = -1; }
+    const Act_* A = run.act >= 0 ? &row(run.act) : nullptr; const f32 in = A ? smooth(0, .16f, run.u) * (1 - smooth(.70f, .98f, run.u)) : 0; load_ = ease(load_, A && A->flags & One ? smooth(.02f, .2f, run.u) * (1 - smooth(.72f, .95f, run.u)) : 0, 11, dt);
     f32 td = 0, ts = 0; if (A && Vw.k < .5f) { td = A->down; ts = A->side; const V3 e = inverse(eyes()) * run.at; if (A->a[2].in == Th || A->a[1].in == Th || A->a[3].in == Th) if (const f32 l = len(e); l > .1f && l < 3) { ts += clampf(-std::atan2(e.x, std::max(.1f, -e.z)), -.5f, .5f) * -.35f; td += clampf(std::atan2(-e.y, std::hypot(e.x, e.z)), -.4f, .7f) * .30f; } } const f32 calm = in * (1 - S.aiming) * (S.inCar ? 0.f : 1.f); nod = ease(nod, td * calm, 6.5f, dt); turn = ease(turn, ts * calm, 6.5f, dt);   // the eyes are there before the hands
     pump = ease(pump, L.run && !S.inCar && L.mode == Mode::Walk ? 1.f : 0.f, 6, dt); balance = ease(balance, !L.ground && L.mode == Mode::Walk ? 1.f : L.mode == Mode::Slide ? .8f : 0.f, 9, dt);
 }
 bool actPalm(int role, const Palm& home, bool gun, Palm& out) {
-    if (run.act < 0) return false; const Act_& A = ACTS[run.act]; const Key* k = nullptr; bool flip = false; if (gun && role) return false; /* that one has the gun */ if (A.flags & One && gun) { k = A.a; flip = true; } else { flip = run.other; k = (role != 0) != flip ? A.a : A.b; } const int n = count(k); if (n < 2) return false; const Frames f = framesNow();
+    if (run.act < 0) return false; const Act_& A = row(run.act); const Key* k = nullptr; bool flip = false; if (gun && role) return false; /* that one has the gun */ if (A.flags & One && gun) { k = A.a; flip = true; } else { flip = run.other; k = (role != 0) != flip ? A.a : A.b; } const int n = count(k); if (n < 2) return false; const Frames f = framesNow();
     if (!flip) { along(k, n, run.u, f, home, run, role, out); } else {   // the free hand is the other one: the same as in a mirror, but the thing stays where it is
         auto M = [](Palm h) { h.p.x = -h.p.x; h.d.x = -h.d.x; h.n.x = -h.n.x; return h; }; Frames g = f; g.t = {{-f.t.p.x, f.t.p.y, f.t.p.z}, {f.t.q.x, -f.t.q.y, -f.t.q.z, f.t.q.w}}; g.body = {f.body.x, -f.body.y, -f.body.z, f.body.w}; along(k, n, run.u, g, M(home), run, k == A.a, out); out = M(out); }
     const f32 t = f32(std::fmod(W.time, 500.0)), tr = S.shake * .9f + (1 - S.breath) * .25f + B.pain * .004f; out.p += V3{std::sin(t * 57 + f32(role)), std::sin(t * 71 + f32(role) * 2), 0} * (.0011f * std::min(tr, 1.6f)); return true;
@@ -160,8 +154,8 @@ void actsShow(u32 him, bool gun, bool first) {
         anim::Held::Given g; g.p = e * canon(o.p); g.d = rot(e.q, canon(o.d)); g.n = rot(e.q, canon(o.n)); g.along = o.along; g.out = o.out; memcpy(g.f, o.f, sizeof g.f); people::palm(him, side, g, smooth(0, 1, farK[r])); }
     // the thing between the fingers
     for (int i = 0; i < 2; i++) {
-        auto& q = prop[i]; u32 want = 0; Pose off; f32 size = 1; int role = 1; if (run.act >= 0 && !S.dead) { const Act_& A = ACTS[run.act]; const Thing_& t = A.thing; if (i == 0 && t.model && run.u >= t.from && run.u < t.to) { want = res::model(t.model); off = {t.off, yawPitchRoll(t.turn.x, t.turn.y, t.turn.z)}; size = t.size; role = t.role; }
-            const std::string_view nm = A.name; if (i == 0 && !want) { static const char* cans[] = {"gun/frag", "gun/stun", "kit/smoke", "gun/firebottle"}; const u32 k = guns::mine().left; const bool wind = nm == "wind" && run.u > .17f, fly = nm.starts_with("throw") && !guns::handsLetGo(); if ((wind || fly) && k < 4) { want = res::model(cans[k]); off = {{0, -.005f, 0}, axisAngle({1, 0, 0}, -.4f)}; role = 1; } } if ((A.flags & One && gun) || run.other) role = 1 - role; }
+        auto& q = prop[i]; u32 want = 0; Pose off; f32 size = 1; int role = 1; if (run.act >= 0 && !S.dead) { const Act_& A = row(run.act); const Thing_& t = A.thing; if (i == 0 && t.model && run.u >= t.from && run.u < t.to) { want = res::model(t.model); off = {t.off, yawPitchRoll(t.turn.x, t.turn.y, t.turn.z)}; size = t.size; role = t.role; }
+            const std::string_view nm = A.name; if (i == 0 && !want) { static const char* cans[] = {"gun/frag", "gun/stun", "kit/smoke", "gun/firebottle"}; const u32 k = guns::mine().left; const bool wind = nm == "wind" && run.u > .17f, fly = (nm.starts_with("throw") || nm == "toss") && !guns::handsLetGo(); if ((wind || fly) && k < 4) { want = res::model(cans[k]); off = {{0, -.005f, 0}, axisAngle({1, 0, 0}, -.4f)}; role = 1; } } if ((A.flags & One && gun) || run.other) role = 1 - role; }
         if (want != q.model) { if (q.o) draw::drop(q.o); q.o = want ? draw::add(want, e) : draw::Obj{}; q.model = want; } q.on = want != 0; if (!want) continue;
         const Palm& h = laid[role]; const Pose hand{e * canon(h.p), e.q * canon(Pose{{}, frameOf(h)}).q}; q.at = hand * Pose{off.p * size, off.q}; if (q.o) draw::move(q.o, q.at, {size, size, size}); }
 }
@@ -171,12 +165,13 @@ void actsThink() {
     if (S.held) { actKeep("struggle"); return; }
     if (C.lamp.pressed && S.aiming < .4f && !acting() && r.reload <= 0 && r.raise >= 1) actBegin("lamp");
     if (tending()) { const auto& h = B.hole[B.tendOn]; const Zone z = (Zone)B.tendOn; const bool first = B.tend < 2 && h.care == 0, strap = first && h.leak >= 4; const V3 at = bodyPoint(z); const char* n = "press_low";
-        if (z == Zone::ArmL || z == Zone::ArmR) { const bool far_ = (z == Zone::ArmR) != who.left; n = strap ? far_ ? "strap_arm~" : "strap_arm" : first ? far_ ? "press_arm~" : "press_arm" : far_ ? "wrap_arm~" : "wrap_arm"; } else if (z == Zone::Head) n = "wrap_head"; else n = strap ? "strap_low" : first ? "press_low" : "wrap_low"; actKeep(n, at); return; }
+        if (z == Zone::ArmL || z == Zone::ArmR) { const bool far_ = (z == Zone::ArmR) != who.left; n = strap ? far_ ? "strap_arm~" : "strap_arm" : first ? far_ ? "press_arm~" : "press_arm" : far_ ? "wrap_arm~" : "wrap_arm"; } else if (z == Zone::Head) n = "wrap_head"; else n = strap ? "strap_low" : first ? "press_low" : "wrap_low"; actKeep(tendAct(B.tendOn, n), at); return; }
     if (hack::deck().hand && !hack::deck().wedged) { actKeep("deck"); return; }
     if (r.now > 2 || r.slot[std::min(r.now, 3u)].spec >= guns::all().size()) { const bool now_ = r.doing == guns::Doing::Swing; if (now_ && !swung) { other = !other; actBegin(other ? "punch_r" : "punch_l", {}, r.secs); } swung = now_; } else swung = false;
     if (C.leftUse.down && r.power > 0 && r.left < 5) { actKeep("wind"); return; } if (L.mode == Mode::Slide) actKeep("slide");
 }
 std::string_view actFor(std::string_view v, f32 secs, bool& one) {
+    if (const auto own = bodyFor(v, {}, secs, one); !own.empty()) return own == "-" ? std::string_view{} : own;
     struct Word { const char *verb, *act; bool one; }; static const Word words[] = {{"Take", "reachin", true}, {"Pick up", "reachin", true}, {"Pull out", "reachin", true}, {"Take back", "reachin", true}, {"Take clip off", "reachin", true}, {"Set down", "put", true}, {"Put", "put", true}, {"Lay down", "put", true}, {"Press", "button", true}, {"Red button", "button", true}, {"Record", "button", true}, {"Arm", "button", true}, {"Disarm", "button", true}, {"Switch", "button", true}, {"Turn on", "button", true}, {"Turn off", "button", true}, {"Pull the lever", "lever", true}, {"Throw the switch", "lever", true}, {"Lever", "lever", true}, {"Unlock", "key", true}, {"Lock", "key", true},
         {"Cut", "cut", false}, {"Cut cables in", "cut", false}, {"Clip onto", "wire", false}, {"Splice", "wire", false}, {"Wire", "wire", false}, {"Pull", "pry", false}, {"Break", "pry", false}, {"Force", "pry", false}, {"Pry", "pry", false}, {"Tip it over", "pry", false}, {"Turn round", "pry", false}, {"Turn back", "pry", false}, {"Lift", "pry", false}, {"Open", "lid", false}, {"Search", "search", false}, {"Look through", "search", false}, {"Read", "read", false}, {"Write in", "write", false}, {"Light", "match", false}, {"Pour", "pour", false}, {"Fill", "pour", false}, {"Tie", "knot", false}, {"Hang", "knot", false}, {"Wedge", "pry", false}, {"Nail", "hammer", false}, {"Coat over", "coat", false}, {"Cover its head", "coat", false}, {"Throw your coat", "coat", false}, {"Drag", "grablow", false}, {"Hook", "pry", false}, {"Unhook", "pry", false}, {"Hook up", "pry", false}};
     for (auto& w : words) if (v == w.verb) { one = w.one; return w.act; } for (std::string_view none : {"Mud", "Drink", "Smear", "Climb", "Climb down", "Sit down", "Get in", "Drive", "Ride", "Take him", "Handbrake"}) if (v == none) return {}; one = secs < .8f; return one ? "reachin" : "search";

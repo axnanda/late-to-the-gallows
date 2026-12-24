@@ -1,5 +1,5 @@
 // What the hands do: the offered acts (up to four), the work they take, tearing loose, taking a man from behind, dragging, the red button, the rider's chair, ladders, doors, mud, the blow.
-#include "motion.h"
+#include "acts.h"
 #include "../anim/people.h"
 #include "../cars/cars.h"
 #if __has_include("../farm/farm.h")
@@ -46,10 +46,14 @@ bool workNow(Doing_& d) { if (jobAct) { d = {job.verb, job.at, clampf(jobT / std
 // the hands that belong to it. What takes no time of the game is done while the hand is on its way
 static std::string_view jobHands; static bool jobOne;
 static void handsFor(const Offer& o) {
-    bool one = false; const std::string_view v = o.verb, w = o.what; if (w == "the door" || w == "the gate") { actBegin(v == "Try" ? "rattle" : v == "Shut" ? "pull" : "push", o.at, v == "Try" ? .95f : L.run ? .5f : .72f, .10f); return; }
-    const auto a = actFor(v, o.seconds, one); if (a.empty()) return; if (a == "reachin" || a == "search") actBegin("take", o.at, .85f, .08f); else if (a != "choke" && a != "grablow") actBegin(a, o.at, a == "button" ? .6f : 0.f, .05f);
+    bool one = false; const std::string_view v = o.verb, w = o.what; 
+#ifdef LF_DOORS
+    if (kindOf(o.on) == Kind::Structure && o.code < farm::doors().size() && o.on == makeId(Kind::Structure, o.code, 0x400)) { bodyDoor(o.code, v, o.at); return; }
+#endif
+    if (w == "the door" || w == "the gate") { actBegin(v == "Try" ? "rattle" : v == "Shut" ? "pull" : "push", o.at, v == "Try" ? .95f : L.run ? .5f : .72f, .10f); return; }
+    auto a = bodyFor(v, w, o.seconds, one); if (a == "-") return; if (a.empty()) a = actFor(v, o.seconds, one); if (a.empty()) return; if (a == "reachin" || a == "search") actBegin("take", o.at, .85f, .08f); else if (a != "choke" && a != "grablow") actBegin(a, o.at, a == "button" ? .6f : 0.f, .05f);
 }
-static void begin(size_t i) { if (i >= shown.size()) return; const Offer& o = shown[i]; jobHands = {}; if (o.seconds > 0) jobHands = actFor(o.verb, o.seconds, jobOne); else handsFor(o); if (o.seconds <= 0) { didVerb = o.verb; didAt = o.at; didT = W.time; if (acts[i]) acts[i](o); return; } job.verb = o.verb; job.what = o.what; job.on = o.on; job.at = o.at; job.seconds = o.seconds; job.code = o.code; jobAct = acts[i]; jobT = 0; jobFrom = L.p; }
+static void begin(size_t i) { if (i >= shown.size()) return; const Offer& o = shown[i]; jobHands = {}; if (o.seconds > 0) { jobHands = bodyFor(o.verb, o.what, o.seconds, jobOne); if (jobHands == "-") jobHands = {}; else if (jobHands.empty()) jobHands = actFor(o.verb, o.seconds, jobOne); } else handsFor(o); if (o.seconds <= 0) { didVerb = o.verb; didAt = o.at; didT = W.time; if (acts[i]) acts[i](o); return; } job.verb = o.verb; job.what = o.what; job.on = o.on; job.at = o.at; job.seconds = o.seconds; job.code = o.code; jobAct = acts[i]; jobT = 0; jobFrom = L.p; }
 static void shoveIt() { actBegin("shove"); V3 a = eyes().p - V3{0, .25f, 0}, d = rot(eyes().q, {0, 0, -1}); auto h = phys::sweep(a, a + d * 1.2f, .18f, phys::All, W.player); spend(.04f); if (!h) return; f32 p = 150 * T.strong; if (kindOf(h.owner) == Kind::Robot || kindOf(h.owner) == Kind::Drone) robots::push(h.owner, d * p); else if (kindOf(h.owner) == Kind::Person) mind::hurt(h.owner, -1, 12, h.at, d, W.player); else if (h.body) phys::push(h.body, d * p, h.at); rumble(.35f, .1f, 0, 0, .1f); }
 static void grabbed(f32 dt) {   // tapping X tears loose: every tap counts, both hands on him make it harder, and being tired too
     int by = 0; for (auto& g : S.grabbedBy) { if (g) { bool there = kindOf(g) == Kind::Robot ? robots::find(g) != nullptr : kindOf(g) == Kind::Person ? mind::man(g) != nullptr : true; if (!there) g = {}; else by++; } }
@@ -71,7 +75,7 @@ void workStep(f32 dt) {
     bool frozen = pick >= 0; if (!frozen) { u32 m = 0; bool used[48]{}; if (shown.size() < 4) shown.resize(4), acts.resize(4); for (; m < 4 && !S.down && !S.held && !S.dead; m++) { u32 b = NONE; for (u32 i = 0; i < k; i++) if (!used[i] && it[i].rank < 40 && (b == NONE || it[i].rank < it[b].rank)) b = i; if (b == NONE) break; used[b] = true; Offer& o = shown[m]; const Offer& q = it[b].o; o.verb = q.verb; o.what = q.what; o.on = q.on; o.at = q.at; o.seconds = q.seconds; o.code = q.code; acts[m] = it[b].act; } while (shown.size() > m) shown.pop_back(); acts.resize(m); }
     if (S.dead) { jobAct = nullptr; return; }
     // a man in his arms: a second and a half until he is quiet
-    if (taking) { takeT += dt; workStill = true; actKeep("choke"); auto* m = mind::man(taking); if (!m) taking = {}; else if (takeT > 2.6f || m->down) { if (!m->down) mind::hurt(taking, 0, 40, m->p + V3{0, 1.5f, 0}, ahead(S.yaw), W.player); carry(taking); taking = {}; } else { V3 g = m->p - ahead(m->yaw) * .42f; V3 to = g - L.p; L.p += flat(to) * std::min(1.f, dt * 9); world->place(L.p); S.yaw = wrapAngle(S.yaw + wrapAngle(m->yaw - S.yaw) * std::min(1.f, dt * 7)); spend(dt * .12f); } }
+    if (taking) { takeT += dt; workStill = true; actKeep("choke"); auto* m = mind::man(taking); if (!m) taking = {}; else if (takeT > 2.6f || m->down) { if (!m->down) mind::hurt(taking, 0, 40, m->p + V3{0, 1.5f, 0}, ahead(S.yaw), W.player); carry(taking); taking = {}; actBegin("lower"); } else { V3 g = m->p - ahead(m->yaw) * .42f; V3 to = g - L.p; L.p += flat(to) * std::min(1.f, dt * 9); world->place(L.p); S.yaw = wrapAngle(S.yaw + wrapAngle(m->yaw - S.yaw) * std::min(1.f, dt * 7)); spend(dt * .12f); } }
     // X: a tap does the first; held, the list opens and the stick or the cross picks
     bool deckBusy = hack::deck().hand && hack::deck().up; if (!S.held && !S.down && !S.inCar && !deckBusy && !taking) {
         bool aimed = S.aiming > .4f; if (C.hands.held > .32f && C.hands.down && shown.size() > 1 && pick < 0 && !jobAct && !aimed) pick = 0; if (pick >= 0) { i32 c = (i32)shown.size(); if (C.nextR.pressed) pick = (pick + 1) % c; if (C.nextL.pressed) pick = (pick + c - 1) % c; eat(C.nextL); eat(C.nextR); pickT -= dt; if (std::abs(C.look.y) > .008f && pickT <= 0) { pick = (pick + (C.look.y > 0 ? 1 : c - 1)) % c; pickT = .22f; } C.look = {}; if (C.hands.released) { begin((size_t)pick); pick = -1; } else if (C.crouch.pressed) { pick = -1; eat(C.crouch); crouchUsed = true; } }

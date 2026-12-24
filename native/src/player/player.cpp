@@ -1,5 +1,5 @@
 // Joins the parts of the player, in the right order, once a step: hands and their work, legs, body, head, gun, picture, signs.
-#include "motion.h"
+#include "acts.h"
 #include "../cars/cars.h"
 #include "../deep/deep.h"
 #include "../hack/hack.h"
@@ -46,7 +46,7 @@ void step() {
         workStep(dt); f32 slowLook = (1 / std::max(1.f, zoomNow())) * mix(1.f, slowBy(), .4f) * (S.held ? .35f : 1) * (C.padLast ? 1 - .28f * S.aiming : 1) /* a thumb needs more way when the sight is at the eye */; V2 look = steady({C.look.x * slowLook, C.look.y * slowLook} /* up and down were swapped where the stick is read */, dt); if (look.y > 0) W_.up = std::max(0.f, W_.up - look.y); /* what he pulls down against the climb of the gun himself does not come down a second time */ S.yaw = wrapAngle(S.yaw - look.x); S.pitch = clampf(S.pitch - look.y, L.stance > 1.5f ? -.7f : -1.42f, L.stance > 1.5f ? .75f : 1.4f); if (S.inCar && cars::riding(S.inCar, S.seat)) cars::gaze(S.inCar, S.seat, S.yaw, S.pitch, dt, len(C.look) > 1e-5f, Vw.k > .5f); else if (S.inCar) { S.yaw = clampf(S.yaw, -2.7f, 2.7f); static f32 rests = 0; rests = W.time < .1 || len(C.look) > 1e-5f || C.aimA.down && cars::shooting(S.inCar, W.player) ? 0 : rests + dt; if (auto* c = cars::find(S.inCar); c && S.seat == 0 && rests > .9f && len(phys::vel(c->body)) > 3) { f32 k = 3.2f * smooth(.9f, 1.5f, rests); S.yaw = ease(S.yaw, 0, k, dt); S.pitch = ease(S.pitch, 0, k, dt); } /* whoever drives looks at the road again by himself */ }
         // body: tap = the other view, held = the hand on the wound
         bool& long_ = bodyLong; if (C.body.pressed) long_ = false; if (C.body.down && C.body.held > .3f) long_ = true; if (C.body.released && !long_) { if (S.aiming > .5f && S.third) Vw.sights = !Vw.sights; else S.third = !S.third; } if (C.strike.pressed && S.aiming > .3f) Vw.side = -Vw.side; if (C.lamp.pressed) { lampOn = !lampOn; ev::send(Flashlight{W.player, lampOn}); ev::send(Noise{W.player, S.p, 2, Noise::Tool}); } if (C.dark.pressed) lampOn = false;
-        tendStep(C.body.down && long_ && !S.held, dt); actsThink(); actsStep(dt); holdAct(dt);
+        tendStep(C.body.down && long_ && !S.held, dt); actsThink(); bodyThink(tending() || S.held || hack::deck().hand || C.leftUse.down || L.mode == Mode::Slide); actsStep(dt); holdAct(dt);
     }
     if (!S.inCar && L.mode != Mode::Seat) {
         Wants w; bool can = !S.dead && !S.held && !workStill; w.move = can ? C.move : V2{}; w.yaw = S.yaw; w.lean = can ? clampf(-C.leanX + edgeLean(dt), -1, 1) : 0; if (can) w.move.x = C.move.x; w.run = C.run.down && S.aiming < .3f && !tending(); w.jump = can && C.climb.pressed && !carried; w.divesDown = C.crouch.down; w.aim = S.aiming; w.slow = slowBy() * workSlow * (hack::deck().hand ? .8f : 1) * (tending() ? .5f : 1); w.still = !can; w.drag = carried ? 1.05f * T.strong : 0; w.dark = W.sunLux + W.skyLux < 3 && !lamp() ? 1.f : 0.f; if (S.held) w.move = {};

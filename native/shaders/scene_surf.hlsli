@@ -9,7 +9,20 @@ float noise3(float3 p) { float3 i = floor(p), f = frac(p); f = f * f * (3 - 2 * 
     return lerp(lerp(lerp(h01(a ^ c ^ e), h01(b ^ c ^ e), f.x), lerp(h01(a ^ d ^ e), h01(b ^ d ^ e), f.x), f.y), lerp(lerp(h01(a ^ c ^ g), h01(b ^ c ^ g), f.x), lerp(h01(a ^ d ^ g), h01(b ^ d ^ g), f.x), f.y), f.z); }
 // alpha of the colour picture -> is this pixel there. The edge is spread over one pixel and dithered in time, so the picture put together over time shows a soft edge and far leaves keep their share
 bool holeAt(float a, float cut, float2 pix) { float w = max(fwidth(a), 1e-3); return saturate((a - cut) / w + .5) <= ign(pix); }
+// The inside of what was broken while playing (src/matter/mesh.h, Core): not paint and not weather, but torn fibres, clay, plaster, bright steel, rust, wool. at: own frame, uv: metres, along the fibres first
+void brokenCore(uint core, float3 at, float2 uv, float dist, float3 t, float3 b, inout float3 col, inout float rough, inout float metal, inout float3 n, inout float occl) {
+    float k = saturate(1.35 - dist * .06), big = noise3(at * 9 + 3.7), mid = noise3(at * 41), fine = noise3(at * 170), grey = lerp(.5, fine, k); metal = 0; rough = .93;
+    if (core == 1 || core == 8) { float s1 = noise3(float3(uv.x * 5, uv.y * 210, 1.7)), s2 = noise3(float3(uv.x * 9, uv.y * 620, 5.1)), f = lerp(.5, s1 * .6 + s2 * .4, k); col = lerp(float3(.34, .205, .095), float3(.72, .55, .335), saturate(f * 1.1 + big * .35 - .12)); if (core == 8) col = lerp(float3(.30, .21, .07), float3(.66, .52, .22), f); n = normalize(n + b * (s1 - .5) * 1.3 * k + t * (s2 - .5) * .3 * k); occl *= .62 + .5 * f; rough = .82; }
+    else if (core == 2) { col = lerp(float3(.30, .095, .048), float3(.56, .225, .125), big * .6 + grey * .4) * (mid > .78 ? .55 : 1); n = normalize(n + (float3(mid, fine, big) - .5) * .7 * k); }
+    else if (core == 3) { float stone = smoothstep(.62, .70, noise3(at * 58 + 11)); col = lerp(float3(.52, .50, .46), float3(.70, .68, .63), big * .5 + grey * .5); col = lerp(col, lerp(float3(.20, .19, .18), float3(.40, .33, .26), mid), stone * .8); n = normalize(n + (float3(mid, fine, big) - .5) * .8 * k); rough = lerp(.96, .8, stone); }
+    else if (core == 4) { col = lerp(.38, .62, grey); metal = 1; rough = .30 + .25 * mid; n = normalize(n + (float3(mid, fine, big) - .5) * .35 * k); }
+    else if (core == 5) { col = lerp(float3(.10, .042, .020), float3(.30, .125, .050), big * .5 + grey * .5); rough = .88; n = normalize(n + (float3(mid, fine, big) - .5) * .5 * k); }
+    else if (core == 6) { float w = noise3(at * float3(30, 95, 30)); col = lerp(float3(.42, .26, .20), float3(.80, .60, .50), saturate(w * .7 + grey * .5)); occl *= .55 + .5 * w; n = normalize(n + (float3(w, fine, mid) - .5) * 1.4 * k); rough = 1; }
+    else if (core == 7) { col = lerp(float3(.16, .155, .15), float3(.44, .43, .41), big * .45 + grey * .55) * (mid > .8 ? 1.35 : 1); n = normalize(n + (float3(mid, fine, big) - .5) * .7 * k); rough = lerp(.85, .5, mid > .82); }
+    else col = .012; occl *= lerp(1, .75 + .4 * mid, k);
+}
 Surf surfaceAt(Pix i, bool front, bool cutOut) {
+    const uint core = i.pale > .002 && i.pale < .037 ? (uint)(i.pale * 255 + .5) : 0; if (core) i.pale = 1;
     Mat m = materialAt(i.id.y); Surf s = (Surf)0; float2 uv = i.uv.xy * m.uvScale; float4 c = 1; if (m.color) c = T2[NU(m.color)].Sample(sWrap, uv); c *= float4(sq(rgba8(m.tint).x), sq(rgba8(m.tint).y), sq(rgba8(m.tint).z), rgba8(m.tint).w);
     if (cutOut && (m.flags & MAT_CUT) && holeAt(c.a, m.cut, i.pos.xy)) discard;
     uint2 own = BB[tabA.x].Load2(i.id.x * 128 + 112); float4 tint = rgba8(own.x), look = rgba8(own.y);   // look: wet, mud, heat, burnt
@@ -27,7 +40,7 @@ Surf surfaceAt(Pix i, bool front, bool cutOut) {
     if ((m.flags & MAT_EATEN) && m.glow) eatenPaint(col, rough, metal, n, m.glow, i.local, t, b, uv, c.a, thick);
     // use: edges lose paint and turn pale, or shine where there is metal under it
     if (!built && i.uv.z > .01) { float k = saturate(i.uv.z * 1.6 - .55 * noise3(i.local * 23)) * .75; col = lerp(col, lerp(lum(col) * 1.25 + .035, .42, metal), k * lerp(.45, .8, metal)); rough = lerp(rough, lerp(min(rough + .08, .95), .38, metal), k); }
-    col *= lerp(1, tint.rgb * tint.rgb, tint.a);
+    col *= lerp(1, tint.rgb * tint.rgb, tint.a); if (core) { n = g; occl = i.nrm.w; brokenCore(core, i.local, i.uv.xy, dist, t, b, col, rough, metal, n, occl); }
     if (!built && i.uv.w > .01) { float3 at = i.local + i.id.x * .37; float k = saturate((i.uv.w * 1.6 - noise3(at * 3.1) * .55 - noise3(at * 14) * .45) * 3) * .34; col = lerp(col, lerp(float3(.085, .070, .048), float3(.050, .056, .026), smoothstep(.35, .8, n.y) * smoothstep(.45, .7, noise3(at * 5.7))), k); rough = lerp(rough, .92, k); metal *= 1 - k; }   // dust and splashed earth, here and there moss on what looks up
     const bool worn = (i.id.z & OBJ_SKINNED) && (m.flags & (MAT_SKIN | MAT_CLOTH)); if (worn && (m.flags & MAT_SKIN) && look.y > .004) {   // earth on skin: first in the creases and round the nails, then as a thin smear, last in crusts; wet it is dark and shines
         float h = noise3(i.local * 31) * .55 + noise3(i.local * 118) * .45, in_ = saturate(fold * 2.2 * saturate(look.y * 5)), film = saturate((look.y * 1.25 - h * .9) * 1.9 + .12) * .62, crust = saturate((look.y * 1.12 - .38 - h * .62) * 7) * .85; float k = saturate(max(in_ * .85, max(film * saturate(look.y * 3), crust))); float3 mud = lerp(float3(.075, .050, .030), float3(.135, .100, .064), noise3(i.local * 57)); col = lerp(col, lerp(col * mud * 5, mud, .55 + .45 * crust), k); rough = lerp(rough, lerp(.86, .34, look.x), k); thick *= 1 - .8 * k; }

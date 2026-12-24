@@ -91,8 +91,8 @@ static void leftHand(f32 dt, bool off) {
     if (C.leftUse.down && !cancelled && rig.left <= Stone && can) { rig.power = clampf(.35f + C.leftUse.held * .8f); return; }
     if (C.leftUse.released && !cancelled && can) {
         if (rig.left == 6) { player::handAct("clacker", {}, .34f); fireCharges(W.player); clickAt("switch", 3); }
-        else if (rig.left <= Stone) { if (rig.power < .4f) rig.power = .55f; if (flyT <= 0 && putT <= 0) { flyK = rig.power; putWhat = rig.left; const bool low = player::me().pitch < -.30f || player::me().stance > .6f; flyT = low ? .20f : .15f; player::handAct(low ? "throw_low" : "throw_far", {}); } }
-        else { Pose e = player::eyes(); V3 d = rot(e.q, {0, 0, -1}), n{0, 1, 0}, at; Id on; bool ok = false; if (auto h = ask.ray(e.p, e.p + d * 1.9f, phys::World | phys::Moving, W.player)) { at = h.at; n = h.normal; on = h.owner; ok = true; } V3 g, gn; phys::Mat gm; if (!ok && ask.ground(e.p, e.p + d * 2.6f, g, gn, gm)) { at = g; ok = true; } if (ok && putT <= 0 && flyT <= 0) { putAt = at; putN = n; putOn = on; putWhat = rig.left; putT = .46f; player::handAct("plant", at); } }
+        else if (rig.left <= Stone) { if (rig.power < .4f) rig.power = .55f; if (flyT <= 0 && putT <= 0) { flyK = rig.power; putWhat = rig.left; const bool low = player::me().pitch < -.30f || player::me().stance > .6f; flyT = player::throwWait(flyK, low); player::handAct(player::throwAct(flyK, low), {}); } }
+        else { Pose e = player::eyes(); V3 d = rot(e.q, {0, 0, -1}), n{0, 1, 0}, at; Id on; bool ok = false; if (auto h = ask.ray(e.p, e.p + d * 1.9f, phys::World | phys::Moving, W.player)) { at = h.at; n = h.normal; on = h.owner; ok = true; } V3 g, gn; phys::Mat gm; if (!ok && ask.ground(e.p, e.p + d * 2.6f, g, gn, gm)) { at = g; ok = true; } if (ok && putT <= 0 && flyT <= 0) { putAt = at; putN = n; putOn = on; putWhat = rig.left; const bool floor_ = n.y > .7f && at.y < e.p.y - .9f; putT = floor_ ? .56f : .46f; player::handAct(floor_ ? "plant_low" : "plant", at); } }
     }
     if (!C.leftUse.down) rig.power = std::max(0.f, rig.power - dt * 6);
 }
