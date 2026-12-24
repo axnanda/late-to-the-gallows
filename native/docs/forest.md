@@ -39,6 +39,22 @@ Game side: `near` = squares of 8 m, `cover` = trunks exactly plus a veil of brus
 - **Cost, counted**: 96 bytes per felled tree per picture (23 KB at most), 7.7 KB more plants, one more test per lying trunk in `cover`, at most 6 moving bodies. Not measured on a console.
 - **Pictures**: `--fell=x,z,dx,dz,n` fells the n nearest trees over 8 m (test machines only). Tests: `fell:`.
 
+### What grows here since the owner's second round (`forest_grown.cpp`, `forest_small.cpp`, `forest_trod.cpp`)
+
+16 shapes are made while the wood loads (35 KB, 1,772 triangles over both levels, about 10 ms), nothing in the packs: tall and low hay, turf and goldenrod as three to six bent cards out of one foot (pictures of `forest-ground3`), sedge from single blades, low domes of leaves, needles and moss so that the floor has height, sprouts of beech, maple, oak and hobblebush with sprays of the leaf atlas, two sizes of branches on the ground. Stalks two texels wide would grow together in the small steps of the picture: they use a finer step and are frayed.
+
+They give way: whoever walks, lies or drives there, and a blast, presses them down (`press()`, `trod()`: 256 x 256 cells of 40 cm that wrap around the player, 786 KB, nothing saved). Half pressed they are up again after about three minutes, flat after about six. Leaves lie flat and do not move with it. People who run throw up dry leaves, one small burst every 1.1 m.
+
+Counted by `tests/forest_trod.cpp` (which also keeps the budget: under 1.5 M triangles and 60,000 things), on the console's path, in a view of 95 degrees, reach 1.0 / Ultra 1.25:
+
+| place | things | triangles solid | triangles cut out by a picture |
+|---|---|---|---|
+| meadow | 19,600 / 27,100 | 77,000 / 108,000 | 163,000 / 216,000 |
+| beech wood | 10,900 / 17,400 | 168,000 / 258,000 | 36,000 / 50,000 |
+| yard | 20,900 / 31,200 | 58,000 / 79,000 | 180,000 / 261,000 |
+
+20 bytes a thing: up to 0.6 MB a picture. Choosing them takes 9 to 21 ms of one core of the test machine for the whole circle, so about a quarter of that for a view, shared out among the workers. Not measured on the console.
+
 ## Why this suits the Series X
 - Vertices are fetched by number from one buffer: no input layouts, one index buffer, few pipeline changes (9 pipelines for drawing, 2 for culling).
 - 64 plants = one group = one wave of 64.

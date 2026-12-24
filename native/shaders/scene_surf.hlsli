@@ -3,6 +3,7 @@
 #define SCENE_SURF_HLSLI
 #include "scene.hlsli"
 #include "farm_weather.hlsli"
+#include "scene_paint.hlsli"
 #define MAT_BUILT 2048u   /* what people built: weather over whole walls and roofs, shaders/farm_weather.hlsli */
 float noise3(float3 p) { float3 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f); uint3 k = uint3(int3(i)); uint a = k.x * 73856093u, b = a + 73856093u, c = k.y * 19349663u, d = c + 19349663u, e = k.z * 83492791u, g = e + 83492791u;
     return lerp(lerp(lerp(h01(a ^ c ^ e), h01(b ^ c ^ e), f.x), lerp(h01(a ^ d ^ e), h01(b ^ d ^ e), f.x), f.y), lerp(lerp(h01(a ^ c ^ g), h01(b ^ c ^ g), f.x), lerp(h01(a ^ d ^ g), h01(b ^ d ^ g), f.x), f.y), f.z); }
@@ -16,10 +17,14 @@ Surf surfaceAt(Pix i, bool front, bool cutOut) {
     if (m.surf) { float4 f = T2[NU(m.surf)].Sample(sWrap, uv); occl *= f.r; rough *= f.g; metal *= f.b; thick = f.a; }
     float3 t = i.tan.xyz - g * dot(i.tan.xyz, g); float tl = dot(t, t); t = tl > 1e-8 ? t * rsqrt(tl) : normalize(cross(g, float3(.31, .77, .55))); float3 b = cross(g, t) * (i.tan.w < 0 ? -1 : 1); float2 bend = 0; float bumpLeft = 1;
     if (m.normal) { float2 r = T2[NU(m.normal)].Sample(sWrap, uv).rg * 2 - 1; bend = r * m.bump; }
-    if (m.detail && !((m.flags & 2048u) && (m.wrap == 1 || m.wrap == 4)) && dist < 12) { float k = saturate(1.2 - dist * .1); float4 d = T2[NU(m.detail)].Sample(sWrap, uv * m.detailScale); bend += (d.rg * 2 - 1) * k * m.bump; rough *= lerp(1, d.b * 2, k * .6); c.rgb *= lerp(1, d.a * 2, k * .6); }
+    // close by a second, fine grain of the material's own kind; on painted and tinned things (built, fresh) its picture stands in glow, because detail is the skin of paint or rust. Moved for every board, so that it never repeats
+    bool isBuilt = (m.flags & MAT_BUILT) != 0, skinned = isBuilt && (m.wrap == 1 || m.wrap == 3 || m.wrap == 4 || m.wrap >= 8), fresh = isBuilt && m.spec != 1; uint fine = !skinned ? m.detail : fresh ? m.glow : m.wrap == 3 ? m.detail : 0; float seed = frac(i.pale * 157.31);
+    if (fine && dist < 12) { float k = saturate(1.2 - dist * .1); float4 d = T2[NU(fine)].Sample(sWrap, uv * m.detailScale + (isBuilt ? seed * float2(7.3, 3.1) : 0)); bend += (d.rg * 2 - 1) * k * m.bump; rough *= lerp(1, d.b * 2, k * .6); c.rgb *= lerp(1, d.a * 2, k * .6); }
+    if ((m.flags & MAT_CLOTH) && m.glow && m.glowPower <= 0 && dist < 14) { float4 d = T2[NU(m.glow)].Sample(sWrap, uv * m.wrap); float k = (.10 + 1.15 * saturate(abs(i.tan.w) - 1)) * saturate(1.4 - dist * .1); bend += (d.rg * 2 - 1) * k; float q = lerp(1, d.b * 1.75, min(k, .8)); c.rgb *= lerp(1, q, .45); occl *= min(1, lerp(1, q, .7)); }   // cloth lies in creases where a joint bends: one read
     n = normalize(t * bend.x - b * bend.y /* v runs down, the picture's green points up */ + g * sqrt(saturate(1 - min(dot(bend, bend), .96))));
     float3 col = c.rgb * i.pale; float up = saturate(n.y);
-    bool built = (m.flags & MAT_BUILT) != 0; if (built) { Weather w; float3 own = float3(sq(rgba8(m.tint).x), sq(rgba8(m.tint).y), sq(rgba8(m.tint).z)); uint kind = (uint)(m.wrap + .5); w.col = kind == 1 ? c.rgb / max(own, 1e-3) : col; w.rough = rough; w.metal = metal; w.occl = occl; w.n = n; builtWeather(w, kind, own * i.pale, m.detail, uv, g, i.local, i.uv.z, i.uv.w, frac(i.pale * 157.31)); col = w.col; rough = w.rough; metal = w.metal; n = w.n; }
+    bool built = isBuilt; if (built) { Weather w; float3 own = float3(sq(rgba8(m.tint).x), sq(rgba8(m.tint).y), sq(rgba8(m.tint).z)); uint kind = (uint)(m.wrap + .5); w.col = kind == 1 ? c.rgb / max(own, 1e-3) : col; w.rough = rough; w.metal = metal; w.occl = occl; w.n = n; builtWeather(w, kind, own * i.pale, m.detail, uv, g, t, b, i.local, i.uv.z, i.uv.w, seed, fresh, fresh ? m.spec : 1, thick); col = w.col; rough = w.rough; metal = w.metal; n = w.n; occl = w.occl; }
+    if ((m.flags & MAT_EATEN) && m.glow) eatenPaint(col, rough, metal, n, m.glow, i.local, t, b, uv, c.a, thick);
     // use: edges lose paint and turn pale, or shine where there is metal under it
     if (!built && i.uv.z > .01) { float k = saturate(i.uv.z * 1.6 - .55 * noise3(i.local * 23)) * .75; col = lerp(col, lerp(lum(col) * 1.25 + .035, .42, metal), k * lerp(.45, .8, metal)); rough = lerp(rough, lerp(min(rough + .08, .95), .38, metal), k); }
     col *= lerp(1, tint.rgb * tint.rgb, tint.a);
@@ -30,7 +35,7 @@ Surf surfaceAt(Pix i, bool front, bool cutOut) {
     // what the bends of the surface hide inside one pixel makes it rougher instead of glittering
     float3 dx = ddx(n), dy = ddy(n); float var = .25 * (dot(dx, dx) + dot(dy, dy)); rough = sqrt(sqrt(saturate(sq(rough * rough) + min(2 * var, .18))));
     s.color = saturate(col); s.n = n; s.rough = clamp(rough, .045, 1); s.metal = saturate(metal); s.occl = saturate(occl); s.wet = w; s.heat = look.z; s.kind = 0;
-    if (m.flags & MAT_LEAF) { s.kind = 1; s.thru = saturate(m.wrap > 0 ? m.wrap : .6) * thick; } else if (m.flags & MAT_SKIN) { s.kind = 2; s.thru = lerp(.7, 1, thick); } else if (m.flags & MAT_HAIR) { s.kind = 2; } else if (m.flags & MAT_CLOTH) s.kind = 2;   // kind 2: thru > 0 is skin, 0 cloth and hair (shaders/light.hlsli)
+    if (m.flags & MAT_LEAF) { s.kind = 1; s.thru = saturate(m.wrap > 0 ? m.wrap : .6) * thick; } else if (m.flags & MAT_SKIN) { s.kind = 2; s.thru = lerp(.7, 1, thick); } else if (m.flags & MAT_HAIR) { s.kind = 2; s.thru = .5; } else if (m.flags & MAT_CLOTH) { s.kind = 2; s.thru = .35 * saturate(m.spec) * (1 - saturate(metal * 2)); }   // kind 2: thru says skin, hair or how fuzzy the cloth is (shaders/light_people.hlsli)
     if (m.glowPower > 0) { float3 e = m.glowPower; if (m.glow) e *= T2[NU(m.glow)].Sample(sWrap, uv).rgb; else e *= c.rgb; s.glow = e; }
     if (i.id.z & OBJ_OUTLINE) { float3 q = normalize(eye.xyz - worldAt(i.pos.xy * size.zw, i.pos.z)); s.glow += float3(.75, .85, 1) * light.z * .35 * pow(1 - saturate(dot(q, g)), 3); }
     float2 a1 = i.now.xy / i.now.z, a0 = i.prev.xy / i.prev.z; s.motion = (a0 - a1) * float2(.5, -.5); return s;

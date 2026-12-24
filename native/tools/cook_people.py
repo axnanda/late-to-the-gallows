@@ -43,27 +43,111 @@ def cloth_pictures(out, assets, data, pid):
     H, (c, n) = pics(f'{assets}/models/you/{pid}.bin'); h, w = c.shape[:2]; bare = pid.startswith('hands-bare'); L = lin(c); mask = skin_mask(get(data, 'you.' + pid)[1], h, w); own = L
     if not bare: L = (lum(L) + (L - lum(L)) * .64) * [.72, .72, .73]                               # real work clothes are darker and greyer than their pictures
     wear = noise(h, w, max(w // 40, 2), 5) * .6 + noise(h, w, max(w // 160, 2), 6) * .4; L = L * (.86 + .28 * wear[..., None]); r = n[..., 2]
+    if _CLOTH[0] and not bare and pid.split('-')[0] in ('top', 'legs', 'feet', 'pack', 'vest'):       # three weeks in the woods
+        soil, rub = used(get(data, 'you.' + pid)[1], shapes(data)[0]['rig']['bind'], pid, h, w); m1 = noise(h, w, max(w // 24, 2), 51) * .5 + noise(h, w, max(w // 90, 2), 52) * .3 + noise(h, w, max(w // 400, 1), 53) * .2; q = np.clip((soil * 1.5 - m1) * 1.6, 0, 1)[..., None] * .36; earth = np.array([.075, .056, .038]); L = L * (1 - q) + (earth + L * .25) * q
+        q = np.clip((rub * 1.35 - m1 * .9) * 1.5, 0, 1)[..., None] * (.06 if 'shell' in pid or 'cold' in pid else .15); L = L * (1 - q) + (lum(L) * 1.25 + .030) * [1, .98, .92] * q
     if not bare: L = np.where(mask[..., None], evened(own, mask, SKINNY), L)
     if bare: L = L / np.median(L[mask], 0) * SKINNY * (.93 + .14 * noise(h, w, max(w // 260, 1), 8)[..., None] * [1.0, 1.05, 1.05]); r = np.clip(r * (.9 + .25 * np.asarray(Image.fromarray((noise(h, w, max(w // 300, 1), 9) * 255).astype(np.uint8)).resize((r.shape[1], r.shape[0])), np.float32) / 255), .34, .8)
-    big = lambda a: (min(a.shape[1], 1024), min(a.shape[0], 1024)); cl.texture(out, f'people/{pid}', rgba(srgb(L)), 'color', size=big(c)); cl.texture(out, f'people/{pid}_n', rgba(np.dstack([n[..., :2], np.ones_like(n[..., 0])])), 'normal', flip=True, size=big(n) if pid.split('-')[0] in ('top', 'hands') else tuple(max(4, x // 2) for x in big(n)))   # what is finer comes from the weave
+    near = pid.split('-')[0] == 'hands' or pid in ('top-wool', 'top-canvas', 'top-flannel'); big = lambda a, m=1024: (min(a.shape[1], m), min(a.shape[0], m)); cl.texture(out, f'people/{pid}', rgba(srgb(L)), 'color', size=big(c, 2048 if near else 1024)); cl.texture(out, f'people/{pid}_n', rgba(np.dstack([n[..., :2], np.ones_like(n[..., 0])])), 'normal', flip=True, size=big(n, 2048 if pid.startswith('hands') else 1024) if near else tuple(max(4, x // 2) for x in big(n)))   # sleeves and gloves lie at the eye all evening; what is finer comes from the weave
     metal = 0. if bare else ss(.42, .30, n[..., 2]) * .75; surface(out, f'people/{pid}_s', r, metal, .3 if bare else 0., size=(max(4, n.shape[1] // 2), max(4, n.shape[0] // 2)))
 def body_pictures(out, assets, data, look):
     c = np.asarray(Image.open(f'{assets}/models/people-{look}_c.webp').convert('RGB'), np.float32) / 255; n = np.asarray(Image.open(f'{assets}/models/people-{look}_n.jpg').convert('RGB'), np.float32) / 255; who = next(k for k, j in shapes(data)[0]['things'].items() if k.endswith('.body') and j['kind'] == look); A = get(data, who)[1]; L = lin(c); L = evened(L, skin_mask(A, *c.shape[:2], 3), BODY); cl.texture(out, f'people/{look}', rgba(srgb(L)), 'color', size=1024 if look == 'officer' else 2048); cl.texture(out, f'people/{look}_n', rgba(np.dstack([n[..., :2], np.ones_like(n[..., 0])])), 'normal', size=1024); surface(out, f'people/{look}_s', n[..., 2], ss(.42, .30, n[..., 2]) * .75, .3, size=1024)
-def weave_pictures(out, assets):                                                                  # nine small weaves: normal in rg, roughness b, colour a. 6 flannel 7 skin
-    im = np.asarray(Image.open(f'{assets}/models/you/weave.avif').convert('RGB'), np.float32) / 255; s = im.shape[1]
-    for i in range(im.shape[0] // s):
-        t = im[i * s:(i + 1) * s]; cl.texture(out, f'people/weave{i}', (np.clip(np.dstack([t[..., 0], 1 - t[..., 1], np.full(t.shape[:2], .5), t[..., 2]]), 0, 1) * 255 + .5).astype(np.uint8), 'plain')
+# What stuff is made of, one thread at a time. number: (scan under models/you/cloth-*, metres one tile covers, how much fuzz stands on it 0..1, size of the picture, strength of its bends, of its light and dark, of its roughness)
+STUFF = {0: ('canvas', .20, .22, 2048, 1.3, 1.0, .10), 1: ('wool', .27, .62, 2048, 1.25, .9, .08), 2: ('cordura', .13, .06, 1024, .9, .8, .16), 3: ('leather', .20, 0., 1024, .8, .5, .30), 4: ('shell', .16, .03, 1024, 3.2, 1.8, .14), 5: ('fleece', .24, 1., 1024, 2.8, 1.9, .05),
+         6: ('nap', .22, .75, 1024, 2.4, 1.7, .06), 7: ('skin', .045, 0., 1024, 1., 1., 1.), 8: ('hard', .035, 0., 512, 1., 1., 1.), 9: ('knit', .24, .55, 1024, 1.2, .55, .08), 10: ('pores', .05, 0., 1024, 1., 1., 1.), 11: ('denim', .25, .16, 1024, 1.3, .8, .10), 12: ('strands', .06, 0., 512, 1., 1., 1.)}
+def has_cloth(assets): return (Path(assets) / 'models/you/cloth-canvas_n.jpg').exists()
+_CLOTH = [None]                                                                                   # set by one(): the scans are there. Without them the nine old small weaves are used
+def stuff(q, uvm):                                                                                # detail picture, its scale for a picture that covers uvm metres, fuzz
+    if not _CLOTH[0]: q = {9: 5, 10: 7, 11: 0}.get(q, q); return '' if q == 12 else f'people/weave{q}', uvm / .135, .3
+    n, tile, fuzz = STUFF[q][:3]; return f'people/stuff-{n}', uvm / tile, fuzz
+def folds(uvm): return dict(glow='people/folds', wrap=uvm / .34) if _CLOTH[0] else {}              # cloth never glows: its second picture are the creases, wrap says how often they lie on it
+def bends(h, k):                                                                                  # normal (y up) of a height that goes on over the edges
+    gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * k; gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * k; l = 1 / np.sqrt(1 + gx * gx + gy * gy); return -gx * l, gy * l
+def cells(s, n, seed, wide=1.):                                                                   # distance to the nearest and second nearest of n x n shaken points, over the edges
+    from scipy.spatial import cKDTree; r = np.random.default_rng(seed); g = (np.stack(np.meshgrid(np.arange(n), np.arange(n)), -1).reshape(-1, 2) + .5 + (r.random((n * n, 2)) - .5) * .95) / n; g = np.concatenate([g + [i, j] for i in (-1, 0, 1) for j in (-1, 0, 1)]); g = g[((g > -.08) & (g < 1.08)).all(1)]
+    x = (np.arange(s) + .5) / s; d, _ = cKDTree(g * [1, wide]).query(np.stack(np.meshgrid(x, x * wide), -1).reshape(-1, 2), k=2); return d.reshape(s, s, 2) * n
+def round_noise(s, cut, seed): from scipy.ndimage import gaussian_filter; a = gaussian_filter(np.random.default_rng(seed).random((s, s)), cut, mode='wrap'); return (a - a.mean()) / a.std()
+def skin_relief(s, face):                                                                         # the back of a hand: small shields between crossing furrows, finer ones on them. A face: pores of different depth, finest lines, a little uneven
+    if face:
+        d = cells(s, 58, 21); e = cells(s, 96, 22); deep = .35 + .65 * (.5 + .5 * np.tanh(round_noise(s, s / 14, 23))); pit = np.exp(-(d[..., 0] / .20) ** 2) * deep; fine = np.minimum((e[..., 1] - e[..., 0]) * 3, 1); h = -1.5 * pit + .32 * fine + .28 * round_noise(s, s / 70, 24); return h, 1 - .30 * pit
+    d = cells(s, 64, 31, .72); e = cells(s, 150, 32, .8); f = np.minimum((d[..., 1] - d[..., 0]) * 2.6, 1); g = np.minimum((e[..., 1] - e[..., 0]) * 2.6, 1); h = 1.25 * f + .45 * g + .25 * round_noise(s, s / 90, 33); return h, .84 + .16 * f
+def weave_pictures(out, assets):                                                                  # normal in rg, roughness b, light and dark a
+    if not _CLOTH[0]:
+        im = np.asarray(Image.open(f'{assets}/models/you/weave.avif').convert('RGB'), np.float32) / 255; s = im.shape[1]
+        for i in range(im.shape[0] // s):
+            t = im[i * s:(i + 1) * s]; cl.texture(out, f'people/weave{i}', (np.clip(np.dstack([t[..., 0], 1 - t[..., 1], np.full(t.shape[:2], .5), t[..., 2]]), 0, 1) * 255 + .5).astype(np.uint8), 'plain')
+        return
+    folds_picture(out)
+    for q, (n, _, _, s, bend, light, rough) in STUFF.items():
+        if n in ('skin', 'pores'): h, l = skin_relief(s, n == 'pores'); x, y = bends(h, .5 if n == 'pores' else .42); r = .5 - .10 * (h - h.mean()) / h.std(); a = l / l.mean() * .5
+        elif n == 'strands': from scipy.ndimage import gaussian_filter; r_ = np.random.default_rng(71); h = sum(k * (lambda a: (a - a.mean()) / a.std())(gaussian_filter(r_.random((s, s)), (l, t), mode='wrap')) for l, t, k in ((60, .8, 1.), (90, 2.2, .9), (110, 6, .7))); x, y = bends(h, .16); r = .5 + .07 * np.clip(h / h.std(), -2, 2); a = np.clip(.5 + .17 * h / h.std(), .08, 1)   # hair beside hair, they run down the picture
+        elif n == 'hard': h = round_noise(s, .9, 41) + .6 * round_noise(s, 2.2, 42); x, y = bends(h, .022); r = .5 + .05 * round_noise(s, 9, 43); a = np.full((s, s), .5)
+        else:
+            N, C = (np.asarray(Image.open(f'{assets}/models/you/cloth-{n}_{k}.jpg').convert('RGB').resize((s, s), Image.LANCZOS), np.float32) / 255 for k in 'nc'); x, y = ((N[..., i] - N[..., i].mean()) * 2 * bend for i in (0, 1)); r = .5 + (C[..., 1] - C[..., 1].mean()) * rough * 2; a = np.maximum(1 + (C[..., 0] / C[..., 0].mean() - 1) * light, .1) * (.82 + .36 * C[..., 2]); a = a / a.mean() * .5
+        cl.texture(out, f'people/stuff-{n}', (np.clip(np.dstack([x * .5 + .5, y * .5 + .5, r, a]), 0, 1) * 255 + .5).astype(np.uint8), 'plain')
+def folds_picture(out):                                                                           # creases of cloth that is pushed together: ridges that cross, sharp above, wide below. rg normal, b light in them. Shown where a joint bends (shaders/scene_surf.hlsli)
+    from scipy.ndimage import gaussian_filter; s = 512; h = 0
+    for i, (long, thin, turn, k) in enumerate(((34, 7, 0, 1.), (30, 6, 1, .75), (17, 4, 0, .5), (12, 5, 1, .35))):
+        a = gaussian_filter(np.random.default_rng(60 + i).random((s, s)), (thin, long), mode='wrap'); a = (a - a.mean()) / a.std(); r = np.exp(-abs(a) * 1.35); r = gaussian_filter(r, 1.1, mode='wrap')
+        if turn: yy, xx = np.mgrid[0:s, 0:s]; r = r[(yy + xx * (1 if i == 1 else -1)) % s, xx]                  # sheared once round, so that it still goes on over the edges
+        h = h + k * r
+    x, y = bends(h, 6.); c = (h - h.min()) / np.ptp(h); cl.texture(out, 'people/folds', (np.clip(np.dstack([x * .5 + .5, y * .5 + .5, .30 + .55 * c]), 0, 1) * 255 + .5).astype(np.uint8), 'plain')
+def painted(A, v, h, w, n=512):                                                                   # a value per point of a shape, painted into its picture
+    from scipy.ndimage import distance_transform_edt, gaussian_filter; o = np.zeros((n, n), np.float32); on = np.zeros((n, n), bool); uv = A['uv'] * n
+    for t in A['lods'][0].reshape(-1, 3):
+        a, b, c = uv[t]; x0, y0 = np.maximum(np.floor(np.minimum(np.minimum(a, b), c)).astype(int), 0); x1, y1 = np.minimum(np.ceil(np.maximum(np.maximum(a, b), c)).astype(int), n - 1); q = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+        if abs(q) < 1e-9 or x1 < x0 or y1 < y0: continue
+        X, Y = np.meshgrid(np.arange(x0, x1 + 1) + .5, np.arange(y0, y1 + 1) + .5); l1 = ((X - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (Y - a[1])) / q; l2 = ((b[0] - a[0]) * (Y - a[1]) - (X - a[0]) * (b[1] - a[1])) / q; k = (l1 > -.02) & (l2 > -.02) & (l1 + l2 < 1.02); yy, xx = Y[k].astype(int), X[k].astype(int); o[yy, xx] = v[t[0]] * (1 - l1[k] - l2[k]) + v[t[1]] * l1[k] + v[t[2]] * l2[k]; on[yy, xx] = True
+    i = distance_transform_edt(~on, return_distances=False, return_indices=True); return np.asarray(Image.fromarray(gaussian_filter(o[i[0], i[1]], 1.2)).resize((w, h), Image.BICUBIC))
+def used(A, bind, pid, h, w):                                                                     # soil where hands, ground and brush leave it, and where the cloth is rubbed pale: cuffs, elbows, hem, knees, seat
+    P = A['pos']; b = np.asarray(bind).reshape(-1, 3); k = pid.split('-')[0]; near_ = lambda i, r: np.exp(-(np.linalg.norm(P - b[i], axis=1) / r) ** 2); L, R = (np.linalg.norm(P - b[i], axis=1) for i in (9, 13)); soil = np.zeros(len(P)); rub = soil.copy()
+    if k == 'top':
+        for f, ha in ((8, 9), (12, 13)): d = b[ha] - b[f]; t = ((P - b[f]) @ d) / (d @ d); r = np.linalg.norm(P - b[f] - np.clip(t, 0, 1.3)[:, None] * d, axis=1); arm = r < .14; soil = np.maximum(soil, arm * ss(.62, 1.04, t)); rub = np.maximum(rub, arm * ss(.93, 1.02, t)); rub = np.maximum(rub, near_(f, .085)); soil = np.maximum(soil, .45 * near_(f, .11))
+        soil = np.maximum(soil, .5 * ss(1.02, .90, P[:, 1]) * (abs(P[:, 0]) < .3)); rub = np.maximum(rub, .6 * ss(1.40, 1.47, P[:, 1]) * (abs(P[:, 0]) < .25))
+    elif k == 'legs':
+        for i in (15, 19): kn = np.exp(-(np.linalg.norm((P - b[i] - [0, .02, -.05]) * [1, .8, 1], axis=1) / .10) ** 2); soil = np.maximum(soil, kn); rub = np.maximum(rub, .9 * kn)
+        soil = np.maximum(soil, 1.1 * ss(.42, .10, P[:, 1])); rub = np.maximum(rub, .5 * ss(.05, .11, P[:, 2]) * ss(.75, .85, P[:, 1]) * ss(.98, .9, P[:, 1]))
+    elif k == 'feet': soil = ss(.16, .02, P[:, 1])
+    elif k in ('pack', 'vest'): soil = np.full(len(P), .22)
+    return (painted(A, np.clip(q, 0, 1).astype(np.float32), h, w) for q in (soil, rub))
+def uv_metres(A, tris):                                                                           # how many metres one whole width of the picture covers
+    p, u = A['pos'][tris], A['uv'][tris]; a = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1); e, f = u[:, 1] - u[:, 0], u[:, 2] - u[:, 0]; b = abs(e[:, 0] * f[:, 1] - e[:, 1] * f[:, 0]); return float(np.sqrt(a.sum() / max(b.sum(), 1e-9)))
+NEAR = ('ruth', 'reese', 'kay', 'joy')                                   # he talks with them: colour twice as fine
+STUBBLE = dict(wade=.75, tully=.55, cole=.5, erik=.35, luis=.7, fitch=.9, beck=.25, jun=.25, harlan=.35, thib=.65, micah=.12, marcus=.45, orrin=.6, wes=.3, gil=.7)   # how much of a beard shadow stands on the shaved skin
+OLD_ = dict(dale=.8, harlan=.9, orrin=1., tully=.45, ruth=.35, thib=.3, gil=.5)                     # spots and small veins of age and weather
+def spot(ax, y, x0, y0, rx, ry): return np.exp(-((ax - x0) / rx) ** 2 - ((y - y0) / ry) ** 2)
+def face_places(h, w, n=512):                                                                     # all heads are laid out alike: where things are in the picture (0..1), as soft masks
+    y, x = (np.mgrid[0:n, 0:n] + .5) / n; ax = abs(x - .5); up = lambda m: np.asarray(Image.fromarray(np.clip(m, 0, 1).astype(np.float32)).resize((w, h), Image.BICUBIC)); ss_ = ss
+    lips = spot(ax, y, 0, .585, .095, .021); jaw = (1 - ss_(.86, 1.10, np.hypot(ax / .27, (y - .625) / .125))) * ss_(.535, .56, y) * (1 - np.clip(lips * 1.6, 0, 1)); lip_up = spot(ax, y, .03, .553, .075, .014)
+    return {k: up(v) for k, v in dict(nose=spot(ax, y, 0, .497, .040, .034) + .55 * spot(ax, y, .036, .512, .020, .020), cheek=spot(ax, y, .150, .475, .065, .055), ear=1 - ss_(.80, 1.05, np.hypot((ax - .352) / .048, (y - .50) / .115)), lips=lips, jaw=np.maximum(jaw, lip_up), under=spot(ax, y, .105, .425, .045, .014), front=spot(ax, y, 0, .30, .16, .06), eyes=spot(ax, y, .105, .39, .055, .024)).items()}
+def grow_strokes(h, w, seed, long, thin, keep):                                                   # short hairs seen from the front: dark strokes that stand mostly downwards, 0..1
+    from scipy.ndimage import gaussian_filter; r = np.random.default_rng(seed); a = (r.random((h, w)) < keep).astype(np.float32); o = gaussian_filter(a, (long, thin)) + .8 * np.roll(gaussian_filter((r.random((h, w)) < keep * .7).astype(np.float32), (long * .7, thin * 1.5)), 3, 1); return np.clip(o / np.percentile(o, 99.3), 0, 1)
 def face_pictures(out, data, name, A, planes):
-    P = Path(data) / 'people'; c = np.asarray(Image.open(same(P, f'{name}.face_c.webp')).convert('RGBA'), np.float32) / 255; n = np.asarray(Image.open(same(P, f'{name}.face_n.webp')).convert('RGB'), np.float32) / 255; h, w = c.shape[:2]; L = lin(c[..., :3]); yy, xx = np.mgrid[0:h, 0:w] / h
-    face = yy < .875; pore = noise(h, w, 2, 11) * .6 + noise(h, w, 1, 12) * .4; blot = noise(h, w, 34, 13) * .6 + noise(h, w, 90, 14) * .4                       # pores and blotches: skin is never one colour
-    k = np.where(face, 1., 0.)[..., None]; q = (L[..., 0] > 1.25 * L[..., 1]) & (L[..., 1] > L[..., 2]) & (L[..., 0] > .08) & face; mid = np.median(L[q], 0); L = L * (1 + k * (fair(mid) / mid - 1)); L = L * (1 + k * ((pore[..., None] - .5) * .16 + (blot[..., None] - .5) * [.10, .20, .22])); cl.texture(out, f'people/{name}_face', rgba(srgb(L)), 'color')
-    N = np.dstack([n[..., :2], np.ones((h, w))]); gy, gx = np.gradient(pore); N[..., 0] = np.where(face, N[..., 0] - gx * .22, N[..., 0]); N[..., 1] = np.where(face, N[..., 1] - gy * .22, N[..., 1]); cl.texture(out, f'people/{name}_face_n', rgba(N), 'normal', flip=True, size=512 if name in FAR else 1024)
-    thin = np.zeros((128, 128)); p = A['part']; q = (p[:, 1] == 0) & (p[:, 3] > 0); np.maximum.at(thin, (np.clip((A['uv'][q, 1] * 128).astype(int), 0, 127), np.clip((A['uv'][q, 0] * 128).astype(int), 0, 127)), p[q, 3] / 255.); 
-    from scipy.ndimage import gaussian_filter, maximum_filter; thin = np.asarray(Image.fromarray((np.clip(gaussian_filter(maximum_filter(thin, 5), 2), 0, 1) * 255).astype(np.uint8)).resize((w, h), Image.BILINEAR), np.float32) / 255
-    r = n[..., 2] * (1.04 - .16 * blot) + (pore - .5) * .12; r = np.where(face, np.clip(r, .30, .95), .55); surface(out, f'people/{name}_face_s', r, 0., .25 + .75 * thin, size=512)
+    from scipy.ndimage import gaussian_filter, maximum_filter
+    P = Path(data) / 'people'; im = Image.open(same(P, f'{name}.face_c.webp')).convert('RGBA'); near = 2 if name in NEAR else 1; im = im if near == 1 else Image.merge('RGBA', [c.resize((im.width * near, im.height * near), Image.LANCZOS) for c in im.split()]); c = np.asarray(im, np.float32) / 255; n = np.asarray(Image.open(same(P, f'{name}.face_n.webp')).convert('RGB'), np.float32) / 255; h, w = c.shape[:2]; L = lin(c[..., :3]); yy, xx = np.mgrid[0:h, 0:w] / h
+    face = yy < .875; f3 = np.where(face, 1., 0.)[..., None]; M = face_places(h, w); fine = noise(h, w, 2 * near, 11) * .6 + noise(h, w, near, 12) * .4; blot = noise(h, w, 34 * near, 13) * .6 + noise(h, w, 90 * near, 14) * .4; who = name.replace('you.', '')
+    g = lum(L)[..., 0]; soft = gaussian_filter(g, 1.5 * near); crisp = np.clip((g + .004) / (soft + .004), .6, 1.6) ** (.75 if near == 2 else .45); L = L * np.where(f3 > 0, crisp[..., None], 1)      # what the squeezing of the scan took away
+    q = (L[..., 0] > 1.25 * L[..., 1]) & (L[..., 1] > L[..., 2]) & (L[..., 0] > .08) & face; mid = np.median(L[q], 0); L = L * (1 + f3 * (fair(mid) / mid - 1)); skin = np.clip(1.6 - abs(np.log((lum(L)[..., 0] + 1e-3) / lum(mid))) * 1.6, 0, 1) * face * (1 - np.clip(c[..., 3] * 1.5, 0, 1) * (yy < .5))   # not hair, brows, eyes
+    pale = float(np.clip(lum(mid)[0] / .22, .25, 1.2)); cold = np.clip(.50 * M['nose'] + .50 * M['cheek'] * (.4 + blot) + .70 * M['ear'], 0, 1) * skin * (.55 + .9 * blot)                                 # an October evening: nose, ears and cheeks are red
+    L = L * (1 + (cold * pale)[..., None] * [.12, -.20, -.15]) * (1 - (M['under'] * skin * .5)[..., None] * [.16, .24, .14]); L = L * (1 + (f3[..., 0] * skin)[..., None] * ((fine[..., None] - .5) * .10 + (blot[..., None] - .5) * [.10, .20, .22]))
+    st = STUBBLE.get(who, 0) * M['jaw'] * skin
+    if st.max() > .02: s1 = grow_strokes(h, w, 21, 1.5 * near, .45 * near, .055 / near); k = st * (.18 + .62 * s1); grey = OLD_.get(who, 0) > .6; L = L * (1 - k[..., None]) + (np.array([.16, .155, .15]) if grey else np.minimum(mid * [.13, .16, .19], .05)) * k[..., None]
+    if who in OLD_: age = OLD_[who]; sp = np.clip((noise(h, w, 9 * near, 31) - .74) * 7, 0, 1) * np.clip(noise(h, w, 60 * near, 32) * 2 - .7, 0, 1) * skin * (1 - M['lips']); L = L * (1 - (sp * age * .55)[..., None] * [.45, .60, .65]); vein = np.clip(1 - abs(noise(h, w, 7 * near, 33) - .5) * 14, 0, 1) * np.clip(M['cheek'] + M['nose'], 0, 1) * skin; L = L * (1 - (vein * age * .22)[..., None] * [.05, 1, .8])
+    eye = (yy >= .875) & (xx < .125)                                                                 # the ball: blood and shadow at its rim, the white is never white
+    if eye.any():
+        r_ = np.hypot((xx - .0625) / .0625, (yy - .9375) / .0625); dn = (yy - .9375) / .0625; iris = 1 - ss(.55, .60, r_); hole = 1 - ss(.19, .22, r_); g1 = lum(L)[..., 0]; ring = ss(.40, .57, r_) * iris
+        E = L * (1 - iris * .30)[..., None] + (g1 * iris * .30)[..., None] * [1.05, 1, .92]; E = E * (1 + iris * (1 - hole) * (-.34 + .62 * np.clip(dn * 1.6, -.6, .8)) - .45 * ring)[..., None]             # the cornea bends light into the far side of the iris: bright below, dark above; its rim is dark
+        E = E * (1 - .55 * ss(.42, 1.0, r_))[..., None] * np.stack([np.ones_like(r_), 1 - .12 * ss(.55, .95, r_), 1 - .15 * ss(.55, .95, r_)], -1) * (1 - .62 * ss(.10, -.62, dn))[..., None]              # blood at the edge, and the shadow of the lid and its lashes
+        L = np.where(eye[..., None], E, L)
+    cl.texture(out, f'people/{name}_face', rgba(srgb(np.clip(L, 0, 1))), 'color')
+    H, W_ = n.shape[:2]; small = lambda a: np.asarray(Image.fromarray(a.astype(np.float32)).resize((W_, H), Image.BOX)); face1, blot1, fine1, st1 = small(face * 1.) > .5, small(blot), small(fine), small(st); m1 = {k: small(v) for k, v in M.items()}
+    N = np.dstack([n[..., :2], np.ones((H, W_))]); gy, gx = np.gradient(fine1); N[..., 0] = np.where(face1, N[..., 0] - gx * .10, N[..., 0]); N[..., 1] = np.where(face1, N[..., 1] - gy * .10, N[..., 1]); cl.texture(out, f'people/{name}_face_n', rgba(N), 'normal', flip=True, size=512 if name in FAR and name not in NEAR else 1024)
+    thin = np.zeros((128, 128)); p = A['part']; q = (p[:, 1] == 0) & (p[:, 3] > 0); np.maximum.at(thin, (np.clip((A['uv'][q, 1] * 128).astype(int), 0, 127), np.clip((A['uv'][q, 0] * 128).astype(int), 0, 127)), p[q, 3] / 255.)
+    thin = np.asarray(Image.fromarray((np.clip(gaussian_filter(maximum_filter(thin, 5), 2), 0, 1) * 255).astype(np.uint8)).resize((W_, H), Image.BILINEAR), np.float32) / 255; thin = np.maximum(thin, .45 * np.clip(m1['nose'], 0, 1))
+    r = n[..., 2] * (1.02 - .12 * blot1) + (fine1 - .5) * .06 - .06 * m1['front'] - .07 * np.clip(m1['nose'], 0, 1) + .05 * m1['cheek'] + .10 * st1 - .08 * m1['lips'] - .10 * m1['eyes']; r = np.where(face1, np.clip(r, .32, .95), .55); hollow = np.where(face1, 1 - .30 * np.clip(m1['eyes'], 0, 1), 1); surface(out, f'people/{name}_face_s', r, 0., .25 + .75 * thin, size=512, occ=hollow)
     if ((p[:, 1] > 45) & (p[:, 1] < 190)).any() or planes:                                        # hair that stands on the skin: strands that end at different heights
-        st = np.random.default_rng(3).random((h, w)); st = gaussian_filter(st, (4, .55)); st = (st - st.min()) / np.ptp(st); st = np.clip((st - .5) * 2.4 + .5, 0, 1); up = c[..., 3]; a = np.clip(up * (.45 + 1.1 * st), 0, 1); hair = L * (.72 + .56 * st[..., None]); cl.texture(out, f'people/{name}_shell', rgba(srgb(hair), a[..., None]), 'color', cut=.4, size=512 if name in FAR else 1024)
-    if planes: q = np.asarray(Image.open(same(P, f'{name}.hair_c.webp')).convert('RGBA')); cl.texture(out, f'people/{name}_hair', q, 'color', cut=.36)
+        h2, w2 = n.shape[:2]; st = np.random.default_rng(3).random((h2, w2)); st = gaussian_filter(st, (4, .55)); st = (st - st.min()) / np.ptp(st); st = np.clip((st - .5) * 2.4 + .5, 0, 1); big = np.random.default_rng(4).random((h2, w2)); big = gaussian_filter(big, (30, 3)); big = (big - big.min()) / np.ptp(big); up = small(c[..., 3]); a = np.clip(up * (.45 + 1.1 * st), 0, 1); own = np.dstack([small(L[..., i]) for i in range(3)]); wide = np.dstack([gaussian_filter(own[..., i] * up, 26) for i in range(3)]) / np.maximum(gaussian_filter(up, 26), 1e-3)[..., None]; hair = (own * .30 + wide * .70) * ((.50 + .80 * st) * (.66 + .68 * big))[..., None]; cl.texture(out, f'people/{name}_shell', rgba(srgb(np.clip(hair, 0, 1)), a[..., None]), 'color', cut=.4, size=512 if name in FAR else 1024)   # single hairs in locks of different lightness
+    if planes: q = np.asarray(Image.open(same(P, f'{name}.hair_c.webp')).convert('RGBA'), np.float32) / 255; k = lin(q[..., :3]); on = q[..., 3] > .5; mean = np.median(k[on & (lum(k)[..., 0] > .004)], 0); cl.texture(out, f'people/{name}_hair', rgba(srgb((k * .45 + mean * .55) * (.78 + .44 * noise(*k.shape[:2], 3, 41))[..., None]), q[..., 3:]), 'color', cut=.36)   # a plait of one colour, without the long smears of the scan
 # ---- shapes: collects triangles by material into levels
 class Shape:
     def __init__(self, bones): self.v = []; self.n = 0; self.mats = []; self.at = {}; self.tris = []; self.bones = bones
@@ -89,8 +173,8 @@ CELLW = dict(top=2048, hands=2048, legs=1024, pack=1024, vest=1024, feet=512, fa
 def piece_materials(S, pid, cell, A, tone, idx):                                                  # by weave, one weave tile is 13.5 cm
     p = A['part']; z = p[:, 2].astype(int); skin = p[:, 0] > 127; key = np.where(skin, 100, z); t = idx.reshape(-1, 3); k = np.sort(key[t], 1)[:, 1]; m = np.zeros(len(t), int); two = TWO if pid.split('-')[0] in ('top', 'legs', 'hood', 'under', 'pack', 'vest', 'head') else 0
     for q in np.unique(k):
-        w = p[key == q, 3].mean() if (key == q).any() else 72.; sc = CELLW[cell] / max(w * 5100. / 255 * 255 / 255, 20.) / .135; skinny = q == 100; bare = pid == 'hands-bare'
-        m[k == q] = S.mat(name=f'{pid}{"-skin" if skinny else ""}', color=f'people/{pid}', normal=f'people/{pid}_n', surf=f'people/{pid}_s', tint=[*(tone if skinny else [1, 1, 1]), 1], flags=(SKIN | DETAIL) if skinny else CLOTH | DETAIL | two, detail=f'people/weave{7 if skinny else min(q, 8)}', detailScale=float(CELLW[cell] / max(w / 255 * 5100, 20.) / .135), spec=.36 if skinny else .3, bump=1.)
+        w = p[key == q, 3].mean() if (key == q).any() else 72.; skinny = q == 100; d, sc, fuzz = stuff(7 if skinny else {('hands-wool', 1): 6, ('head-beanie', 5): 9, ('under', 5): 9}.get((pid, int(q)), min(int(q), 8)), float(CELLW[cell] / max(w * 20., 20.)))
+        m[k == q] = S.mat(name=f'{pid}{"-skin" if skinny else ""}', color=f'people/{pid}', normal=f'people/{pid}_n', surf=f'people/{pid}_s', tint=[*(tone if skinny else [1, 1, 1]), 1], flags=(SKIN | DETAIL) if skinny else CLOTH | DETAIL | two, detail=d, detailScale=sc, spec=.36 if skinny else fuzz, bump=1., **({} if skinny else folds(float(CELLW[cell] / max(w * 20., 20.)))))
     return m
 FULL = dict(ruth=.011, reese=.010, joy=.006)
 def fuller(A, data, name, pic):                                                                   # hair that is tied back lies thicker than a shaved skull: the outer shells go further out, not at the hairline
@@ -98,22 +182,22 @@ def fuller(A, data, name, pic):                                                 
     if not k: return A
     from scipy.ndimage import gaussian_filter; c = np.asarray(Image.open(same(Path(data) / 'people', f'{pic}.face_c.webp')).convert('RGBA'), np.float32)[..., 3] / 255; h, w = c.shape; a = ss(.45, .97, gaussian_filter(c, h / 48.)); y = A['part'][:, 1].astype(int); m = (y > 40) & (y < 190); g = a[np.clip((A['uv'][:, 1] * h).astype(int), 0, h - 1), np.clip((A['uv'][:, 0] * w).astype(int), 0, w - 1)]; B = dict(A); B['pos'] = A['pos'] + A['nor'] * (m * g * k * (y - 30) / 150.)[:, None]; return B
 def head_parts(S, data, name, pic, lodMap, planes):
-    j, A = get(data, name + '.head'); p = A['part']; y = p[:, 1].astype(int); A = fuller(A, data, name, pic); o = S.add(A, lash_uv(A)); T = f'people/{pic}_face'; kinds = {}
+    j, A = get(data, name + '.head'); p = A['part']; y = p[:, 1].astype(int); A = fuller(A, data, name, pic); o = S.add(A, lash_uv(A)); T = f'people/{pic}_face'; kinds = {}; q = A['lods'][next(iter(lodMap.values()))].reshape(-1, 3); q = q[(y[q] == 0).all(1)]; pore = stuff(10, uv_metres(A, q)); lock = stuff(12, uv_metres(A, q))
     def mat(k):
-        if k == 0: return S.mat(name='face', color=T, normal=T + '_n', surf=T + '_s', flags=SKIN | DETAIL, detail='people/weave7', detailScale=3.3, spec=.36, bump=1.)
+        if k == 0: return S.mat(name='face', color=T, normal=T + '_n', surf=T + '_s', flags=SKIN | DETAIL, detail=pore[0], detailScale=pore[1], spec=.36, bump=1.)
         if k > 229: return S.mat(name='eye', color=T, rough=.07, spec=.5, tint=[.9, .9, .9, 1])
         if k in (205, 215): return S.mat(name='glasses' if k == 205 else 'glass-dark', tint=[.016, .016, .016, 1] if k == 205 else [.006, .006, .006, 1], rough=.34 if k == 205 else .05)
         if k >= 219: return S.mat(name='strands', color=f'people/{pic}_hair', rough=.52, spec=.3, flags=HAIR | CUT | TWO, cut=.36)
         if k > 190: return S.mat(name='lashes', color='people/lash', rough=.8, spec=.2, flags=HAIR | CUT | TWO, cut=.35)
-        f = (k - 40) / 140.; f = min(max(round(f * 5) / 5, .2), 1.); return S.mat(name=f'hair{int(f * 5)}', color=f'people/{pic}_shell', rough=.58, spec=.3, flags=HAIR | CUT | TWO, cut=float(min(.95, .06 + .72 * f)), tint=[*([.62 + .5 * f] * 3), 1])
+        f = (k - 40) / 140.; f = min(max(round(f * 5) / 5, .2), 1.); return S.mat(name=f'hair{int(f * 5)}', color=f'people/{pic}_shell', rough=.58, spec=.3, flags=HAIR | CUT | TWO | (DETAIL if lock[0] else 0), detail=lock[0], detailScale=lock[1], bump=.6, cut=float(min(.95, .06 + .72 * f)), tint=[*([.42 + .75 * f] * 3), 1])
     for lod, src in lodMap.items():
         t = A['lods'][src].reshape(-1, 3); k = y[t].max(1); m = np.array([kinds.setdefault(int(q), mat(int(q))) for q in np.unique(k)])[np.searchsorted(np.unique(k), k)]; S.put(lod, t + o, m)
     return j
 def person(out, assets, data, name):
     H, _ = shapes(data); j, A = get(data, name + '.body'); jh, Ah = get(data, name + '.head'); S = Shape(j['bones']); look = j['kind']; dressed = bool(j.get('got'))
     if not dressed:
-        o = S.add(A, A['uv']); p = A['part']; tone = fair(j['tone']) / BODY; T = f'people/{look}'
-        skin = S.mat(name='skin', color=T, normal=T + '_n', surf=T + '_s', tint=[*np.minimum(tone * .87, 1), 1], flags=SKIN | DETAIL, detail='people/weave7', detailScale=26., spec=.36); cloth = S.mat(name='cloth', color=T, normal=T + '_n', surf=T + '_s', tint=[.74, .74, .74, 1], flags=CLOTH | DETAIL | TWO, detail='people/weave3', detailScale=22., spec=.3); hard = S.mat(name='gear', color=T, normal=T + '_n', surf=T + '_s', tint=[.74, .74, .74, 1], flags=CLOTH, spec=.4)
+        o = S.add(A, A['uv']); p = A['part']; tone = fair(j['tone']) / BODY; T = f'people/{look}'; um = uv_metres(A, A['lods'][3].reshape(-1, 3)); sk = stuff(7, um); cv = stuff(1 if look == 'officer' else 0, um); web = stuff(8, um)
+        skin = S.mat(name='skin', color=T, normal=T + '_n', surf=T + '_s', tint=[*np.minimum(tone * .87, 1), 1], flags=SKIN | DETAIL, detail=sk[0], detailScale=sk[1], spec=.36); cloth = S.mat(name='cloth', color=T, normal=T + '_n', surf=T + '_s', tint=[.74, .74, .74, 1], flags=CLOTH | DETAIL | TWO, detail=cv[0], detailScale=cv[1], spec=cv[2], **folds(um)); hard = S.mat(name='gear', color=T, normal=T + '_n', surf=T + '_s', tint=[.74, .74, .74, 1], flags=CLOTH | DETAIL, detail=web[0], detailScale=web[1], spec=web[2])
         for lod, src in {0: 3, 1: 4, 2: 2}.items(): t = A['lods'][src].reshape(-1, 3); m = np.where((p[t, 0] > 127).sum(1) > 1, skin, np.where((p[t, 2] <= 1).sum(1) > 1, cloth, hard)); S.put(lod, t + o, m)
         head_parts(S, data, name, face_of(name), {0: 0, 1: 1}, jh['planes'])
     else:
@@ -159,6 +243,7 @@ def jobs(assets):
         if j.get('piece'): r += ['piece ' + j['piece'], 'cloth ' + j['piece']]
     return r + [f'paint {p} {k}' for p, k in faces.items()]
 def one(name, out, assets, data):
+    _CLOTH[0] = has_cloth(assets)
     w, *a = name.split()
     if w == 'moves': return moves(out, assets)
     if w == 'cast': return cast(out, data)

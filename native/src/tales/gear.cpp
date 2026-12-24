@@ -206,6 +206,7 @@ f32 cool() { return G.foil ? .12f : G.suit ? .15f : 1.f; } f32 hum() { return G.
 f32 chaff(V3 p) { if (W.time >= G.stripsTill) return 0; return clampf(2.f - far2(p, G.strips) / 60) * clampf(f32(G.stripsTill - W.time) / 8); }
 bool hears(V3 mouth) { auto& P = player::me(); for (auto& q : G.put) if (q.live && !q.with && (q.kind == Wirephone || q.kind == Earstone) && dist(q.at, mouth) < 14) { if (q.kind == Wirephone ? far2(P.p, q.at) < 104 : far2(P.p, q.at) < 420) return true; } return false; }
 bool use(u32 k, bool with) { if (k >= Kinds || !have(k)) return false; if (with && !friendHere(k)) { if (ABOUT[k].friend_[0]) { auto* f = mission::item(ABOUT[k].friend_); word(strf("That would need %s.", f ? f->name.c_str() : "something else").c_str(), 3); } with = false; } bool ok = DO[k](with); if (!ok) inHead("ui_no", .3f); else LOG("gear: %s%s", ABOUT[k].key, with ? " with its friend" : ""); return ok; }
+void none() { G.now = -1; }
 void input() {
     if (offHands()) { ateUse = false; return; } u8 list[Kinds]; u32 n = 0; for (u32 k = 0; k < Kinds; k++) if (have(k)) list[n++] = u8(k); if (G.now >= 0) { bool still = false; for (u32 i = 0; i < n; i++) still |= list[i] == G.now; if (!still) { i32 next = -1; for (u32 i = 0; i < n; i++) if (list[i] > G.now) { next = list[i]; break; } G.now = (i8)next; ateUse = true; } }
     if (C.left.released && C.left.held < .4f && n) { // after the last thing of the pouch comes the first of these; after the last of these the pouch again

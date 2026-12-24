@@ -2,7 +2,7 @@
 import os, sys, struct, numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import lf, cooklib as ck
-S = int(os.environ.get('LAND_TEX', 1024)); N = 13
+S = int(os.environ.get('LAND_TEX', 2048)); N = 13
 def layer(k, assets, data):
     if k == 12:
         g = os.path.join(assets, 'tex', 'g9_'); c = Image.open(g + 'c.jpg').convert('RGB').resize((S, S), Image.LANCZOS); m = np.asarray(Image.open(g + 'n.jpg').convert('RGB').resize((S, S), Image.LANCZOS)); return np.dstack([np.asarray(c), np.full((S, S), 240, 'u1')]), np.dstack([m, np.full((S, S), 255, 'u1')])

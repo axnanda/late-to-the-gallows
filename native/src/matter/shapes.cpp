@@ -1,5 +1,6 @@
 // Pictures and solids of things, made from the small words of kinds.cpp; boards that crack, shards, lumps. All models made during play come from here and are counted.
 #include "inner.h"
+#include "../farm/farm.h"
 #include "../core/pack.h"
 #include <cstdlib>
 #include <cstring>
@@ -69,6 +70,17 @@ u32 board(V3 size, int axis, f32 jag0, f32 jag1, u32 seed0, u32 seed1, u32 mater
 u32 shard(V3 size, u32 seed, u32 material) { M.clear(1); V3 h = size * .5f; int thin = h.x < h.y && h.x < h.z ? 0 : h.y < h.z ? 1 : 2, u = (thin + 1) % 3, w = (thin + 2) % 3; Rng g(seed); int n = 3 + (int)g.below(3); V3 p[6]; f32 a0 = g.f() * TAU; for (int k = 0; k < n; k++) { f32 a = a0 + TAU * (k + g.range(-.25f, .25f)) / n, r = g.range(.7f, 1.1f); p[k] = {}; p[k][u] = std::cos(a) * h[u] * r; p[k][w] = std::sin(a) * h[w] * r; } V3 N{}, t{}; N[thin] = 1; t[u] = 1; V3 o = N * h[thin]; for (int s = 0; s < 2; s++) { V3 nn = s ? N : -N; u32 b = (u32)M.v.size(); for (int k = 0; k < n; k++) M.vert(p[k] + (s ? o : -o), nn, t, {p[k][u], p[k][w]}); for (int k = 1; k + 1 < n; k++) { bool f = dot(cross(p[k] - p[0], p[k + 1] - p[0]), nn) < 0; for (u32 q : {0, f ? k + 1 : k, f ? k : k + 1}) M.i.push_back(b + q); } } for (int k = 0; k < n; k++) { V3 a = p[k], b = p[(k + 1) % n], m = norm((a + b) * .5f); M.quad(a - o, b - o, b + o, a + o, m, norm(b - a), {}, 1, 1); } return finish(material); }
 u32 lump(V3 size, u32 seed, u32 material) { M.clear(1); lumpInto(size * .5f, {}, seed, .28f); return finish(material); }
 u32 boxModel(V3 half, u32 material) { M.clear(1); box(half, {}, {half.x, half.z}); return finish(material); }
+// The picture the farm has of this sheet, cut finer and bent: a crease that runs from the blow, corners curled. bend 0 = as it was
+u32 sheetModel(u32 farmPart, V3 half, u32 look, V3 at, f32 bend, u32 seed) {
+    static farm::Shape S; if (farmPart != NONE) farm::shape(farmPart, S); if (farmPart == NONE || S.v.empty() || S.v.size() > 6000) return boxModel(half, look);
+    M.clear(1); M.v.assign(S.v.begin(), S.v.end()); M.i.assign(S.i.begin(), S.i.end()); int thin = half.x < half.y && half.x < half.z ? 0 : half.y < half.z ? 1 : 2, u = (thin + 1) % 3, w = (thin + 2) % 3; f32 most = std::max(.16f, std::max(half[u], half[w]) * .24f);
+    auto un = [](f32 x, f32 y) { V3 n{x, y, 1 - std::fabs(x) - std::fabs(y)}; f32 t = std::max(0.f, -n.z); n.x += n.x >= 0 ? -t : t; n.y += n.y >= 0 ? -t : t; return norm(n); }; auto nOf = [&](const Vtx& v) { return un((i16)(v.nrm & 0xffff) / 32767.f, (i16)(v.nrm >> 16) / 32767.f); };
+    for (size_t t = 0; t + 2 < M.i.size() && M.i.size() < 18000;) { u32 q[3] = {M.i[t], M.i[t + 1], M.i[t + 2]}; int e = -1; f32 l = most * most; for (int k = 0; k < 3; k++) { f32 d = dist2(M.v[q[k]].p, M.v[q[(k + 1) % 3]].p); if (d > l) l = d, e = k; } if (e < 0) { t += 3; continue; } const Vtx a = M.v[q[e]], b = M.v[q[(e + 1) % 3]]; Vtx c = a; c.p = (a.p + b.p) * .5f; c.nrm = packN(norm(nOf(a) + nOf(b), nOf(a))); auto h = [](u32 x, u32 y, int s) { return (u32)toHalf((fromHalf((u16)(x >> s)) + fromHalf((u16)(y >> s))) * .5f) << s; }; c.uv = h(a.uv, b.uv, 0) | h(a.uv, b.uv, 16); u32 n = (u32)M.v.size(), o = q[(e + 2) % 3]; M.v.push_back(c); M.i[t] = q[e]; M.i[t + 1] = n; M.i[t + 2] = o; M.i.push_back(n); M.i.push_back(q[(e + 1) % 3]); M.i.push_back(o); }
+    Rng g(seed * 7 + 3); f32 dir = g.range(-.9f, .9f), cs = std::cos(dir), sn = std::sin(dir), side = g.chance(.5f) ? 1.f : -1.f, curl = g.range(.5f, 1.2f) * side, len_ = std::max(half[u], half[w]); int cu = g.chance(.5f) ? 1 : -1, cw = g.chance(.5f) ? 1 : -1;
+    auto off = [&](f32 a, f32 b) { f32 x = (a - at[u]) * cs + (b - at[w]) * sn, crease = std::sqrt(x * x + .0025f) / len_, c = std::max(0.f, (a * cu / std::max(half[u], .01f) + b * cw / std::max(half[w], .01f)) * .5f - .1f); f32 r2 = sq(a - at[u]) + sq(b - at[w]); return bend * (crease * side + 1.3f * curl * c * c - .5f * std::exp(-r2 * 12) + .06f * std::sin(a * 9 + dir * 5) * std::sin(b * 7)); };
+    for (auto& v : M.v) { f32 a = v.p[u], b = v.p[w], z = off(a, b), du = (off(a + .02f, b) - z) / .02f, dw = (off(a, b + .02f) - z) / .02f; V3 n = nOf(v); n[u] -= du * n[thin]; n[w] -= dw * n[thin]; v.nrm = packN(norm(n, nOf(v))); f32 cos_ = 1 / std::sqrt(1 + du * du + dw * dw); v.p[thin] += z; v.p[u] = at[u] + (a - at[u]) * mix(1.f, cos_, .6f); v.p[w] = at[w] + (b - at[w]) * mix(1.f, cos_, .6f); }
+    return finish(S.material ? S.material : look);
+}
 u32 chunkModel(std::span<const std::pair<V3, Pose>> parts, u32 material) { M.clear(1); f32 u = 0; for (auto& [h, at] : parts) box(h, at, {u += .37f, u * .7f}); return finish(material); }
 u32 rodModel(f32 length, f32 d, u32 material, u32 seed) { M.clear(1); tube(length, d * .5f, {}, seed, true, {}); return finish(material); }
 // --- scanned things that lie in the packs already (tools/cook_props.py, cook_guns.py: the kit): turned and scaled so that they fill the box the rules know

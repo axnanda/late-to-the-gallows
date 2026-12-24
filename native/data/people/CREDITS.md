@@ -27,3 +27,8 @@ Copyright (c) 2020 Microsoft
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Weaves of cloth and leather (assets/models/you/cloth-*.jpg, made by tools/export/cloth.py)
+Scans from Poly Haven, https://polyhaven.com, all CC0. Photography "colormass", processing "Rico Cilliers"; brown_leather by "Rob Tuytel". Only normals, height, roughness and the grey light of the threads are used.
+canvas = rough_linen, wool = poly_wool_herringbone, knit = knitted_fleece, nap = caban, cordura = hessian_380, leather = brown_leather, shell = stretch_poplin, fleece = polar_fleece, denim = denim_fabric_04
+Pores, grain, strands and creases (people/stuff-skin, -pores, -hard, -strands, people/folds): own work, computed.

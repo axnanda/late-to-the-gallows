@@ -20,6 +20,7 @@ u32 partOf(phys::Body b, u32 shape /* RayHit.part */); u32 partAt(V3 p, f32 r = 
 void remove(u32 part);                                               // it is no longer there: picture, collider and lamp or cable that hung on it. Costs nothing now, the chunk is made again at the end of the step
 bool gone(u32 part);
 u32 look(u32 part);                                                  // the material most of this part is covered with, NONE = unknown. Cheap: for pieces made of it
+Pose frameOf(u32 part) /* of the model that shows or showed it */; u32 drawn(u32 part, draw::Obj* out, u32 most, Pose& at);             // the objects that show this part now (one for a chunk, one per material when it was made anew) and the frame of their model: for bullet holes (fx/wounds.h)
 struct Shape { std::vector<res::Vtx> v; std::vector<u32> i; u32 material; }; void shape(u32 part, Shape& out);   // the picture of one part in its own frame (middle at 0, not turned): for res::build of what flies about
 bool standing(u32 structure);                                        // more than half of what holds it is there and it still hangs on its feet
 

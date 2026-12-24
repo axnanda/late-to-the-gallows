@@ -12,7 +12,7 @@
 namespace hack {
 using mind::NodeKind; using mind::Says;
 static void blank(Reel& r) { r.kind = Tape::None; r.life = 0; r.plays = 0; r.label.clear(); }   // keeps the letters' memory
-Deck d; static Controls k; static Wrist wr; static bool swapMine, wantHold, played; static f32 outside, wantLock; static u32 locked = NONE, skip; static f32 loudFor; static f32 loudAs; static f32 actAge; static u32 alsoNode = NONE; static f32 alsoIn;
+Deck d; static Controls k; static Wrist wr; static bool wantHold, played; static f32 outside, wantLock; static u32 locked = NONE, skip; static f32 loudFor; static f32 loudAs; static f32 actAge; static u32 alsoNode = NONE; static f32 alsoIn;
 struct Ride { f32 sus = 0, yaw = 0, pitch = 0; V3 home; bool chair = false, asked = false; V3 eye, was; f32 left = 0; }; static Ride ride;
 const Wrist& wr_() { return wr; } const Deck& deck() { return d; } const Wrist& wrist() { return wr; }
 template <class S> static bool bareOf(const S& s) { if constexpr (requires { s.bare; }) return s.bare; else return false; } bool bare() { return bareOf(mission::now()); }   // he was held: his things lie on the bench
@@ -20,13 +20,12 @@ bool has() { if (bare()) return false; auto& l = mission::loadout(); if (l.kit.e
 void act(const char* s) { snprintf(wr.act, sizeof wr.act, "%s", s); actAge = 0; if (!d.hand && W.time > .5) ui::note(wr.act, 3); }   // a coat, pliers or the recorder show what they did, also without a Deck
 void dark(bool on) { if (d.dark == on) return; d.dark = on; if (on) { d.up = false; for (auto& p : t.plays) p.left = 0; if (d.seat) stand(); d.power = 0; loudFor = 0; } cue(Cue::Dark, player::me().p, NONE, on ? 1.f : 0.f); act(on ? "Everything off" : "On"); }
 
-// ---- before all others: which buttons are the Deck's
+// ---- before all others: which buttons are the Deck's. Y belongs to guns/wheel.cpp: it asks for the Deck here
+void raise(bool on) { if (on == d.hand || (on && !has() && !waspsHere())) return; d.hand = on; if (on) act("Deck"); }
 void input() {
     k = C; bool have = has() || waspsHere(); if (!have && !d.wedged) { d.hand = false; if (!d.seat) return; }
     if (d.seat || flying()) { bool pl = C.padLast; Act menu = C.menu, map = C.map, ask_ = C.ask, dk = C.dark; C = {}; C.padLast = pl; C.menu = menu; C.map = map; C.ask = ask_; C.dark = dk; return; }
     if (player::me().inCar || player::me().down || player::me().dead) { d.hand = false; return; }
-    if (C.swap.pressed) { if (d.hand) { d.hand = false; swapMine = false; } else { auto& q = guns::mine(); bool one = q.slot[1].spec != NONE, zero = q.slot[0].spec != NONE; if (q.now >= 1 || !one || (!zero && !one)) swapMine = true; } }   // long, side, Deck, long
-    if (swapMine) { if (C.swap.released) { swapMine = false; if (C.swap.held < .4f) { d.hand = true; act("Deck"); } } C.swap = {}; }
     if (!d.hand) return; if (waspsHere()) C.leftUse = {}; C.aim = C.fire = 0; C.aimA = C.fireA = {}; if (d.up || k.aim > .3f) { C.hands = {}; C.left = {}; C.leftUse = {}; C.strike = {}; C.run = {}; f32 l = len(C.move), most = d.wedged ? 1.f : .42f; if (l > most) C.move = C.move * (most / l); }
 }
 
@@ -129,7 +128,7 @@ void wristStep() {
 }
 // ---- the step
 static std::vector<u8> pending;
-void start() { pending.clear(); d = {}; g = {}; t = {}; ride = {}; wr = {}; locked = NONE; skip = NONE; heldLink = NONE; held = 0; swapMine = played = wantHold = false; outside = loudFor = loudAs = 0; actAge = 9; alsoIn = 0; waspStart(); clockStart(); sentStart(); d.near_.reserve(32); for (auto& r : d.reel) r.label.reserve(112); radioStart(); }
+void start() { pending.clear(); d = {}; g = {}; t = {}; ride = {}; wr = {}; locked = NONE; skip = NONE; heldLink = NONE; held = 0; played = wantHold = false; outside = loudFor = loudAs = 0; actAge = 9; alsoIn = 0; waspStart(); clockStart(); sentStart(); d.near_.reserve(32); for (auto& r : d.reel) r.label.reserve(112); radioStart(); }
 struct Kept { u32 kind, from, of, plays; mind::Claim c; f32 life, made, lux; }; void save(Out& o) {
     if (!pending.empty()) { o.b.insert(o.b.end(), pending.begin(), pending.end()); return; }   // loaded and not one step taken yet: what was read goes out again as it came
     o.put(g.built); if (!g.built) return; for (auto& r : d.reel) { o.put(Kept{(u32)r.kind, r.from, (u32)r.of, r.plays, r.claim, r.life, r.made, r.lux}); o.put(r.label); } o.put(d.battery); o.put(d.slots); o.put(d.now); o.put(d.clips); o.put(d.wedged); o.put(d.wedge); o.put(d.dark); o.put(d.hand); o.put(t.lies); o.put(t.told); o.put(t.mistakes); o.put(t.twice); o.put(t.words); o.put(t.nextBait); o.put(t.baitDev != NONE); o.put(t.threads);

@@ -6,7 +6,7 @@
 namespace gear {
 enum Which : u8 { Groundear, Wirephone, Whistle, Mirror, Strips, Twoeyes, Timer, Apples, Warmcoat, Foil, Mistnet, Earstone, Ghosttag, Whisper, Pen, Echo, Noisebox, Coolsuit, Pedal, Trigger, Phone, Pliers, Kinds };
 struct About { const char *key, *hand /* its name in the hand */; const char* friend_ /* key of the kit it works with, "" = none */; bool digital, stays /* it is set down and can be picked up again */; f32 uses /* how often one set of cells does it, 0 = needs none */; }; const About& about(u32 k);
-void input();                                                          // before every other part's step: takes LB and RB out of C while one of these is in the left hand
+void none() /* nothing of these in the left hand */; void input();                                                          // before every other part's step: takes LB and RB out of C while one of these is in the left hand
 void start(); void step(); void save(Out&); void load(In&); void show();
 i32 now();                                                             // which one the left hand holds, -1 = something of guns/
 bool have(u32 k); f32 battery(u32 k) /* 0..1 */; bool use(u32 k, bool with /* its friend */);   // use: as RB does; false = it did not work, and a line on the screen says why

@@ -54,7 +54,7 @@ void load() {
 }
 static void floors();
 void start() { // on the ground as it is today; every tree stands again
-    if (!S.loaded) load(); if (!S.loaded) return; fellStart(); S.rubs.clear();
+    if (!S.loaded) load(); if (!S.loaded) return; fellStart(); trodStart(); S.rubs.clear();
     f64 off = 0; u32 n = 0; for (u32 i = 0; i < S.trees; i += 97) { off += std::abs(land::height(T[i].p.x, T[i].p.z) - T[i].p.y); n++; } if (n && off / n > .15) { for (u32 i = 0; i < S.plants.size(); i++) { auto& p = S.plants[i]; p.p.y = land::height(p.p.x, p.p.z) - .05f; if (i < S.trees) T[i].p.y = p.p.y; } S.dirty.assign(1, NONE); LOG("wood: set on the ground, %.2f m", off / n); for (auto& c : S.cells) if (c.trees + c.low) { c.mid.y = land::height(c.mid.x, c.mid.z) + 10; c.r += 6; } }
     floors();
 }
@@ -64,7 +64,7 @@ static void floors() {
         for (u32 z = c; z <= d; z++) for (u32 x = a; x <= b; x++) { auto& q = S.cells[z * GN + x]; for (u32 i = q.firstLow; i < q.firstLow + q.low; i++) { auto& p = S.plants[i]; V3 l = in * V3{p.p.x, r.at.p.y, p.p.z}; if (std::abs(l.x) > r.half.x + .25f || std::abs(l.z) > r.half.z + .25f || std::abs(p.p.y - r.at.p.y) > 4 || (p.c >> 16 & Gone)) continue; p.c |= u32(Gone) << 16; n++; if (S.dirty.empty() || S.dirty[0] != NONE) S.dirty.push_back(i); } } }
     if (n) LOG("wood: %u weeds taken out of the houses", n);
 }
-void step() { fellStep(); f64 t = W.time; while (!S.rubs.empty() && t - S.rubs.front().at > 3) S.rubs.erase(S.rubs.begin()); }
+void step() { fellStep(); f64 t = W.time; while (!S.rubs.empty() && t - S.rubs.front().at > 3) S.rubs.erase(S.rubs.begin()); trodStep(); }
 void save(Out& o) { fellSave(o); }
 void load(In& in) { start(); fellLoad(in); }
 void near(V3 p, f32 r, std::vector<Tree>& out) {

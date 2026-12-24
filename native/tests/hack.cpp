@@ -29,7 +29,8 @@ void step(const Buttons& b, f32 seconds = 1 / 60.f) {
 }
 u32 saw(Cue::What w) { return seen.n[(int)w]; }
 void begin(V3 at, u32 seed = 3) {
-    static bool once; if (!once) { once = true; land::load(); forest::load(); phys::load(); } hands = {}; C = {}; seen = {}; oursN = 0; aiming = false; game::startMission(seed, Hard::Hard); W.inVan = false; mission::leaveVan(); W.inVan = false; W.alarm = Alarm::Calm; at.y = land::height(at.x, at.z); player::teleport(at, 0); auto& l = mission::loadout(); bool have = false; for (auto& k : l.kit) have |= k == "deck"; if (!have) l.kit.push_back("deck"); step({}, .1f); if (!deck().hand) { step({.y = true}, .1f); step({}, .6f); /* the long gun is in his hands from the start: it takes a moment to put it away */ } for (int i = 0; i < 3 && !deck().hand; i++) { step({.y = true}, .1f); step({}); }     seen = {}; heardBy = {};   // the first step still hears the last events of the evening before
+    static bool once; if (!once) { once = true; land::load(); forest::load(); phys::load(); } hands = {}; C = {}; seen = {}; oursN = 0; aiming = false; game::startMission(seed, Hard::Hard); W.inVan = false; mission::leaveVan(); W.inVan = false; W.alarm = Alarm::Calm; at.y = land::height(at.x, at.z); player::teleport(at, 0); auto& l = mission::loadout(); bool have = false; for (auto& k : l.kit) have |= k == "deck"; if (!have) l.kit.push_back("deck"); step({}, .1f); if (!deck().hand) { hack::raise(true); /* the wheel of Y does this: tests/arms.cpp */ step({}, .6f); }
+    seen = {}; heardBy = {};   // the first step still hears the last events of the evening before
 }
 // a teller of our own, so that these tests do not depend on where men and machines happen to be
 u32 teller(mind::NodeKind k, V3 at, u32& l, const char* name) { mind::Node n{}; n.kind = k; n.at = at; n.name = name; u32 id = mind::addNode(n); l = mind::addLink(id, hack::mast(), mind::LinkType::Radio); if (oursN < 64) ours[oursN++] = l; return id; }

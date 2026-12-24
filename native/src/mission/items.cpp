@@ -145,10 +145,10 @@ void take(Loadout& l, std::string_view k) { if (auto* i = item(k)) { if (i->slot
 void leave(Loadout& l, std::string_view k) { for (auto& s : l.wear) if (s == k) s.clear(); for (auto& s : l.gun) if (s == k) s.clear(); std::erase_if(l.kit, [&](auto& s) { return s == k; }); std::erase_if(l.truck, [&](auto& s) { return s == k; }); }
 const std::vector<Loadout>& ready() {
     static const std::vector<Loadout> r = [] { std::vector<Loadout> v; auto set = [&](const char* name, const char* way, f32 when, std::initializer_list<const char*> things) { Loadout l; l.name = name; l.way = way; l.when = when; for (auto* t : things) take(l, t); v.push_back(l); };
-        set("Pencil and cord", "gully", 16.33f, {"brim", "veil", "sweater", "woolcoat", "belt", "thingloves", "woolpants", "moccasins", "ruck", "crossbow", "slingshot", "bar", "smoke", "glasses", "cord", "dressings", "pliers", "warmcoat", "tin", "foil", "recorder", "groundear", "twoeyes", "whistle", "mirror"});
-        set("Everything talks", "postroad", 16.33f, {"ears", "heatglasses", "flannel", "woolcoat", "belt", "thingloves", "climbpants", "hikers", "powerpack", "carbine", "pistol", "smoke", "deck", "phone", "trigger", "dressings", "tin", "earstone", "ghosttag", "pen", "echolamp", "cells"});
-        set("Belt and braces", "tow", 16.33f, {"cap", "scarf", "sweater", "barncoat", "belt", "leather", "canvaspants", "hikers", "ruck", "bolt", "pistol", "bar", "charge", "deck", "glasses", "cord", "dressings", "pliers", "tin", "timer", "whisper", "strips", "cells"});
-        set("Front door", "road", 16.33f, {"helmet", "flannel", "barncoat", "plates", "leather", "canvaspants", "pacboots", "carbine", "pistol", "forty", "charge", "dressings", "longpipe", "beltgun"});
+        set("Pencil and cord", "gully", 16.33f, {"brim", "veil", "sweater", "woolcoat", "belt", "thingloves", "woolpants", "moccasins", "ruck", "crossbow", "slingshot", "bar", "smoke", "glasses", "cord", "dressings", "pliers", "warmcoat", "tin", "foil", "recorder", "groundear", "twoeyes", "whistle", "mirror", "torch", "sledge"});
+        set("Everything talks", "postroad", 16.33f, {"ears", "heatglasses", "flannel", "woolcoat", "belt", "thingloves", "climbpants", "hikers", "powerpack", "carbine", "pistol", "smoke", "deck", "phone", "trigger", "dressings", "tin", "earstone", "ghosttag", "pen", "echolamp", "cells", "fifty", "burner"});
+        set("Belt and braces", "tow", 16.33f, {"cap", "scarf", "sweater", "barncoat", "belt", "leather", "canvaspants", "hikers", "ruck", "bolt", "pistol", "bar", "charge", "deck", "glasses", "cord", "dressings", "pliers", "tin", "timer", "whisper", "strips", "cells", "beltgun", "longpipe", "burner", "chainsaw"});
+        set("Front door", "road", 16.33f, {"helmet", "flannel", "barncoat", "plates", "leather", "canvaspants", "pacboots", "carbine", "pistol", "forty", "charge", "dressings", "the20", "longpipe", "chainsaw"});
         return v; }();
     return r;
 }

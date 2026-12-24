@@ -11,5 +11,7 @@ f32 roof(V3 p, bool evergreenOnly = false);                           // 0..1 ho
 f32 bush(V3 p);                                                       // 0..1 how deep in undergrowth: hides, slows, rustles
 void fell(u32 id, V3 push, f32 atHeight, Id by = {});                 // it breaks there: tips over its cut, breaks or brushes its neighbours, hurts what is below, lies there as cover and in the way; a stump stays (fell.cpp)
 u32 falling(); bool lies(u32 id, V3& foot, V3& tip);                  // how many are on their way down; where a felled one lies
+void press(V3 p, f32 r /* up to 9 m */, f32 much /* 0..1 = flat */, V3 dir = {} /* {} = away from p */);   // grass, ferns and sprouts lie down there and come up again in three to six minutes (forest_trod.cpp presses under feet, bodies, wheels and blasts by itself)
+struct Trod { f32 much = 0, x = 0, z = 0; }; Trod trod(f32 x, f32 z);
 void rub(V3 p, f32 r, f32 strength);                                  // something moves through: bushes bend, leaves fall
 }

@@ -4,13 +4,14 @@
 #include "res.h"
 namespace draw {
 struct Obj { u32 id = 0; explicit operator bool() const { return id != 0; } };
-enum Flag : u32 { NoShadow = 1, Hands = 2 /* the player's hands and what they hold: own near plane, never clipped by walls */, ShadowOnly = 4 /* the player's body in first person */, Still = 8 /* never moves: kept in the cached shadows */, NoCull = 16, Outline = 32 };
+enum Flag : u32 { NoShadow = 1, Hands = 2 /* the player's hands and what they hold: own near plane, never clipped by walls */, ShadowOnly = 4 /* the player's body in first person */, Still = 8 /* never moves: kept in the cached shadows */, NoCull = 16, Outline = 32, Torn = 64 /* has holes: drawn by a shader of its own (fx/wounds.h). Only torn() sets it */ };
 Obj add(res::ModelId m, const Pose& at, V3 scale = {1, 1, 1}, u32 flags = 0);
 void move(Obj o, const Pose& at); void move(Obj o, const Pose& at, V3 scale); void jump(Obj o, const Pose& at);   // jump: no motion blur between the places
 void drop(Obj o); void show(Obj o, bool on); void flags(Obj o, u32 f); void model(Obj o, res::ModelId m);
 void skin(Obj o, std::span<const M34> bones);                         // model space, one per bone, rest included (= bone pose x toBone)
 void piece(Obj o, u32 piece, const Pose& at);                         // moving parts, model space
 void look(Obj o, V4 tint /* rgb multiplies, a = how much */, f32 wet = 0, f32 mud = 0, f32 heat = 0 /* 0..1 for thermal sights: 0 = as cold as the air, 1 = skin */, f32 burnt = 0);
+void torn(Obj o, bool on); void tornTable(gpu::Buf b); Pose pieceAt(Obj o, u32 piece);   // for fx/wounds.cpp: the table of its shader; where a moving part is, model space
 void swapMaterial(Obj o, u32 partOfLod0, u32 material);
 struct Light { V3 p; f32 range = 10; V3 color /* candela, so a 60 W lamp is about 65 */; f32 radius = .03f; V3 dir{0, -1, 0}; f32 cosIn = -1, cosOut = -1 /* below -.99 = shines all round */; bool shadow = false; f32 fog = 1 /* how much it lights the haze */; };
 struct Lamp { u32 id = 0; explicit operator bool() const { return id != 0; } };

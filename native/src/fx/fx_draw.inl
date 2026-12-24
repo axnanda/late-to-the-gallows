@@ -28,6 +28,7 @@ void startDraw() {
 static void targetsFor(U2 full) { U2 h{(full.x + 1) / 2, (full.y + 1) / 2}; if (h.x == made.x && h.y == made.y) return; if (tHalf) { drop(tHalf); drop(tSoft); } tHalf = make(TexDesc{h.x, h.y, 1, 1, Fmt::D32, Depth, {}, "fx half depth"}); tSoft = make(TexDesc{h.x, h.y, 1, 1, Fmt::RGBA16f, Target, {}, "fx smoke"}); made = h; }
 
 void simulate(Cmd& c, const View& v) {
+    woundsDraw(c);
     static const bool off = plat::option("nofx") != ""; if (off) ready = false; if (!ready) return; Shots& S = render::shots(); targetsFor({desc(S.color).w, desc(S.color).h}); f32 dt = clampf(f32(W.time - drawnAt), 0, .1f); drawnAt = W.time; now = W.time;
     u32 list[BLOCKS], n = 0, soft = 0; if (warm < 12) { warm++; V3 ahead{-v.view.c[0].z, -v.view.c[1].z, -v.view.c[2].z}, at = v.eye + ahead * 3; emit(GunGas, at, 1, {.speed = .01f, .size = .05f, .alpha = .012f}); emit(Grit, at, 1, {.speed = .01f, .size = .05f, .alpha = .01f}); } for (u32 b = 0; b < BLOCKS; b++) if (blockEnd[b] > now) { list[n++] = b; soft += b < SOFT / 64; } anySoft = soft > 0; anyHard = n > soft; maySoft = std::min(soft * 64, SOFT); mayHard = std::min((n - soft) * 64, QUADS); sortN = 1024; while (sortN < soft * 64) sortN *= 2;
     FxCB f{}; bool last = S.depth && !v.cut && v.frame > 1; Tmp lt = tmp(std::max(n, 1u) * 4, 16), em = tmp(std::max(nEmits, 1u) * sizeof(Emit), 16); memcpy(lt.p, list, n * 4); memcpy(em.p, emits, nEmits * sizeof(Emit));

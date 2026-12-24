@@ -1,6 +1,7 @@
 // Effects, the game side and the picture side. How it works and what it costs: docs/fx.md.
 #include "fx.h"
 #include "looks.h"
+#include "wounds.h"
 #include "../anim/anim.h"
 #include "../cars/cars.h"
 #include "../farm/farm.h"
@@ -110,6 +111,7 @@ void burst(const Burst& b) {
     case Litter: emit(PaperBit, b.at, n(8 * s), {.dir = d, .radius = .2f, .speed = ss, .tint = T(PaperBit)}); emit(LeafDead, b.at, 3, {.dir = d, .radius = .3f, .life = .3f}); break;
     default: break; }
 }
+void jet(V3 at, V3 vel, bool dark, f32 r) { f32 v = len(vel), k = clampf(r * 200, .5f, 2); emit(WaterDrop, at, 2, {.dir = norm(vel), .radius = r * .5f, .speed = .06f, .life = 1.2f, .size = .85f * k, .vel = vel, .line = vel * (.5f / 60), .tint = dark ? V4{.30f, .24f, .16f, 1} : V4{1, 1, 1, 1}}); if (v > .5f && rng.chance(.2f)) emit(WaterDrop, at, 1, {.dir = norm(vel), .speed = .3f, .life = 1.2f, .size = .5f * k, .vel = vel * .8f, .tint = dark ? V4{.30f, .24f, .16f, 1} : V4{1, 1, 1, 1}}); }
 void tracer(V3 a, V3 b, f32 speed, V4 color) { V3 d = b - a; f32 l = len(d); if (l < 1) return; V4 c = color.x + color.y + color.z > 0 ? color : V4{1, .35f, .12f, 1}; emit(TracerRound, a, 1, {.dir = d, .radius = 0, .speed = speed, .life = l / speed, .size = 1, .tint = {c.x, c.y * 2, c.z * 3, 1}}); }
 
 // ---------------------------------------------------------------- things that go on: fires, chimneys, exhausts
@@ -124,19 +126,19 @@ void mark(Mark m, V3 at, V3 normal, f32 size, Id on, f32 turn) {
     if (!fine(at) || !fine(normal) || !fine(size) || size <= 0) return; MarkAt& k = marks[markHead]; markHead = (markHead + 1) % MARKS; markCount = std::min(markCount + 1, MARKS); k = {at, norm(normal), size, turn != 0 ? turn : rng.f() * TAU, (f32)now, 1, (u8)m, u8(m * 4 + rng.below(4)), {}, {}, {}}; Pose p; if (on && poseOf(on, p, false)) { k.on = on; Pose q = inverse(p); k.inAt = q * at; k.inN = rot(q.q, k.n); }
 }
 static void markOf(const Hit& h) {
-    if (h.joule < 40) return; f32 s = .018f + .010f * std::sqrt(h.joule / 1000); switch (Mat(h.material)) { case Mat::Wood: case Mat::Board: case Mat::WoodLive: mark(HoleWood, h.at, h.normal, s * 2.2f, h.on); break; case Mat::Metal: case Mat::Sheet: mark(HoleMetal, h.at, h.normal, s * 1.7f, h.on); break; case Mat::Glass: case Mat::Ice: mark(HoleGlass, h.at, h.normal, .11f, h.on); break; case Mat::Rock: case Mat::Brick: case Mat::Concrete: mark(HoleStone, h.at, h.normal, s * 2.8f, h.on); break; case Mat::Earth: mark(HoleEarth, h.at, h.normal, s * 3, h.on); break;
+    if (h.joule < 40 || h.cut) return; f32 s = .018f + .010f * std::sqrt(h.joule / 1000); switch (Mat(h.material)) { case Mat::Wood: case Mat::Board: case Mat::WoodLive: mark(HoleWood, h.at, h.normal, s * 2.2f, h.on); break; case Mat::Metal: case Mat::Sheet: mark(HoleMetal, h.at, h.normal, s * 1.7f, h.on); break; case Mat::Glass: case Mat::Ice: mark(HoleGlass, h.at, h.normal, .11f, h.on); break; case Mat::Rock: case Mat::Brick: case Mat::Concrete: mark(HoleStone, h.at, h.normal, s * 2.8f, h.on); break; case Mat::Earth: mark(HoleEarth, h.at, h.normal, s * 3, h.on); break;
     case Mat::Flesh: { V3 to = h.at + norm(h.dir + V3{0, -.25f, 0}) * 3; if (auto r = phys::ray(h.at + h.dir * .3f, to, phys::World | phys::Moving, h.on)) mark(BloodMark, r.at, r.normal, .16f + .14f * rng.f(), r.owner); else { V3 g{h.at.x + h.dir.x * .5f, 0, h.at.z + h.dir.z * .5f}; g.y = land::height(g.x, g.z); mark(BloodMark, g, land::normal(g.x, g.z), .14f + .1f * rng.f()); } break; }
     case Mat::Rubber: case Mat::Plastic: case Mat::Cloth: mark(HoleMetal, h.at, h.normal, s, h.on); break; default: break; }
 }
 
 // ---------------------------------------------------------------- the step
 f32 smokeBetween(V3 a, V3 b) { f32 tau = 0; for (u32 i = 0; i < nClouds; i++) { const Cloud& c = clouds[i]; f32 k = c.age / c.life, r = c.r + c.grow * c.age / (1 + .12f * c.age); f32 u = alongSegment(c.p, a, b), d2 = dist2(c.p, a + (b - a) * u); if (d2 > 5 * r * r) continue; f32 in = clampf((dist(a, b) + .01f) / r); tau += c.dens * (1 - k * k) * std::exp(-d2 / (r * r * .7f)) * in * (u <= 0 || u >= 1 ? .6f : 1); } return 1 - std::exp(-1.6f * tau); }
-void start() { nEmits = 0; nClouds = 0; markHead = markCount = 0; glowHead = 0; for (auto& g : glows) g = {}; for (auto& s : srcs) { if (s.lamp) draw::drop(s.lamp); u8 l = s.life; s = {}; s.life = u8(l + 1) ? u8(l + 1) : 1; } for (auto& b : blockEnd) b = 0; now = drawnAt = W.time; rng = Rng(W.seed * 31 + 5); breathIn = 2; leafDue = 0; }
+void start() { woundsStart(); nEmits = 0; nClouds = 0; markHead = markCount = 0; glowHead = 0; for (auto& g : glows) g = {}; for (auto& s : srcs) { if (s.lamp) draw::drop(s.lamp); u8 l = s.life; s = {}; s.life = u8(l + 1) ? u8(l + 1) : 1; } for (auto& b : blockEnd) b = 0; now = drawnAt = W.time; rng = Rng(W.seed * 31 + 5); breathIn = 2; leafDue = 0; }
 static void leavesFall(f32 dt) { // a leaf here and there, more in a gust
     V3 e = player::me().p; if (len2(e) == 0) e = draw::camera().at.p; f32 g = len(wind(e + V3{0, 10, 0})); leafDue += dt * (1.2f + .9f * g * g * .35f) * (1 - .6f * W.weather.rain); if (leafDue < 1) return; leafDue -= 1; leafDue = std::min(leafDue, 4.f); f32 a = rng.f() * TAU, r = 3 + 26 * std::sqrt(rng.f()); V3 p{e.x + std::cos(a) * r, 0, e.z + std::sin(a) * r}; if (forest::roof({p.x, land::height(p.x, p.z) + 1, p.z}) < .12f && land::spot(p.x, p.z).kind != land::Leaves) return; p.y = land::height(p.x, p.z) + rng.range(5, 13); f32 c = rng.f(); emit(LeafDead, p, 1, {.dir = {0, -1, 0}, .speed = .2f, .life = 1.2f, .size = rng.range(.7f, 1.15f), .tint = c < .5f ? V4{1, 1, 1, 1} : c < .8f ? V4{1.7f, 1.35f, .8f, 1} : V4{2.2f, 2.3f, 1.1f, 1}});
 }
 void step() {
-    now = W.time; f32 dt = W.dt;
+    now = W.time; f32 dt = W.dt; woundsStep();
     for (u32 i = 0; i < nClouds;) { Cloud& c = clouds[i]; c.age += dt; if (c.age > c.life) { c = clouds[--nClouds]; continue; } c.p += (wind(c.p) * .85f + c.v * std::exp(-c.age * .15f)) * dt; i++; }
     for (auto& s : srcs) if (s.on) { s.age += dt; s.acc += s.perSecond * s.strength * dt; if (s.acc >= 1) { Burst b = s.b; b.count = std::min(u32(s.acc), 8u); s.acc -= f32(u32(s.acc)); b.size *= s.b.what == Flame ? std::sqrt(clampf(s.strength, .05f, 2)) : 1; burst(b); } if (s.lamp) { f32 f = .82f + .12f * std::sin(s.age * 11.3f) * std::sin(s.age * 7.1f + 1) + .1f * std::sin(s.age * 23.7f + 2); draw::Light l; f32 z = s.b.size; l.p = s.b.at + V3{.05f * std::sin(s.age * 9), .35f * z, .05f * std::sin(s.age * 8 + 1)}; l.range = 8 + 9 * z; l.color = V3{1, .47f, .16f} * (170 * z * z * f * s.strength); l.radius = .2f * z; draw::set(s.lamp, l); } }
     ev::each<Shot>([](const Shot& s) { static u32 told; if (told < 3 && plat::option("fire") != "") { told++; LOG("fire: shot %u at %.2f s of the evening", told, W.time); } Burst b{Muzzle, s.from, s.dir, clampf(s.loud / 900, .35f, 2.2f)}; b.color.w = s.quiet ? 1.f : 0.f; burst(b); });

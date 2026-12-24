@@ -7,6 +7,7 @@ enum What : u32 { Muzzle, Tracer, Impact, Dust, Splinters, Sparks, Glass, Blood,
 struct Burst { What what; V3 at, dir{0, 1, 0}; f32 size = 1; u32 count = 0 /* 0 = as usual */; V4 color{}; u32 mat = 0; f32 seconds = 0; };
 void burst(const Burst& b); void tracer(V3 a, V3 b, f32 speed, V4 color);
 struct Source { u32 v = 0; explicit operator bool() const { return v != 0; } }; Source source(const Burst& b, f32 perSecond); void move(Source s, V3 at, V3 dir, f32 strength = 1); void stop(Source s);   // fires, chimneys, exhausts
-enum Mark : u32 { HoleWood, HoleMetal, HoleGlass, HoleEarth, HoleStone, BloodMark, Soot, Scratch, MudMark, Crack, Marks }; void mark(Mark m, V3 at, V3 normal, f32 size, Id on = {}, f32 turn = 0);   // on: sticks to that body
+enum Mark : u32 { HoleWood, HoleMetal, HoleGlass, HoleEarth, HoleStone, BloodMark, Soot, Scratch, MudMark, Crack, Marks }; void jet(V3 at, V3 vel, bool dark /* oil and fuel */, f32 r /* metres */);   // one step of a stream out of a hole
+void mark(Mark m, V3 at, V3 normal, f32 size, Id on = {}, f32 turn = 0);   // on: sticks to that body
 f32 smokeBetween(V3 a, V3 b);                                         // 0..1 for eyes; warmth sees through most of it
 }

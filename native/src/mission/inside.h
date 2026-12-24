@@ -1,6 +1,7 @@
 // What the files of mission/ share. Nobody else includes this.
 #pragma once
 #include "mission.h"
+#include "../guns/guns.h"
 namespace mission {
 constexpr f32 COUNT = 1000; constexpr V3 FARM{-80, 299, 400};
 enum Tgt : u8 { TPole, TSplice, TGen, TNest, TMast, TGuy0, TGuy1, TGuy2, TShutter, TDam, TNarrows, TBridge, Tgts };
@@ -14,4 +15,6 @@ void mark(Mark::What w, V3 at, const char* text); void say(const char* key, bool
 void nightStart(); void nightStep(); void nightSave(Out& o); void nightLoad(In& i); void held(); void lose(const char* how); void win(bool half); void keep(std::vector<u8> bytes, const char* why); void countStart();
 bool unseen(); u32 riders(); void leg(u32 which, const char* how); void breakLoose(); void giveBack(); void benchSave(Out& o); void benchLoad(In& i);
 void teach();
+// arms.cpp: weapons in the van, on walls and beside the fallen
+struct ArmsAt { const guns::Spec* s; V3 at; bool inVan; }; u32 armsLying(ArmsAt* out, u32 most); bool armsAct(const player::Offer& o) /* is it one of mine? */; void armsStart(); void armsOut() /* he leaves the van */; void armsStep(); void armsShow(); void armsSave(Out& o); void armsLoad(In& i); void armsChosen(bool back) /* false: remember what he chose for tonight; true: take it again */;
 }

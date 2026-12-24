@@ -27,5 +27,17 @@ void dent(u32 i, V3 at, V3 dir, f32 depth, f32 r) { // own frame; dir: which way
         V3 n = rot(rest.q, unpackN(v.nrm)), grad = d * (-4 * (1 - e) / (r * r) * depth); n = norm(n - grad * dot(dir, n) + V3{lump(o, 2.3f), lump(o, 1.9f), lump(o, 2.7f)} * (.55f * w * clampf(depth * 7)), n); Pose inv = inverse(rest); v.p = inv * to; v.nrm = packN(rot(inv.q, n)); u32 g = v.col >> 8 & 0xff; g = u32(f32(g) * (1 - .5f * w * clampf(depth * 8))); v.col = (v.col & ~0xff00u) | g << 8; if (a != NONE && k - last > 256) { send(s, a, last + 1); a = NONE; } if (a == NONE) a = k; last = k; }
     if (a != NONE) send(s, a, last + 1);
 }
+// 196 kJ (2 t at 50 km/h) are half a metre round a tree; more energy never less, and never past the engine
+f32 crush(f32 joule) { return .8f * (1 - std::exp(-.07f * std::sqrt(std::max(joule, 0.f) / 1000))); }
+f32 trunkJoule(f32 r) { return 3e7f /* the same number stands in matter::chop */ * r * r * r; }
+// Own frame. at: on the skin, dir: level, into the car. What lies before the trunk is pushed back as far as the trunk comes in, beside it the metal trails in a curve; behind it everything is folded into what is left of the zone
+void wrap(u32 i, V3 at, V3 dir, f32 depth, f32 r) {
+    Full& f = fulls()[i]; if (depth < .02f) return; depth = std::min(depth, .75f); if (f.dents.size() < 24) f.dents.push_back({at, dir, depth, r}); auto it = shells.find(f.model); if (it == shells.end() || it->second.owner != i) return; Shell& s = it->second; auto& m = res::get(f.model); s.bent = true; u32 a = NONE, last = 0; V3 side = norm(cross({0, 1, 0}, dir)); f32 L = .75f + depth * 1.1f, trail = .16f + depth * .42f; r = std::max(r, .05f);
+    auto in = [&](f32 b) { b = std::fabs(b); f32 d = b < r ? depth - r + std::sqrt(r * r - b * b) : (depth - r) * std::exp(-(b - r) / trail); if (depth < r && b >= r) d = 0; return std::max(d, 0.f); };
+    for (u32 k = 0; k < s.now.size(); k++) { u32 p = s.piece[k]; if (p == 255 || p >= m.pieces.size()) continue; auto& v = s.now[k]; const Pose& rest = m.pieces[p].rest; V3 q = rest * v.p, o = rest * s.whole[k].p, d = q - at; f32 x = dot(d, dir), b = dot(d, side); if (x > L || x < -.5f) continue; f32 D = in(b); if (D < .004f) continue; f32 w = clampf(1 - std::max(x, 0.f) / L), slope = (in(b + .01f) - D) / .01f, fold = std::sin(PI * clampf(x / L)) * D, l = lump(o, 1); bool lid = m.pieces[p].name == "hood";
+        V3 to = q + dir * (D * w) + V3{0, fold * (lid ? .62f : .10f), 0} + V3{lump(o, 1.7f), lump(o, 2.1f) * .7f, lump(o, 1.3f)} * (D * .10f * std::sin(PI * clampf(.15f + x / L))) + side * (b > 0 ? 1.f : -1.f) * (fold * .10f * l); V3 off = to - o; if (f32 t = len(off); t > .80f) to = o + off * (.80f / t); V3 n = rot(rest.q, unpackN(v.nrm)); f32 na = dot(n, dir); n = norm(n - (side * (slope * w) - dir * (D / L)) * (na / std::max(.25f, 1 - D / L)) + V3{lump(o, 2.3f), lump(o, 1.9f), lump(o, 2.7f)} * (.9f * clampf(D * 2.5f) * (.3f + w * .7f)), n);
+        Pose inv = inverse(rest); v.p = inv * to; v.nrm = packN(rot(inv.q, n)); u32 g = v.col >> 8 & 0xff; g = u32(f32(g) * (1 - .6f * w * clampf(D * 4))); v.col = (v.col & ~0xff00u) | g << 8; if (a != NONE && k - last > 256) { send(s, a, last + 1); a = NONE; } if (a == NONE) a = k; last = k; }
+    if (a != NONE) send(s, a, last + 1);
+}
 void shellStop() { for (auto& [id, s] : shells) s.owner = NONE; }
 }

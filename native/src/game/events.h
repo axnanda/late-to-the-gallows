@@ -4,7 +4,7 @@
 #include <vector>
 #include <mutex>
 struct Shot { Id by; V3 from, dir; u32 gun; f32 loud /* metres it carries on a still night */; bool quiet; };
-struct Hit { Id by, on; V3 at, normal, dir; f32 joule, depth; u32 material /* phys::Mat */; i32 bone = -1; u32 gun = 0; };
+struct Hit { Id by, on; V3 at, normal, dir; f32 joule, depth; u32 material /* phys::Mat */; i32 bone = -1; u32 gun = 0; bool cut = false /* the hole is cut out by fx/wounds.h: no picture of one is laid over it */; };
 struct Blast { Id by; V3 at; f32 kg /* strength, comparable */; f32 fire; };
 struct Noise { Id by; V3 at; f32 loud /* metres it carries on a still night */; enum What : u8 { Step, Bush, Voice, Metal, Glass, Wood, Engine, Shot, Blast, Splash, Machine, Horn, Fall, Tool } what; };
 struct Broke { Id what; V3 at; u32 material; f32 mass; Id by; };

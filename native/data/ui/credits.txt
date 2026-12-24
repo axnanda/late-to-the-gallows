@@ -291,6 +291,9 @@ Rocky Ridge (Pure Sky) by Greg Zaal, sky edits by Jarod Guest, polyhaven.com/a/r
 Mud Road (Pure Sky) by Sergey Rudavin, sky edits by Jarod Guest, polyhaven.com/a/mud_road_puresky , CC0, changed: closed grey sky
 The trails of airliners are drawn by the tool. clouds.jpg (Kloofendal 48d Partly Cloudy, Table Mountain 1 and Mud Road, Pure Sky, Poly Haven, CC0) is the first version; the game no longer reads it.
 
+# Boards, tin and stone
+Scans of planks, tin, rust, paint, stone, concrete and asphalt from Poly Haven, CC0 1.0, by Rob Tuytel, Dario Barresi, Dimitrios Savva, Amal Kumar, Rico Cilliers, Charlotte Baglioni and Jenelle van Heerden.
+
 # Cars
 The six vehicles, modelled by the scripts in tools/vehicles (van.py, pickup.py, suv.py, tractor.py, atv.py, trailer.py), made for this game, own work
 cut, levelled and made to repeat by tools/vehicles/surf.py from the scan "blue_metal_plate", Rob Tuytel, polyhaven.com/a/blue_metal_plate, CC0

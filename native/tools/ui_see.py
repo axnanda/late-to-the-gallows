@@ -10,6 +10,13 @@ def pic(n):
     if n not in cache:
         f = f'{data}/{n}.jpg'; f = next((p for p in (f, os.path.join(here, '..', '..', 'assets', 'ui', n + '.jpg'), os.path.join(os.environ.get('OLD', ''), 'assets/ui', n + '.jpg')) if os.path.exists(p)), f); cache[n] = np.asarray(Image.open(f).convert('RGB')).astype(np.float32) / 255 if os.path.exists(f) else np.full((4, 4, 3), .5, np.float32)
     return cache[n]
+def arms():                                                                 # the outlines of src/ui/arms.inc, put together as src/ui/arms.cpp does it: how much is covered
+    import re; ABC = {c: i for i, c in enumerate([chr(k) for k in range(35, 126) if chr(k) not in '\\"?~'])}; t = open(os.path.join(here, '..', 'src', 'ui', 'arms.inc')).read(); cells = []
+    for m in re.finditer(r'\{"(\w+)",((?:\s*"[^"]*")+)\}', t):
+        o, on = [], 0
+        for c in ''.join(re.findall(r'"([^"]*)"', m[2])): o += [on] * (88 if c == '~' else ABC[c]); on = on if c == '~' else 1 - on
+        cells.append(np.array((o + [0] * 49152)[:49152], np.float32).reshape(64, 2, 192, 2).mean((1, 3)))
+    cells += [cells[0] * 0] * (-len(cells) % 4); return np.concatenate([np.concatenate(cells[i:i + 4], 1) for i in range(0, len(cells), 4)])
 def tap(a, u, v):
     h, w = a.shape[:2]; x = np.clip(u * w - .5, 0, w - 1.001); y = np.clip(v * h - .5, 0, h - 1.001); i = x.astype(int); j = y.astype(int); fx, fy = x - i, y - j; k = min(1, h - 1), min(1, w - 1)
     if a.ndim == 3: fx, fy = fx[..., None], fy[..., None]
@@ -34,6 +41,7 @@ def draw(path, behind=None):
             if p[1] > 0: t = sat((x - bx[0]) / bx[2] if p[1] == 1 else (y - bx[1]) / bx[3]); t = (t * t * (3 - 2 * t))[..., None]; m = c0 * (1 - t) + c1 * t; col, al = m[..., :3], m[..., 3]
             a = sat(.5 - rnd(mx, my, hx, hy, p[0]))
         elif kind == 1: d = rnd(mx, my, hx, hy, p[0]); a = sat(.5 - d) * sat(d + p[1] + .5)
+        elif kind == 3 and names.get(tex) == 'arms': cache.setdefault('arms', arms()) if 'arms' not in cache else 0; a = tap(cache['arms'], uv[0] + (uv[2] - uv[0]) * (x - bx[0]) / bx[2], uv[1] + (uv[3] - uv[1]) * (y - bx[1]) / bx[3])
         elif kind == 3: col = tap(pic(names.get(tex, '')), uv[0] + (uv[2] - uv[0]) * (x - bx[0]) / bx[2], uv[1] + (uv[3] - uv[1]) * (y - bx[1]) / bx[3]) * c0[:3]; a = sat(.5 - rnd(mx, my, hx, hy, p[0]))
         elif kind == 4:
             dx, dy = bx[2] - bx[0], bx[3] - bx[1]; L = max(np.hypot(dx, dy), 1e-4); dx /= L; dy /= L; rx, ry = x - bx[0], y - bx[1]; t = rx * dx + ry * dy; c = np.clip(t, 0, L); a = sat(p[0] + .5 - np.hypot(rx - dx * c, ry - dy * c))

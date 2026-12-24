@@ -29,8 +29,11 @@ static void makeBody(u32 i) {
     case Type::Atv: d.shapes = {hull(.42f, .34f, .88f, B.z0, B.z1, .7f, .7f)}; break;
     case Type::Trailer: d.shapes = {block({-.80f, .50f, B.z0}, {.80f, .58f, B.z1}), block({-.80f, .58f, B.z0}, {-.76f, .90f, B.z1}), block({.76f, .58f, B.z0}, {.80f, .90f, B.z1}), block({-.76f, .58f, B.z0}, {.76f, .90f, B.z0 + .04f}), block({-.76f, .58f, B.z1 - .04f}, {.76f, .90f, B.z1}), block({-.05f, .42f, -2.20f}, {.05f, .50f, B.z0})}; break;
     default: break; }
+    if (f.hollow.depth > .05f && d.shapes.size() > 1 && f.type != Type::Trailer) { // the front has a hollow where the trunk came in: two horns beside it, the rest stands back
+        f32 z = B.z0 + f.hollow.depth, y0 = B.clear + .12f, y1 = f.type == Type::Pickup ? .68f : B.belt, w = B.x * .78f, l = f.hollow.x - f.hollow.r, r = f.hollow.x + f.hollow.r; d.shapes[0] = hull(B.x, B.clear + .10f, y1, z, B.z1, .96f, .84f); if (f.type == Type::Pickup) d.shapes[1] = hull(B.x * .97f, .66f, B.belt, z + .05f, .98f, .96f, 1); f32 top = B.belt - .03f; if (l + w > .10f) d.shapes.push_back(block({-w, y0, B.z0 + .02f}, {min(l, w), top, z + .08f})); if (w - r > .10f) d.shapes.push_back(block({max(r, -w), y0, B.z0 + .02f}, {w, top, z + .08f})); }
     f.body = phys::add(d);
 }
+void notch(u32 i) { Full& f = full[i]; if (!f.body || f.trailer != NONE || f.tow != NONE) return; phys::drop(f.body); f.body = {}; makeBody(i); }
 void wake(u32 i) { Full& f = full[i]; f.still = 0; if (!f.asleep) return; f.asleep = false; if (f.body) { phys::moves(f.body, true); phys::wake(f.body); } f.S.v = f.S.w = f.told = {}; if (f.trailer != NONE && full[f.trailer].asleep) wake(f.trailer); if (f.tow != NONE && full[f.tow].asleep) wake(f.tow); }
 static void sleep(u32 i) { Full& f = full[i]; f.asleep = true; f.S.v = f.S.w = f.told = {}; for (auto& w : f.S.k) w.cv = w.om = 0; if (f.body) { phys::setVel(f.body, {}, {}); phys::moves(f.body, false); } f.tell.slip = f.tell.bump = f.tell.squeal = 0; }
 
@@ -61,6 +64,7 @@ void control(Id c, f32 gas, f32 brake, f32 steer, f32 hand) { if (Full* f = full
 void ignition(Id c, bool on) { u32 i; Full* f = fullOf(c, &i); if (!f || f->dead) return; wake(i); if (on) { if (!f->S.run && f->starting <= 0) { f->starting = f->K->electric ? .15f : f->hurt.battery > .1f ? 1.1f + (1 - list[i].engine) * 1.5f : 0; f->wantRun = true; } } else { f->S.run = false; f->wantRun = false; f->starting = 0; list[i].on = false; } }
 void handbrake(Id c, bool on) { u32 i; if (Full* f = fullOf(c, &i)) { list[i].hand = on ? 1.f : 0.f; f->S.free = !on; wake(i); } }
 void wedge(Id c, f32 gas) { u32 i; if (Full* f = fullOf(c, &i)) { f->wedge = gas; if (gas > 0) wake(i); } } bool wedged(Id c) { Full* f = fullOf(c); return f && f->wedge > 0; }
+bool isOpen(Id c, u32 side) { Full* f = fullOf(c); if (!f) return false; auto D = doorsOf(f->type); for (u32 k = 0; k < D.size(); k++) if (D[k].side == side && (f->off[k] || f->open[k] > .4f)) return true; return false; }
 bool door(Id c, u32 side, bool open) { u32 i; Full* f = fullOf(c, &i); if (!f) return false; bool any = false; auto D = doorsOf(f->type); for (u32 k = 0; k < D.size(); k++) if (D[k].side == side && !f->off[k]) { any = true; if ((f->goal[k] > .5f) != open) { f->goal[k] = open; ev::send(Noise{list[i].id, f->S.pose() * D[k].grip, 22, Noise::Metal}); } } if (any) f->still = 0; return any; }
 void carry(Id c, u32 key, f32 kg, V3 at) { u32 i; Full* f = fullOf(c, &i); if (!f) return; auto& L = f->S.loads; for (size_t k = 0; k < L.size(); k++) if (L[k].key == key) { if (kg <= 0) L.erase(L.begin() + k); else L[k] = {key, kg, at}; dyn::weigh(f->S); wake(i); return; } if (kg > 0 && L.size() < 16) { L.push_back({key, kg, at}); dyn::weigh(f->S); wake(i); } }
 void driveAlong(Id c, std::span<const V3> road, f32 speed) { u32 i; Full* f = fullOf(c, &i); if (!f || road.size() < 2) return; wake(i); dyn::route(f->road, f->S, road, speed); f->cruise = speed; f->routed = !f->road.over; list[i].hand = 0; f->S.free = false; ignition(c, true); list[i].lights = true; }
@@ -125,7 +129,10 @@ static void wreckStart() {
 // The evening begins where the van stands: whoever would stand inside its walls stands at the driver's door instead, not on top of a wheel arch
 static void besideVan() { auto& me = player::me(); if (me.inCar) return; for (Full& f : full) { auto& B = f.K->box; Pose at = f.S.pose(); V3 l = inverse(at) * me.p; if (f.gone || abs(l.x) > B.x + .25f || l.z < B.z0 - .25f || l.z > B.z1 + .25f || l.y < -1 || l.y > B.top - .3f) continue; V3 p = at * f.K->seats[0].door; p.y = dyn::world.height(p.x, p.z) + .02f; player::teleport(p, me.yaw); return; } }
 // ---------------------------------------------------------------- one step
+// --crash=van,x,z,yaw,m/s: that car stands there at once and moves at that speed. For pictures and tests of what a blow does
+static void wantedCrash() { static std::string was; if (static const bool on = !plat::option("crash").empty(); !on) return; auto o = plat::option("crash"); if (o == was) return; was = o; char n[24]; f32 x, z, y, v; if (sscanf(o.c_str(), "%23[^,],%f,%f,%f,%f", n, &x, &z, &y, &v) != 5) return; for (u32 i = 0; i < full.size(); i++) if (!strcmp(full[i].K->name, n) && !full[i].gone) { Full& f = full[i]; Pose at = onGround(x, z, y * PI / 180); wake(i); dyn::put(f.S, at); f.S.v = rot(at.q, V3{0, 0, -v}); f.told = f.S.v; f.S.t = 1; list[i].hand = 0; list[i].at = f.S.pose(); if (f.body) { phys::setPose(f.body, list[i].at); phys::setVel(f.body, f.S.v); } return; } }
 void step() {
+    wantedCrash();
     f64 t0 = clk::now(); if (frozenStart) { frozenStart = false; besideVan(); trialStart(); wreckStart(); }
     f32 dt = W.dt > 0 ? W.dt : 1 / 60.f, wet = W.weather.wetness, frost = clampf((-1 - W.weather.tempC) / 4); auto& me = player::me(); if (me.inCar) { u32 i; Full* f = fullOf(me.inCar, &i); if (f) { if (list[i].seat[0] == W.player) { if (!(trial.on && trial.car == i)) myHands(i); } else if (C.hands.down && C.hands.held > .55f) { for (auto& h : f->head) h.enter = 0; leave(me.inCar, W.player); } } } offers();
     for (u32 i = 0; i < full.size(); i++) {
@@ -146,7 +153,7 @@ void step() {
         S.on = driver || f.wedge > 0; S.free = !driver && c.hand < .5f; f.asked = false; c.horn = f.horn > 0 && f.hurt.battery > .1f; if (!driver) f.horn = 0;
         if (f.asleep) { if (S.on || S.free) wake(i); else if (f.trailer == NONE && f.tow == NONE) { bool close = false; for (u32 j = 0; j < full.size() && !close; j++) close = j != i && !full[j].gone && !full[j].asleep && dist2(full[j].S.p, S.p) < 100; if (close) wake(i); } if (f.asleep) { tellAll(i, dt); f.now = f.shown = c.at; continue; } }
         // what physics made of it since the last step
-        if (f.body) { Pose p = phys::pose(f.body); S.q = norm(p.q); dyn::frame(S); S.p = p.p + rot(S.q, S.com); S.v = phys::vel(f.body); S.w = phys::spin(f.body); V3 dv = S.v - f.told; f.sinceCrash += dt; if (f.sinceCrash < 90 && len(dv) > .45f && S.t > .2f) crash(i, dv, S.p); }
+        if (f.body) { Pose p = phys::pose(f.body); S.q = norm(p.q); dyn::frame(S); S.p = p.p + rot(S.q, S.com); S.v = phys::vel(f.body); S.w = phys::spin(f.body); V3 dv = S.v - f.told; f.sinceCrash += dt; f.folding = max(0.f, f.folding - dt); if (f.sinceCrash < 90 && len(dv) > .45f && S.t > .2f) crash(i, dv, S.p); }
         dyn::look(S, c.id, wet); dyn::step(S, dt / 2, wet, frost); dyn::step(S, dt / 2, wet, frost); if (!(len2(S.v) < 1e6f) || !(len2(S.p) < 1e8f)) { WARN("car %s lost its numbers", f.K->name); dyn::put(S, c.at); if (f.body) phys::setPose(f.body, c.at); }
         if (f.body) { phys::setVel(f.body, S.v + V3{0, dyn::G * dt, 0}, S.w); f.told = S.v; } else if (f.tow == NONE) { f32 g = dyn::world.height(S.p.x, S.p.z) + .25f; if (S.p.y < g) { S.p.y = g; S.v.y = max(S.v.y, 0.f); S.v *= .97f; } }
         c.at = f.now = S.pose(); strikes(i); tellAll(i, dt);

@@ -119,7 +119,7 @@ def wedge(s, off):
     P, N, I = [], [], []
     for q, n in Q: b = len(P); P += q; N += [n] * len(q); I += [b, b + 1, b + 2] + ([b, b + 2, b + 3] if len(q) == 4 else [])
     P, N, I = np.array(P, float), np.array(N, float), np.array(I); t = I.reshape(-1, 3); g = np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]]); bad = (g * N[t[:, 0]]).sum(1) < 0; t[bad] = t[bad][:, ::-1]
-    ax = int(np.argmax(s)); o = [i for i in (0, 1, 2) if i != ax]; uv = np.stack([P[:, o[0]] + P[:, o[1]], P[:, ax]], 1) + off; return P, N, uv, t.ravel(), np.zeros(len(P))
+    ax = int(np.argmax(s)); o = [i for i in (0, 1, 2) if i != ax]; tip = np.abs(N[:, ax]) > .9; across = P[:, o[0]] * N[:, o[1]] - P[:, o[1]] * N[:, o[0]]; uv = np.where(tip[:, None], P[:, o], np.stack([across, P[:, ax]], 1)) + off; return P, N, uv, t.ravel(), tip * 1.   # the ends show the end of the grain, the sides run along it
 def ribbed(s, lod, off):
     """tin roof sheet: thinnest side is its normal, ribs run along the longest"""
     s = list(s); t = int(np.argmin(s)); l = int(np.argmax([v if i != t else -1 for i, v in enumerate(s)])); w = 3 - t - l; n = max(1, int(round(s[w] / .076))) if lod == 0 else 0
@@ -165,6 +165,23 @@ def shape_of(p, tags, lod, seed):
     else: g = lathe([(0, -.5), (.94, -.5), (1, -.5 + min(.1, r * .06 / max(h, 1e-3))), (1, .5 - min(.1, r * .06 / max(h, 1e-3))), (.94, .5), (0, .5)] if lod == 0 and r > .012 else [(0, -.5), (1, -.5), (1, .5), (0, .5)], seg, h, r, off, cap=(0, 4) if lod == 0 and r > .012 else (0, 2))
     P, N, UV, I, E = g; return swap(ax, P), swap(ax, N), UV, I, E
 
+# ---------------------------------------------------------------- fresh scans in true scale (assets/surface, made by tools/export/surfaces.py): metres per tile; without them the old pictures of assets/matter serve
+INPUTS = ['assets/matter/*.webp', 'assets/surface/*.webp']; FRESH = {'boards': 1.903, 'boardsin': 2.096, 'pine': 1.913, 'oldwood': .5, 'plywood': .5, 'galv': 1.1, 'rust': 2.2, 'granite': 1.8, 'concrete': 2.2, 'steelpaint': 1., 'plaster': 2., 'shingle': 1.4}; HAVE = set()
+BORDER = {'boards': [0, 323, 557, 880, 1030, 1195, 1517, 1677, 1826, 2048], 'boardsin': [0, 205, 425, 648, 942, 1169, 1379, 1610, 1829, 2048], 'pine': [0, 158, 315, 473, 630, 788, 945, 1103, 1260, 1418, 1575, 1733, 1890, 2048]}   # real boards side by side in one picture
+FINE = {'boards': ('oldwood', .16), 'boardsin': ('oldwood', .20), 'pine': ('oldwood', .24), 'oldwood': ('oldwood', .16), 'plywood': ('oldwood', .20), 'galv': ('tin', .30), 'rust': ('rust', .20), 'granite': ('rock', .40), 'concrete': ('concrete', .30), 'steelpaint': ('oldpaint', .16), 'shingle': ('asphalt', .30), 'plaster': ('concrete', .30)}   # grain close by, metres of its tile
+def have(assets): HAVE.clear(); HAVE.update(k for k in [*FRESH, 'rustskin'] if os.path.exists(f'{assets}/surface/{k}' + ('_c.webp' if k != 'rustskin' else '.webp'))); return HAVE
+def board_uv(P, N, uv, s, seed, name):
+    """every board of a wall is cut from one of the real boards in the picture, at a place of its own along it; what is wider is laid a little larger, and what is much wider shows several boards joined"""
+    tile, b = FRESH[name], [v / 2048 * FRESH[name] for v in BORDER[name]]; s = np.array(s, float); ax = int(np.argmax(s)) if s.max() > s.min() + 1e-6 else 1; wide = [i for i in range(3) if i != ax]; W = s[wide].max(); a = np.abs(N).argmax(1); uv = uv.copy(); turn = -1. if h01(seed, 13) < .5 else 1.; own = [b[i + 1] - b[i] - .016 for i in range(len(b) - 1)]; fit = [i for i, w in enumerate(own) if w >= W * .92] or [i for i, w in enumerate(own) if w > max(own) * .7]; c = fit[int(h01(seed, 11) * len(fit)) % len(fit)]
+    k = min(1., own[c] / max(W, 1e-6)); shift = h01(seed, 12) * tile
+    for f in wide:
+        o = [j for j in wide if j != f][0]; i = a == f
+        if k < .6: uv[i, 0] = P[i][:, o] + shift + f * .37; uv[i, 1] = P[i][:, ax] + shift * 1.7                       # table tops, bottoms of boxes
+        else: uv[i, 0] = b[c] + .008 + own[c] / 2 + turn * P[i][:, o] * k + (own[c] - s[o] * k) * (h01(seed, 14, f) - .5) * .98; uv[i, 1] = turn * P[i][:, ax] * k + shift + f * .23
+    return uv / tile
+def sheet_uv(P, s, R, seed, tile):
+    """a sheet of tin: u across the ribs, v = metres from its lower end, so that the shader knows where water stands and nails sit"""
+    s = list(s); t = int(np.argmin(s)); l = int(np.argmax([v if i != t else -1 for i, v in enumerate(s)])); w = 3 - t - l; up = 1. if R[1, l] >= 0 else -1.; return np.stack([P[:, w] + .076 * int(h01(seed, 15) * 60), P[:, l] * up + s[l] / 2], 1) / tile
 # ---------------------------------------------------------------- colours: about sixty materials, the rest is the lightness of the single part (vertex colour a)
 def lin(c):
     if not c: return None
@@ -174,8 +191,12 @@ MEAN = {'woodpaint': .50, 'steel': .615, 'smooth': .80, 'cloth': .62, 'leather':
 F_CUT, F_TWO, F_GLASS, F_GLOW, F_BUILT = 1, 2, 64, 128, 2048   # built: shaders/farm_weather.hlsli, field wrap = its kind
 GRAIN = {'oldwood': ('g_oldwood', 3.9), 'pine': ('g_oldwood', 5.), 'plywood': ('g_oldwood', 4.4), 'endgrain': ('g_oldwood', 2.1), 'bark': ('g_bark', 4.5), 'galv': ('g_tin', 5.3), 'rust': ('g_rust', 4.), 'granite': ('g_rock', 2.75), 'concrete': ('g_concrete', 4.), 'steel': ('g_tin', 3.), 'brick': ('g_rock', 1.3)}   # close up: grain.pack of COOK
 def material(name, color, normal, surf, tint=(1, 1, 1), rough=1., metal=1., flags=0, glow='', power=0., bump=1., scale=1., spec=1., cut=.5, detail='', kind=0):
-    grain = 8.
-    if not detail and color[5:-2] in GRAIN: detail, grain = 'detail/' + GRAIN[color[5:-2]][0], GRAIN[color[5:-2]][1]
+    grain = 8.; l = color[5:-2]
+    if l in HAVE:                                                      # fresh: spec = metres per tile (the shader wants true metres); paint, rust: detail = what lies on top, glow (without power) = the grain
+        fine, m = FINE[l]; spec, grain = FRESH[l], FRESH[l] / m; skin = 'farm/paint_d' if kind == 1 else 'farm/rustskin' if kind in (3, 4, 8, 9) and 'rustskin' in HAVE else ''
+        if skin: detail, glow = skin, 'detail/g_' + fine
+        else: detail = 'detail/g_' + fine
+    elif not detail and color[5:-2] in GRAIN: detail, grain = 'detail/' + GRAIN[color[5:-2]][0], GRAIN[color[5:-2]][1]
     if name not in TABLE: TABLE[name] = dict(name='farm/' + name, color=color, normal=normal, surf=surf, glow=glow, detail=detail, tint=[*[float(min(1, max(0, t))) for t in tint], 1.], rough=rough, metal=metal, spec=spec, flags=flags | (F_BUILT if kind else 0), detailScale=grain, bump=bump, glowPower=power, uvScale=scale, cut=cut, wrap=float(kind)); ORDER.append(name)
     return name
 def T(l): return f'farm/{l}_c', f'farm/{l}_n', f'farm/{l}_s'
@@ -198,9 +219,9 @@ def calm(bp):
         g[1] += c; g[2] = g[2] + q * c; g[3].append(l)
     for _, c, t, ls in groups:
         for l in ls: looks[l] = [list(map(float, t / c)), *looks[l][1:]]
-def surface(p, look, end):
+def surface(p, look, end, lod=0):
     """-> name of the material, metres per tile, lightness"""
-    mat, col, tags, rust = p[1], lin(look[0]), look[1], look[2]; l, tile, rough, metal = LOOK[mat]; a = 1.; seed = p[-2]
+    mat, col, tags, rust = p[1], lin(look[0]), look[1], look[2]; l, tile, rough, metal = LOOK[mat]; a = 1.; seed = p[-2]; far = 'ribbed' in tags and lod > 0 and FAMILY[p[0]] == 'sheet'   # far: a flat sheet, the shader draws its ribs
     vary = .84 + .12 * field(p[3:6], 2.2) + .04 * h01(seed, 7)
     if 'mesh' in tags: return material('chainlink', 'farm/chainlink_c', 'farm/chainlink_n', '', rough=.5, metal=.8, flags=F_CUT | F_TWO, cut=.35), .3, 1.
     if 'screen' in tags: return material('screen', 'farm/screen_c', '', '', (.02, .02, .02), .12, 0, F_GLOW, 'farm/screen_c', 3.), 1, 1.   # set low for the night: at 90 nits they were two white holes in a dark barn
@@ -214,22 +235,27 @@ def surface(p, look, end):
     if mat == 'hay' and min(p[6:9]) <= .07 and 'bale' not in tags: return material('chaff', 'farm/chaff_c', '', '', (1, 1, 1), 1, 0, F_CUT, cut=.4), .55, vary    # what fell from the loft: loose stalks with the boards between them, not a mat
     out = 'in' not in tags and 'dry' not in tags; K = 2 if out else 6; end = end and sorted(p[6:9])[1] < .42 or end and mat == 'greenwood'
     if mat in ('wood', 'pine', 'greenwood', 'plywood') and end: k = 'logend' if mat == 'greenwood' else 'endgrain'; return material(k + ('' if out else '-in'), *T('endgrain'), rough=1, metal=0, kind=0 if mat == 'greenwood' else K), .34, vary * (.6 if mat == 'wood' else 1)
+    boxy = FAMILY[p[0]] == 'box'
+    if mat == 'wood' and 'boards' in HAVE and 'boardsin' in HAVE: l = ('boards' if out or col is not None else 'boardsin') if boxy else 'oldwood'; tile = FRESH[l]
+    if mat in ('pine', 'plywood') and mat in HAVE: l = mat if mat == 'plywood' or boxy else 'oldwood'; tile = FRESH[l]
     if mat in ('wood', 'pine', 'plywood') and col is not None:
-        q, a = quant(col); return material('paintwood-%02x%02x%02x' % tuple(int(v * 255) for v in q), *T('oldwood'), q, rough=1, metal=0, detail='farm/paint_d', kind=1), tile if mat == 'wood' else .62, a * (.86 + .11 * field(p[3:6], 2.2) + .03 * h01(seed, 7))
-    if mat == 'concrete' and (rust or 0) > .5 and col is not None: q, a = quant(np.minimum(col, 1.)); return material('plaster-%02x%02x%02x' % tuple(int(v * 255) for v in q), *T('smooth'), np.minimum(1, q / .80), rough=1.7, metal=0), 1.4, a * vary   # inside walls
-    if mat == 'iron' and (rust or 0) > .55 and col is None: return material('rust', *T('rust'), rough=1, metal=0), tile, vary
-    if mat in ('sheetmetal', 'iron') and (col is None or mat == 'sheetmetal' and max(col) > .3): return material('zinc' if mat == 'sheetmetal' else 'iron', *T('galv'), (.6, .6, .6) if mat == 'sheetmetal' else (.35, .34, .33), rough=1, metal=.55, kind=3), tile, vary
+        q, a = quant(col); w = l if l in HAVE else 'oldwood'; return material('paintwood-%s%02x%02x%02x' % (w[:2], *(int(v * 255) for v in q)), *T(w), q, rough=1, metal=0, detail='farm/paint_d', kind=1), tile if mat == 'wood' or l in HAVE else .62, a * (.86 + .11 * field(p[3:6], 2.2) + .03 * h01(seed, 7))
+    if mat == 'concrete' and (rust or 0) > .5 and col is not None: q, a = quant(np.minimum(col, 1.)); w = 'plaster' if 'plaster' in HAVE else 'smooth'; return material('plaster-%02x%02x%02x' % tuple(int(v * 255) for v in q), *T(w), np.minimum(1, q / (.6 if w == 'plaster' else .80)), rough=1 if w == 'plaster' else 1.7, metal=0), FRESH.get(w, 1.4), a * vary   # inside walls
+    if mat == 'iron' and (rust or 0) > .55 and col is None: return material('rust', *T('rust'), rough=1, metal=0), FRESH['rust'] if 'rust' in HAVE else tile, vary
+    if mat in ('sheetmetal', 'iron') and (col is None or mat == 'sheetmetal' and max(col) > .3): return material(('zinc' if mat == 'sheetmetal' else 'iron') + ('-far' if far else ''), *T('galv'), (.6, .6, .6) if mat == 'sheetmetal' else (.35, .34, .33), rough=1, metal=.55, kind=8 if far else 3), FRESH['galv'] if 'galv' in HAVE else tile, vary
     if l in ('oldwood', 'pine', 'plywood', 'bark', 'galv', 'rust', 'brick', 'granite', 'concrete', 'soil', 'burlap', 'hay', 'leaves') and mat not in ('sheetmetal', 'iron'):
         kk = K if l in ('oldwood', 'pine', 'plywood') else 5 if l in ('brick', 'granite', 'concrete') else 7 if mat == 'tar' else 0; sx = '-in' if kk == 6 else ''
-        if col is None: return material((l if mat != 'tar' else 'tar') + sx, *T(l), {'tar': (.8, .85, .95), 'hay': (.68, .68, .68), 'plywood': (.7, .7, .7)}.get(mat, (1, 1, 1)), rough=1, metal=1 if l in ('galv',) else 0, kind=kk), tile, vary
-        own = {'rust': .16, 'granite': .23, 'concrete': .30, 'soil': .115, 'galv': .41, 'burlap': .278, 'brick': .267, 'hay': .417, 'bark': .12}.get(l, .3)
+        if mat == 'tar' and 'shingle' in HAVE: l = 'shingle'
+        tile = FRESH[l] if l in HAVE else tile
+        if col is None: return material((l if mat != 'tar' else 'tar') + sx, *T(l), {'tar': (.8, .85, .95) if l != 'shingle' else (1, 1, 1), 'hay': (.68, .68, .68), 'plywood': (.7, .7, .7), 'pine': (.76, .92, 1) if l in HAVE else (1, 1, 1)}.get(mat, (1, 1, 1)), rough=1, metal=1 if l in ('galv',) else 0, kind=kk), tile, vary
+        own = {'rust': .16, 'granite': .23, 'concrete': .30, 'soil': .115, 'galv': .41, 'burlap': .278, 'brick': .267, 'hay': .417, 'bark': .12, 'shingle': .102}.get(l, .3)
         if mat in ('stone', 'concrete'): l, own = 'concrete' if mat == 'concrete' or max(col) > .3 else 'granite', .30 if mat == 'concrete' or max(col) > .3 else .23
         q, a = quant(col); return material('%s-%02x%02x%02x' % ((l,) + tuple(int(v * 255) for v in q)) + sx, *T(l), np.minimum(1, q / own), rough=1, metal=0, kind=kk), tile, a * vary
     own = {'steel': .615, 'steelpaint': .615, 'smooth': .80, 'cloth': .62, 'leather': .60}.get(l, .615)
     if col is None: col = {'steel': [.36, .35, .34], 'rubber': [.03, .03, .032], 'plastic': [.075, .08, .08], 'leather': [.12, .065, .04], 'cloth': [.26, .25, .22], 'painted': [.3, .3, .28], 'aluminium': [.5, .5, .5], 'copper': [.6, .3, .18], 'canvas': [.36, .35, .28], 'wire': [.03, .03, .03], 'paper': [.6, .52, .38], 'battery': [.05, .05, .06], 'electronics': [.1, .11, .1]}.get(mat, [.3, .3, .3])
     elif not isinstance(look[0], str) and mat in ('plastic', 'electronics', 'battery'): col = col * {'plastic': .078, 'electronics': .2, 'battery': .12}[mat]   # these lists are shares of the stuff's own colour
     if mat in ('steel', 'aluminium', 'iron', 'copper', 'painted', 'sheetmetal'):
-        bare = mat in ('steel', 'aluminium', 'copper') and not look[0]; q, a = quant(np.minimum(col, 1.)); return material('steel-%02x%02x%02x%s' % (tuple(int(v * 255) for v in q) + ('m' if bare else '',)), *T('steel'), q if not bare else np.minimum(1, q / own), rough=1, metal=.9 if bare else 0, detail='' if bare else 'farm/paint_d', kind=4 if not bare else 0), tile, a
+        bare = mat in ('steel', 'aluminium', 'copper') and not look[0]; q, a = quant(np.minimum(col, 1.)); w = 'steelpaint' if 'steelpaint' in HAVE else 'steel'; tile = FRESH[w] if w in HAVE else tile; own = .72 if w in HAVE else own; return material('steel-%02x%02x%02x%s' % (tuple(int(v * 255) for v in q) + ('m' if bare else '-far' if far else '',)), *T(w), q if not bare else np.minimum(1, q / own), rough=1, metal=.9 if bare else 0, detail='' if bare else 'farm/paint_d', kind=(9 if far else 4) if not bare else 0), tile, a
     q, a = quant(np.minimum(col, 1.)); return material('%s-%02x%02x%02x' % ((l,) + tuple(int(v * 255) for v in q)), *T(l), np.minimum(1, q / own), rough=2.2 if mat == 'plastic' else 1, metal=0), tile, a
 # ---------------------------------------------------------------- blueprints
 def rotm(q): x, y, z, w = q; return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
@@ -282,15 +308,18 @@ def make_model(path, parts, looks, order, dark=False, pivot=(0, 0, 0), air=None,
         for k, i in enumerate(order):
             p = parts[i]; look = looks[p[2]]; g = shape_of(p, look[1], lod, (path, i) if False else p[-1])
             if g is None: continue
-            P, N, uv, I, E = g; R = rotm(p[9:13]); P = P @ R.T + np.array(p[3:6]) - pivot; N = N @ R.T
+            P, N, uv, I, E = g; R = rotm(p[9:13]); PO, NO = P, N; P = P @ R.T + np.array(p[3:6]) - pivot; N = N @ R.T
             wood = p[1] in ('wood', 'pine', 'greenwood', 'plywood') and lod < 2; tri = I.reshape(-1, 3); e = E[tri].min(1) > .5 if wood else np.zeros(len(tri), bool)
             for isend in (False, True):
                 t = tri[e == isend]
                 if not len(t): continue
-                m, tile, light = surface(p, look, isend); m = (m + '#') if dark and TABLE[m]['flags'] & F_GLOW else m
+                m, tile, light = surface(p, look, isend, lod); l = TABLE[m]['color'][5:-2] if m else ''; m = (m + '#') if dark and TABLE[m]['flags'] & F_GLOW else m
                 if m.endswith('#') and m not in TABLE: TABLE[m] = dict(TABLE[m[:-1]], name='farm/' + m, flags=TABLE[m[:-1]]['flags'] & ~F_GLOW, glow='', glowPower=0., tint=[v * .5 for v in TABLE[m[:-1]]['tint'][:3]] + [1.]); ORDER.append(m)
                 used = np.unique(t); re = np.full(len(P), -1); re[used] = np.arange(len(used)); c = np.ones((len(used), 4)); c[:, 3] = light; out = 'in' not in look[1] and 'dry' not in look[1]; c[:, 1] = min(1., look[2] or 0); c[:, 2] = 1 - max(.022, min(1., look[3] or 0)) if out else .996; uvs = uv[used] / tile
-                if isend: r = max(p[6:9]); uvs = uvs - uv[used].mean(0) / tile + .5
+                if l in BORDER and l in HAVE and not isend and FAMILY[p[0]] == 'box': uvs = board_uv(PO, NO, uv, p[6:9], p[-1], l)[used]
+                elif l in ('galv', 'steelpaint') and l in HAVE and FAMILY[p[0]] == 'sheet': uvs = sheet_uv(PO, p[6:9], R, p[-1], FRESH[l])[used]
+                if isend:                                               # no two ends alike: turned, and what was sawn or split from a log has the heart of the tree beside it
+                    w = h01(p[-1], 21) * 2 * math.pi; q = uvs - uv[used].mean(0) / tile; uvs = q @ np.array([[math.cos(w), -math.sin(w)], [math.sin(w), math.cos(w)]]) + .5 + (0 if FAMILY[p[0]] == 'log' else np.array([.30, .22]) * (h01(p[-1], 22) + .3))
                 by.setdefault(m, []).append((k, P[used], N[used], uvs, c, re[t]))
         if not by: continue
         first = len(plist); start = ni
@@ -314,6 +343,7 @@ def job(name):
         if w == 'glow': make_model(f'{out}/model/farm/{name}-{c}d.lfm', bp['parts'], bp['looks'], ids, dark=True, air=air)
     return name, r, list(TABLE)
 def cook(out, assets, data, only=None, tex=True, log=print):
+    have(assets)
     doc = json.load(gzip.open(os.path.join(data, 'farm/places.json.gz'))); S = Strs(); bps, plan, PP = doc['bps'], doc['plan'], doc['P']; count = collections.Counter(t['bp'] for t in doc['things'])
     BLUE, PART, RANG, CHNK, BOND, DOOR = [], [], [], [], [], []; blueno, tris, info = {}, 0, {}
     for name, bp in bps.items():
@@ -451,7 +481,12 @@ def qmul(a, b): return (a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a
 def textures(out, assets):
     from PIL import Image; os.makedirs(f'{out}/tex/farm', exist_ok=True); A = os.path.join(assets, 'matter'); im = {n: Image.open(f'{A}/{n}.webp').convert('RGB') for n in ('colour0', 'colour1', 'normal', 'surface')}
     f = lambda i: np.asarray(i, np.float32) / 255
+    for k in sorted(HAVE):                                              # fresh scans as they are; the surface picture carries height in its alpha, small steps of it know how rough the bends make them
+        if k == 'rustskin': save(out, 'farm/rustskin', np.asarray(Image.open(f'{assets}/surface/{k}.webp').convert('RGBA'), np.float32) / 255, 'skin'); continue
+        c, n, s = (np.asarray(Image.open(f'{assets}/surface/{k}_{q}.webp').convert('RGB'), np.float32) / 255 for q in 'cns'); b = n[..., :2] * 2 - 1; h = n[..., 2]; h = half(h) if len(h) > len(s) else h
+        save(out, f'farm/{k}_c', c, 'color'); save(out, f'farm/{k}_n', np.dstack([n[..., :2], np.sqrt(np.clip(1 - (b ** 2).sum(2), .05, 1)) * .5 + .5]), 'normal'); save(out, f'farm/{k}_s', np.dstack([s[..., 0], s[..., 1], np.ones_like(h), h]), 'surf', bumps=n)
     for i, k in enumerate(LAYERS):
+        if k in HAVE: continue
         c = f(im['colour0' if i < 10 else 'colour1'].crop((0, i % 10 * 1024, 1024, i % 10 * 1024 + 1024))); n = f(im['normal'].crop((0, i * 512, 512, i * 512 + 512))); s = f(im['surface'].crop((0, i * 512, 512, i * 512 + 512)))
         rough = s[..., 0]; occ = s[..., 1]; bend = n[..., :2] * 2 - 1
         if k == 'steel':                                               # painted or dull steel: clouds, runs, scratches, a few chips
@@ -484,8 +519,8 @@ def textures(out, assets):
         k = int(20 + rng.random() * 45); s[r:r + 3, 186:186 + k][rng.random((3, k)) < .7] = (.35, .55, .5) if rng.random() < .85 else (.9, .45, .08)
     for _ in range(9): a, b = rng.integers(20, 160), rng.integers(20, 236); s[b - 2:b + 3, a - 2:a + 3] = (.3, 1, .5) if rng.random() < .7 else (1, .4, .08)
     save(out, 'farm/screen_c', np.where(s < .0031308, s * 12.92, 1.055 * np.maximum(s, 1e-9) ** (1 / 2.4) - .055), 'color')
-def save(out, name, a, kind):
-    import cooklib; a = (np.clip(np.asarray(a, np.float32), 0, 1) * 255 + .5).astype('u1'); a = a if a.shape[2] == 4 else np.dstack([a, np.full(a.shape[:2], 255, 'u1')]); cooklib.texture(out, name, a, {'cut': 'color'}.get(kind, kind), cut=.35 if 'chain' in name else 0)
+def save(out, name, a, kind, bumps=None):
+    import cooklib; a = (np.clip(np.asarray(a, np.float32), 0, 1) * 255 + .5).astype('u1'); a = a if a.shape[2] == 4 else np.dstack([a, np.full(a.shape[:2], 255, 'u1')]); cooklib.texture(out, name, a, {'cut': 'color', 'skin': 'color'}.get(kind, kind), cut=.35 if 'chain' in name else 0, normals=None if bumps is None else np.dstack([bumps[..., :2], np.ones(bumps.shape[:2])]))
 def wrap_noise(n, cells, seed):
     """smooth noise that tiles"""
     g = np.random.default_rng(seed).random((cells, cells)); t = np.arange(n) / n * cells; i = t.astype(int); f = t - i; f = f * f * (3 - 2 * f); a = g[i][:, i]; b = g[i][:, (i + 1) % cells]; c = g[(i + 1) % cells][:, i]; d = g[(i + 1) % cells][:, (i + 1) % cells]; return (a * (1 - f) + b * f) * (1 - f)[:, None] + (c * (1 - f) + d * f) * f[:, None]

@@ -19,6 +19,10 @@ M34 boneAt(uint i) { ByteAddressBuffer b = BB[tabA.y]; uint a = i * 48; M34 m; m
 float3 mulP(M34 m, float3 p) { float4 q = float4(p, 1); return float3(dot(m.r[0], q), dot(m.r[1], q), dot(m.r[2], q)); } float3 mulN(M34 m, float3 n) { return float3(dot(m.r[0].xyz, n), dot(m.r[1].xyz, n), dot(m.r[2].xyz, n)); }
 M34 blend(uint at, uint4 ids, float4 w) { M34 m = boneAt(at + ids.x); [unroll] for (int k = 0; k < 3; k++) m.r[k] *= w.x; [unroll] for (int j = 1; j < 4; j++) if (w[j] > 0) { M34 q = boneAt(at + ids[j]); [unroll] for (int l = 0; l < 3; l++) m.r[l] += q.r[l] * w[j]; } return m; }
 void skinOf(uint vertex, uint delta, out uint4 ids, out float4 w) { uint2 s = BB[mesh.w].Load2((vertex + delta) * 8); ids = uint4(s.x & 255, (s.x >> 8) & 255, (s.x >> 16) & 255, s.x >> 24); w = rgba8(s.y); }
-struct Pix { float4 pos : SV_Position; float4 nrm : A /* w: occlusion */; float4 tan : B; float4 uv : C /* z wear, w dirt */; nointerpolation float pale : H /* lightness of this board */; float3 local : D; float3 now : E; float3 prev : F; nointerpolation uint3 id : G /* object, material, bits */; };
+struct Pix { float4 pos : SV_Position; float4 nrm : A /* w: occlusion */; float4 tan : B; float4 uv : C /* z wear, w dirt */; nointerpolation float pale : H /* lightness of this board */; float3 local : D; float3 now : E; float3 prev : F; nointerpolation uint3 id : G /* object, material, bits */;
+#ifdef TORN
+    float3 rest : I /* place on the piece before anything moves it: wounds stick there */; nointerpolation uint piece : J;
+#endif
+};
 #endif
 #endif

@@ -8,10 +8,11 @@
 #include "../platform/platform.h"
 namespace matter {
 bool withFarm = true;
+static std::array<std::array<f32, 2>, 64> hingeHurt;                      // and its two hinges
 static std::array<f32, 64> lockHurt;                                    // joules the lock of a door has taken
 static bool taken = false, linked_ = false; static std::vector<Pose> placed;
 struct Guy { u32 cable, foot; }; struct Mast { i32 of = -1; bool down = false; std::vector<Guy> guys; V3 anchor[3]; std::vector<std::pair<u32, u32>> legs /* part, storey */; u32 storeys = 0; f32 storey0 = 0, high = 3; }; static Mast mast; static u32 tick;
-void farmReset() { taken = linked_ = false; tick = 0; lockHurt.fill(0); }
+void farmReset() { taken = linked_ = false; tick = 0; lockHurt.fill(0); for (auto& h : hingeHurt) h = {}; }
 // parts nobody nailed to anything hang on the nearest one, so that nothing stays in the air when the wall goes
 static void nailLoners(const farm::Structure& s, std::vector<Adopt>& P, std::vector<AdoptBond>& B) {
     u32 n = (u32)P.size(); if (n < 2 || !s.bonds) return; std::vector<u32> up(n); for (u32 i = 0; i < n; i++) up[i] = i; auto root = [&](u32 i) { while (up[i] != i) i = up[i] = up[up[i]]; return i; }; std::vector<u8> feet(n, 0); auto join = [&](u32 a, u32 b) { a = root(a); b = root(b); if (a != b) { up[b] = a; feet[a] |= feet[b]; } }; for (u32 i = 0; i < n; i++) feet[i] = P[i].foot; for (auto& b : B) join(b.a, b.b);
@@ -47,7 +48,10 @@ static void doorBlow(u32 d, f32 joule, bool onLock, Id by) {
     if (q.open < .1f) farm::openDoor(d, onLock ? .16f : clampf(joule / 5000, .2f, 1), by, 2.2f);
 }
 void farmDoorStruck(i32 part, V3 at, V3, f32 joule, Id by, bool bullet) {
-    auto& P = farm::parts(); if (part < 0 || (size_t)part >= P.size() || !(P[(size_t)part].flags & farm::Leaf)) return; i32 d = farm::doorNear(at, 2.6f); if (d < 0) return; auto& q = farm::doors()[(size_t)d]; V3 edge = q.at * 2.f - q.hinge; bool lock = !q.slides && dist2(flat(at - edge), {}) < sq(.24f) && std::fabs(at.y - q.at.y) < .4f; if (bullet && !lock) return; doorBlow((u32)d, joule, lock, by);
+    auto& P = farm::parts(); if (part < 0 || (size_t)part >= P.size() || !(P[(size_t)part].flags & farm::Leaf)) return; i32 d = farm::doorNear(at, 2.6f); if (d < 0) return; auto& q = farm::doors()[(size_t)d]; V3 edge = q.at * 2.f - q.hinge; bool lock = !q.slides && dist2(flat(at - edge), {}) < sq(.24f) && std::fabs(at.y - q.at.y) < .4f; if (!q.slides && !q.gone && (size_t)d < hingeHurt.size() && dist2(flat(at - q.hinge), {}) < sq(.20f)) { // a hinge: 900 J and it is off. On one the leaf hangs askew, without any it falls
+        f32 y = (at.y - q.at.y) / std::max(q.height, .5f); if (std::fabs(y) > .12f) { auto& h = hingeHurt[(size_t)d]; int k = y > 0; if (h[k] < 900 && (h[k] += joule) >= 900) { static std::vector<u32> leaf; static std::vector<Pose> where; leaf.clear(); where.clear(); auto& S = farm::structures()[q.structure]; Pose turn = farm::frameOf((u32)part) * inverse(Pose{q.hinge, S.at.q}); u32 chunk = P[(size_t)part].chunk; for (u32 i = S.firstPart; i < S.firstPart + S.parts; i++) if (P[i].chunk == chunk && !(P[i].flags & farm::Gone) && partThere(i)) { leaf.push_back(i); where.push_back(turn * partPose(i)); }
+            V3 hang{q.hinge.x, q.at.y + q.height * (k ? -.38f : .38f), q.hinge.z}; fx::burst({fx::Sparks, at, q.out, .8f, 0, {}, (u32)Mat::Metal}); ev::send(Noise{by, at, 70, Noise::Metal}); frameUnhinge(leaf, where, h[1 - k] < 900 ? &hang : nullptr, q.out * .4f); return; } } }
+    if (bullet && !lock) return; doorBlow((u32)d, joule, lock, by);
 }
 void farmLoose(i32 part, V3 at, V3 dir, f32 joule) {
     auto& P = farm::parts(); if (part < 0 || (size_t)part >= P.size()) return; u32 b = P[(size_t)part].structure; auto& s = farm::structures()[b]; if (s.down || !s.loose || s.gone >= s.parts) return; f32 m = 0, soft = 0; for (u32 i = s.firstPart; i < s.firstPart + s.parts; i++) { m += P[i].mass; if (stuff(P[i].mat).how != Stuff::Dent) soft += P[i].mass; } if (soft < m * .5f || joule < std::max(60.f, m * 9)) return;
