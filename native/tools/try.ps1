@@ -1,6 +1,6 @@
 # Installs the finished package on this Windows machine and starts it: Microsoft's own Direct3D 12 on a software chip, with its error checker. No console, but the same program and the same strict rules.
 #   powershell -File tools/try.ps1 -Out <folder with LiveFreeNative.msix> -Log <folder for the logs> [-Seconds 200]
-param([Parameter(Mandatory)][string]$Out, [Parameter(Mandatory)][string]$Log, [int]$Seconds = 110)
+param([Parameter(Mandatory)][string]$Out, [Parameter(Mandatory)][string]$Log, [int]$Seconds = 110, [string]$Only = '')
 $ErrorActionPreference = 'Continue'; New-Item -ItemType Directory -Force $Log | Out-Null; $sum = $env:GITHUB_STEP_SUMMARY
 if (-not (Test-Path "$env:windir\System32\d3d12SDKLayers.dll")) { $t = Get-Date; Add-WindowsCapability -Online -Name 'Tools.Graphics.DirectX~~~~0.0.1.0' -ErrorAction SilentlyContinue | Out-Null; Write-Host "graphics tools: $([int]((Get-Date) - $t).TotalSeconds) s, there: $(Test-Path "$env:windir\System32\d3d12SDKLayers.dll")" }
 $k = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock'; New-Item -Force $k | Out-Null; foreach ($n in 'AllowAllTrustedApps', 'AllowDevelopmentWithoutDevLicense') { New-ItemProperty -Force -Path $k -Name $n -Value 1 -PropertyType DWord | Out-Null }
@@ -33,6 +33,8 @@ function Run($name, $options) {
   $line = "TRY ${name}: $(if ($null -eq $gone) { 'DID NOT START, this says nothing:' } elseif ($gone) { 'STOPPED BY ITSELF' } else { 'was still running' }) after $([int]((Get-Date) - $t).TotalSeconds) s, $pictures pictures"; Write-Host $line; if ($sum) { $line >> $sum }
   Write-Host "---- status"; Get-Content "$state\status.txt" -ErrorAction SilentlyContinue | Write-Host; Write-Host "---- log"; Get-Content "$state\log.txt" -ErrorAction SilentlyContinue | Where-Object { $_ -notmatch ' pipeline | pack |not in the packs|sound: the way' } | Select-Object -Last 150 | Write-Host
 }
+# -Only 'soft=1;start=play;fine=1': one look with these options instead of all the others (ci/try.yml).
+if ($Only) { Run 'only' (($Only -replace ';', "`r`n") + "`r`n"); exit 0 }
 # A software chip needs up to ten seconds for a picture; so these are short looks, not games. 'fire' shoots, throws and changes guns at once; 'loud' plays a whole evening without a picture.
 Run 'fire' "soft=1`r`nlayer=1`r`ncrumbs=1`r`nstart=play`r`nfire=1`r`nnowood=1`r`n"
 $Seconds = 150; Run 'loud' "soft=1`r`nnogpu=1`r`nbot=loud`r`nseed=1`r`n"; Get-Content "$state\bot.txt" -ErrorAction SilentlyContinue | Select-Object -Last 60 | Write-Host

@@ -1,0 +1,42 @@
+# Takes a finished package of an earlier run and starts it on Windows with other options, several at once, each on a machine of its own. Minutes instead of a whole build.
+#   gh workflow run try.yml -f run=<number of the run> -f looks='["soft=1;start=play;nowood=1", "soft=1;start=play;nowood=1;fine=1"]'
+name: Try a package
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The run that made the package (the long number in its address)
+        required: true
+      looks:
+        description: A list (JSON) of option lines, options with ; between them
+        required: true
+      seconds:
+        description: How long each look may take
+        default: '110'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  look:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        options: ${{ fromJSON(inputs.looks) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: live-free-native
+          path: out
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      - name: Look
+        shell: powershell
+        env:
+          OPTIONS: ${{ matrix.options }}
+          LONG: ${{ inputs.seconds }}
+        run: powershell -ExecutionPolicy Bypass -File native/tools/try.ps1 -Out out -Log try -Seconds $env:LONG -Only "$env:OPTIONS"
