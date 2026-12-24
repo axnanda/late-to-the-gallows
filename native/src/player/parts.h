@@ -50,7 +50,7 @@ struct Hold { Pose in /* gun in the eye's space */, at /* world */, was; Pose ha
 // ---- the line of the sight (sights.cpp)
 struct Sighting { V3 bead{}; bool beaded = false; /* the dot of paint on the front post of iron sights, gun space */ Pose line /* gun space: a point of the sight, -Z along the line of sight */; f32 relief = .22f /* from the eye to that point */; u8 kind = 0 /* 0 iron, 1 dot, 2 glass, 3 smart, 4 heat */; bool tube = false; V3 lens; f32 lensR = 0; Pose part, end; u32 partModel = 0, endModel = 0; }; extern Sighting Si; Pose ironLine(std::string_view model, Pose rear, V3 front);
 void sightOf(const guns::Spec* s, u32 model, u8 fitted, u8 muzzle, bool hand); f32 throughGlass(); void sightStart(); void sightShow(const Pose& gun, bool on);
-void holdStart(); void holdStep(f32 dt, f32 yawRate, f32 pitchRate); void holdAct(f32 dt); f32 slowBy(); void holdShow(const Pose& gun);
+void holdStart(); void holdStep(f32 dt, f32 yawRate, f32 pitchRate); void holdAct(f32 dt); f32 slowBy(); void handsStart(); void handsShow(u32 him, const guns::Spec* s, u32 model, const Pose& gun, bool seen) /* hands.cpp: both hands and what is between the fingers, before people::gunAt */; void partShown(const char* part, const Pose& off); bool partAt(u32 i, const char*& part, Pose& off) /* the i-th of them, for tests and pictures */; bool handsKnown(); V3 handGoes(int h) /* gun space, 0 = left; as last shown */; const guns::Spec* specNow(); void holdShow(const Pose& gun);
 
 // ---- hands that do things (work.cpp)
 inline void eat(Act& a) { a.pressed = a.released = false; }   /* used up: it stays down until it is let go */ extern bool crouchUsed; extern bool handsSpent;   /* X has just got him into a car or out of it: it does nothing more until it is let go */

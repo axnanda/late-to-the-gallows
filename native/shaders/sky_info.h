@@ -21,7 +21,8 @@ struct SkyInfo {
     uint4 tab4;                  // x density near (T3), y density far (T3), z haze volume before summing, w picture number of the haze
     float4 gridOn;               // x near grid is good 0..1, y far grid is good 0..1, zw corner x and y of the near box model
     float4 nearAt;               // corner of the near grid that is shown, w corner z of the near box model
-    float4 high;                 // x threads of ice at 8.5 km, y small heaps at 4 km (0..1), zw free
+    float4 high;                 // x threads of ice at 8.5 km, y small heaps at 4 km (0..1), z share of rags B in rag, w free
+    float4 rag;                  // xy, zw: metres the clouds have drifted since each of two patterns of fine rags began (they take turns every 260 m, so neither is ever drawn out)
     float4 cloudSun[3];          // rgb lux that sun or moon sends to clouds at 1.9, 4 and 8.5 km: they are lit when the ground is not any more, and red
     float4 cloudWay;             // towards the light that shines on the clouds, w 1 = the moon
     uint4 tab5;                  // x threads of ice (r) and where they lie (g), 44 km; y small heaps, 14 km

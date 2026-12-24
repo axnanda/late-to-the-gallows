@@ -31,7 +31,7 @@ void burst(Bullet& b, V3 at, V3 n) {
 // ---------------------------------------------------------------- behind the tube
 void vent(V3 from, V3 dir, f32 far_, Id by) {
     V3 p = from - dir * .9f, back = -dir; f32 room = far_; if (auto h = ask.ray(from - dir * .3f, from - dir * (far_ + .9f), phys::World | phys::Moving, by)) room = std::max(.15f, h.dist - .6f); else { V3 g, gn; Mat gm; if (ask.ground(p, p + back * far_, g, gn, gm)) room = std::max(1.f, dist(g, p)); }
-    fx::burst({fx::Exhaust, p, back, 2.2f}); draw::flash({p + back, 24, {1500, 900, 380}, .3f}, .12f);
+    fx::burst({fx::Muzzle, p, back, 1.5f}); fx::burst({fx::Exhaust, p, back, 2.2f}); draw::flash({p + back, 24, {1500, 900, 380}, .3f}, .12f);
     auto reach = [&](V3 q) { V3 d = q - p; f32 l = len(d); return l < std::min(far_, room + .6f) && dot(d, back) > .8f * l ? 1 - l / far_ : 0.f; };
     for (auto& m : mind::men()) if (f32 k = reach(m.p + V3{0, 1.1f, 0}); k > 0 && m.id != by) mind::hurt(m.id, -1, 300 + 1800 * k, m.p + V3{0, 1.1f, 0}, back, by); for (auto& m : robots::all()) if (f32 k = reach(m.p + V3{0, .6f, 0}); k > 0) { robots::push(m.id, back * (90 * k)); robots::hurt(m.id, 0, 900 * k, m.p, back, by); }
     if (by == W.player && room < 3.4f) { f32 k = 1 - room / 3.4f; player::blast(p + back * (room * .5f), .02f + .09f * k); }   // the wall behind you gives it back

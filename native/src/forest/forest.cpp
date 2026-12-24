@@ -75,8 +75,8 @@ static void floors() {
     if (n) LOG("wood: %u weeds taken out of the houses", n);
 }
 void step() { fellStep(); f64 t = W.time; while (!S.rubs.empty() && t - S.rubs.front().at > 3) S.rubs.erase(S.rubs.begin()); trodStep(); brushStep(); }
-void save(Out& o) { fellSave(o); }
-void load(In& in) { start(); fellLoad(in); }
+void save(Out& o) { fellSave(o); brushSave(o); }
+void load(In& in) { start(); fellLoad(in); brushLoad(in); }
 void near(V3 p, f32 r, std::vector<Tree>& out) {
     out.clear(); if (tAt.empty()) return; u32 a = cellOf(p.x - r, TC, TG), b = cellOf(p.x + r, TC, TG), c = cellOf(p.z - r, TC, TG), d = cellOf(p.z + r, TC, TG);
     for (u32 j = c; j <= d; j++) for (u32 i = a; i <= b; i++) for (u32 k = tAt[j * TG + i]; k < tAt[j * TG + i + 1]; k++) { auto& t = T[tId[k]]; f32 R = r + t.radius; if (!t.standing || len2(flat(t.p - p)) > R * R) continue; if (cellOf(std::max(t.p.x - t.radius - .05f, p.x - r), TC, TG) != i || cellOf(std::max(t.p.z - t.radius - .05f, p.z - r), TC, TG) != j) continue; out.push_back(t); }   // listed in several squares: taken from the first one that is looked at

@@ -144,4 +144,10 @@ void brushStart() {
     for (u32 i = 0; i < sets.size(); i++) { auto& P = w.plants[w.firstBrush + i]; auto& q = sets[i]; P.p.y = land::height(q.p.x, q.p.z) - .03f; P.b &= ~255u; P.a = (P.a & 0xffffff) | u32(rnd(i, 3, 7) * 255.9f) << 24; P.c = (P.c & 0xff00ffff) | (bad[i] ? u32(Gone) << 16 : 0); out += bad[i]; if (!bad[i]) veilGive(q.p, sizeOf(q.kind).R * q.s, sizeOf(q.kind).H * q.s, denseOf(q.kind)); }
     w.dirty.assign(1, NONE); LOG("wood: %zu shrubs stand, %u were in the way of the farm", sets.size() - out, out);
 }
+// What is broken stays broken in a save: its number and the way it lies, four bytes each. The number of all shrubs stands before them: a wood planted by other rules would lay down the wrong ones
+void brushSave(Out& o) { auto& w = wood(); u32 n = 0; for (u32 i = 0; i < sets.size(); i++) n += (w.plants[w.firstBrush + i].b & 255) != 0; o.put((u32)sets.size()); o.put(n); for (u32 i = 0; i < sets.size(); i++) { auto& P = w.plants[w.firstBrush + i]; if (P.b & 255) o.put(i | (P.a >> 24) << 24); } }
+void brushLoad(In& in) {
+    auto& w = wood(); u32 all = in.get<u32>(), n = in.get<u32>(); if (n > MOST_BRUSH) { in.bad = true; return; } for (u32 k = 0; k < n && !in.bad; k++) { u32 e = in.get<u32>(), i = e & 0xffffff; if (in.bad || all != sets.size() || i >= sets.size()) continue; auto& P = w.plants[w.firstBrush + i]; auto& q = sets[i]; if ((P.c >> 16) & Gone || P.b & 255) continue; P.a = (P.a & 0xffffff) | (e & 0xff000000); P.b |= 235; veilTake(q.p, sizeOf(q.kind).R * q.s, sizeOf(q.kind).H * q.s, denseOf(q.kind)); }
+    w.dirty.assign(1, NONE);
+}
 }

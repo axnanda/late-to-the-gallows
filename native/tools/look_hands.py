@@ -21,13 +21,18 @@ class Pics:
         return s.at[n]
 def picture(dirs, sheet, w, h, pics, cam='', fov=0, ss=2):
     P, N, T, U, C, X, M, mats = [], [], [], [], [], [], [], []; at = 0; view = None; root = None
-    for l in open(sheet):
-        q = l.split()
+    lines = [l.split() for l in open(sheet)]; moved = {q[1]: np.array(q[2:], float) for q in lines if q and q[0] == 'part'}; first = True
+    for q in lines:
+        if q[0] == 'part': continue
         if q[0] == 'camera': f = float(q[1]); v = np.array(q[2:9], float); R = look.quat(v[3:7]); view = (R, v[:3], f); continue
         if q[0] == 'root': v = np.array(q[1:8], float); root = (look.quat(v[3:7]), v[:3]); continue
         try: m = model(dirs, q[1])
         except StopIteration: print('no model', q[1]); continue
         v = np.array(q[2:], float)
+        if q[0] == 'thing' and first and moved:   # the gun's moving parts where the hands have them: off its rest place, in the part's own frame
+            first = False; m = dict(m, pos=m['pos'].copy(), nrm=m['nrm'].copy(), tan=m['tan'].copy())
+            for n_, o in moved.items():
+                if n_ in m['part']: u, r0, t0 = m['part'][n_]; D = r0 @ look.quat(o[3:7]) @ r0.T; m['pos'][u] = (m['pos'][u] - t0) @ D.T + r0 @ o[:3] + t0; m['nrm'][u] = m['nrm'][u] @ D.T; m['tan'][u, :3] = m['tan'][u, :3] @ D.T
         if q[0] == 'thing': R = look.quat(v[3:7]); p = m['pos'] @ R.T + v[:3]; n = m['nrm'] @ R.T; t = m['tan'][:, :3] @ R.T
         else:
             B = v.reshape(-1, 3, 4); k = m['skn']; W = (B[k[:, :4]] * (k[:, 4:, None, None] / 255.)).sum(1); p = np.einsum('nij,nj->ni', W[:, :, :3], m['pos']) + W[:, :, 3]; n = np.einsum('nij,nj->ni', W[:, :, :3], m['nrm']); t = np.einsum('nij,nj->ni', W[:, :, :3], m['tan'][:, :3]); R, o = root; p = p @ R.T + o; n = n @ R.T; t = t @ R.T; n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)

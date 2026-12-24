@@ -23,7 +23,7 @@ def cook(out, assets, data=None):
     sys.path.insert(0, str(HERE)); import cooklib as K; from PIL import Image
     out, tex = Path(out), Path(assets) / 'tex'; src = Path(data or HERE.parent / 'data') / 'forest'; (out / 'data').mkdir(parents=True, exist_ok=True)
     for n in ('place', 'floor', 'mesh'): (out / 'data' / f'forest-{n}.bin').write_bytes(lzma.decompress((src / f'{n}.bin.xz').read_bytes()))
-    far_ = json.loads((Path(assets) / 'models/forest-far3.json').read_text()); (out / 'data' / 'forest-far.bin').write_bytes(b''.join(np.asarray(far_[k], '<f4').tobytes() for k in ('var', 'tile', 'shape')))
+    far_ = json.loads((src / 'far.json').read_text()); (out / 'data' / 'forest-far.bin').write_bytes(b''.join(np.asarray(far_[k], '<f4').tobytes() for k in ('var', 'tile', 'shape')))
     leaf, leafn = sheets(tex, src); ground = bleed(rgba(tex / 'forest-ground3.webp'))
     far, farn = rgba(src / 'far.webp'), rgba(src / 'far-n.webp')                                             # trees far away, drawn from the same meshes and leaves: tools/export/far_bake.py
     K.texture(out, 'forest-leaf', leaf, 'color', cut=.45); K.texture(out, 'forest-leaf-n', leafn, 'normal'); K.texture(out, 'forest-ground', ground, 'color', cut=.45)

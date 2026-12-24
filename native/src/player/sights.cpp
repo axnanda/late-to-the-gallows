@@ -7,7 +7,7 @@ namespace player {
 Sighting Si; static draw::Obj part_, end_; static u32 partIs, endIs; static bool window_;
 // Notch and post: the eye's line goes through the post. Over a flat old breech the head comes up a finger, so that the post stands free above the notch: on the very line of both the breech hid them, and he aimed with nothing
 static bool oldStock(std::string_view n) { return n.ends_with("/bolt") || n.ends_with("/lever") || n.ends_with("/pump"); }
-Pose ironLine(std::string_view model, Pose rear, V3 front) { if (oldStock(model)) rear.p.y += .0065f; if (dist(front, rear.p) > .09f) rear.q = fromTo({0, 0, -1}, norm(front - rear.p)); return rear; }
+Pose ironLine(std::string_view model, Pose rear, V3 front) { if (model.ends_with("/bolt")) rear.p.y += .0065f; if (dist(front, rear.p) > .09f) rear.q = fromTo({0, 0, -1}, norm(front - rear.p)); return rear; }
 // What is looked through: a sight that the gun was built with, or one that stands on its rail. Gun space: -Z to the muzzle.
 void sightOf(const guns::Spec* s, u32 model, u8 fitted, u8 muzzle, bool hand) {
     Si = {}; Si.line = {{0, hand ? .045f : .085f, hand ? .02f : -.02f}, {}}; Si.relief = hand ? .46f : .22f; if (!model) return; const auto& m = res::get(model); auto* at = m.point("sight"); if (!at) at = m.point("eye"); if (at) Si.line = at->at; if (!s) return;
@@ -16,7 +16,7 @@ void sightOf(const guns::Spec* s, u32 model, u8 fitted, u8 muzzle, bool hand) {
     auto* rail = m.point("rail"); V3 r = rail ? rail->at.p : Si.line.p - V3{0, .034f, 0}; if (k > 0 && !own) {
         const char* name = k == 1 ? "kit/part_dot" : k == 2 ? "kit/part_scope4" : "kit/part_thermo"; Si.partModel = res::model(name); Si.part = {r, {}}; Si.line = {r + (k == 1 ? V3{0, .034f, .02f} : k == 2 ? V3{0, .040f, .113f} : V3{0, .035f, .078f}), {}}; if (k == 1) { Si.lens = r + V3{0, .034f, -.02f}; Si.lensR = .0133f; } }
     else if (auto* f = m.point("front"); k == 0) {
-        struct Iron { const char* gun; V3 rear, front; }; static const Iron irons[] = {{"auto12", {0, .1370f, -.208f}, {0, .1395f, -.433f}}, {"pipe", {-.062f, .1240f, .077f}, {-.062f, .1240f, -.403f}}, {"oneshot", {0, .1295f, .085f}, {0, .1340f, -.330f}}, {"belt", {.003f, .1480f, -.138f}, {0, .1480f, -.650f}}};   // measured on the models where their points missed the notch
+        struct Iron { const char* gun; V3 rear, front; }; static const Iron irons[] = {{"pipe", {-.062f, .1240f, .077f}, {-.062f, .1240f, -.403f}}};   // measured on the models where their points missed the notch
         V3 fr = f ? f->at.p : Si.line.p; for (auto& i : irons) if (s->key == i.gun) { Si.line.p = i.rear; fr = i.front; } if (f || dist(fr, Si.line.p) > .09f) { Si.bead = fr; Si.beaded = dist(fr, Si.line.p) > .07f; } Si.line = ironLine(m.name, Si.line, fr); }                                  // notch and post: the line goes through both, whatever the barrel does
     Si.kind = k; Si.tube = k >= 2; if (!hand) { // where the eye stands behind the grip (every gun's origin lies in the web of the firing hand): close behind a dot, so that its ring is wide; a hand further back over a straight old stock, so that the breech is small and low and the notch stands free
         std::string_view n = m.name; bool stock = oldStock(n); f32 eye = Si.tube ? .10f : n.ends_with("/pipe") || n.ends_with("/oneshot") ? .26f : stock ? .165f : k == 1 || n.ends_with("/xbow") ? .070f : .125f; Si.relief = clampf(eye - Si.line.p.z, .09f, .56f); }

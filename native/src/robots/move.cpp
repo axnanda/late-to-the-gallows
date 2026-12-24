@@ -17,9 +17,9 @@ static void pushOut(Unit& u, V3& p, f32 r, f32 y) { for (u32 i = 0; i < u.trunks
 
 static void ground(Machine& m, Unit& u, const Spec& S, f32 dt) {
     body::Move& mv = u.mv; bool person = m.drive == Drive::Rider || m.drive == Drive::Player, still = m.does == Does::Ask || m.does == Does::Charge || m.does == Does::Rack || m.does == Does::Sit || m.does == Does::Out || m.drive == Drive::Off || (newWords && m.drive != Drive::Player); f32 st = mv.style = toward(mv.style, person ? 1.f : 0.f, dt * 2.5f); u32 lost = mv.lost, legs = (lost & 1) + (lost >> 1 & 1) + (lost >> 2 & 1) + (lost >> 3 & 1);
-    V3 old = m.p, oldV = m.v; f32 yaw0 = m.yaw; u.shove = u.shove * std::exp(-3.2f * dt);
+    V3 old = m.p, oldV = m.v; u.shove = u.shove * std::exp(-3.2f * dt);
     if (m.does == Does::Loop && u.onLoop && m.drive == Drive::Loop && u.ahead <= 0 && !m.blind) {   // exact: its place is a function of time
-        if (m.sure < .6f && !newWords) u.phase += dt; f32 v, head, yaw; V3 p; loops[u.loop].at(u.phase, p, yaw, v, head); f32 d = len(flat(p - m.p)); if (d > .6f) u.onLoop = false; else { f32 k = std::min(1.f, dt * 6); m.p.x += (p.x - m.p.x) * k + u.shove.x * dt; m.p.z += (p.z - m.p.z) * k + u.shove.z * dt; m.yaw += clampf(wrapAngle(yaw - m.yaw), -2 * dt, 2 * dt); if (u.headT <= 0) { u.lookYaw = head; u.lookPitch = 0; } }
+        if (m.sure < .6f && !newWords) u.phase += dt; f32 v, head, yaw; V3 p; loops[u.loop].at(u.phase, p, yaw, v, head); f32 d = len(flat(p - m.p)); if (d > .6f) u.onLoop = false; else { f32 k = std::min(1.f, dt * 6); m.p.x += (p.x - m.p.x) * k + u.shove.x * dt; m.p.z += (p.z - m.p.z) * k + u.shove.z * dt; mv.turn = toward(mv.turn, clampf(wrapAngle(yaw - m.yaw) * 6, -2.2f, 2.2f), 9 * dt); m.yaw += mv.turn * dt; if (u.headT <= 0) { u.lookYaw = head; u.lookPitch = 0; } }
     } else {
         V3 to = flat(u.to - m.p); f32 d = len(to), most = std::min(u.speed, S.run), limp = legs ? (m.type == Type::Dog ? 1.3f : .8f) : mv.limp ? 1.1f : 9.f; most = still ? 0 : std::min(most, limp); f32 want = 0, face = u.faces ? u.face : m.yaw, vf = dot(m.v - u.shove, fwd(m.yaw));
         if (m.drive == Drive::Player) { want = u.to.y; face = u.face; }
@@ -31,13 +31,14 @@ static void ground(Machine& m, Unit& u, const Spec& S, f32 dt) {
         if (st > .3f && !still) {   // at the sticks: starts late, wobbles, stops to think
             u.hesT -= dt; if (u.hesT < 0) { if (u.hes > 0) { u.hes = 0; u.hesT = 2.5f + u.rng.f() * 8; } else { u.hes = u.rng.chance(.3f) ? .95f : .35f + u.rng.f() * .3f; u.hesT = .25f + u.rng.f() * .7f; } } if (m.does != Does::Hunt && m.drive != Drive::Player) want *= (1 - u.hes * st * .85f) * (1 + .13f * st * body::noise(mv.time * .8f, mv.seed)); face += st * .10f * body::noise(mv.time * .55f, mv.seed + 1) * clampf(want);
         } else u.hes = 0;
-        f32 turn = clampf(wrapAngle(face - m.yaw) * (st > .5f ? 3.4f : 6), -S.turn, S.turn); if (still) turn = 0; if (st > .5f) { mv.turn += (turn - mv.turn) * (1 - std::exp(-7 * dt)); } else mv.turn = toward(mv.turn, turn, 12 * dt); m.yaw = wrapAngle(m.yaw + mv.turn * dt);
+        f32 turn = clampf(wrapAngle(face - m.yaw) * (st > .5f ? 3.4f : 6), -S.turn, S.turn); if (still) turn = 0; if (st > .5f) { mv.turn += (turn - mv.turn) * (1 - std::exp(-7 * dt)); } else mv.turn = toward(mv.turn, turn, (std::abs(turn) < std::abs(mv.turn) ? 16.f : 8.f) * dt);   // gathers way before it spins, and does not swing past
+        m.yaw = wrapAngle(m.yaw + mv.turn * dt);
         f32 a = S.accel; vf = st < .5f ? toward(vf, want, a * dt) : vf + (want - vf) * (1 - std::exp(-a * .7f * dt)); f32 slope = land::normal(m.p.x, m.p.z).y; if (slope < .8f) vf *= .6f; m.p += (fwd(m.yaw) * vf + u.shove) * dt;
         if (d > u.stop && want > .3f) { f32 made = len(flat(m.p - old)) / dt; u.stuck = made < .15f ? u.stuck + dt : std::max(0.f, u.stuck - dt); } else u.stuck = 0;
     }
     if (u.leap == 2 && m.type == Type::Dog) { if (phys::sweep(old + V3{0, .55f, 0}, old + V3{0, .55f, 0} + u.leapV * (dt * 2) + norm(u.leapV, {}) * .4f, .16f, phys::World | phys::Moving, m.id)) u.leapV = {}; m.p = old + u.leapV * dt; u.hopV -= 9.81f * dt; u.hop = std::max(0.f, u.hop + u.hopV * dt); m.yaw = len2(u.leapV) > 1 ? yawOf(u.leapV) : m.yaw; } else u.hop = std::max(0.f, u.hop - 3 * dt);
     pushOut(u, m.p, S.radius, m.p.y); setFloor(u.floorY); m.p.y = groundAt(m.p.x, m.p.z, m.p.y); setFloor(-1e9f);
-    m.v = flat(m.p - old) * (1 / dt); m.v.y = 0; if (len(m.v) > S.run * 1.5f && !u.leap) m.v = m.v * (S.run * 1.5f / len(m.v)); V3 a = (m.v - oldV) * (1 / dt); f32 k = 1 - std::exp(-10 * dt); mv.accel += (clampf(dot(a, fwd(m.yaw)), -12, 12) - mv.accel) * k; mv.side += (clampf(dot(a, V3{std::cos(m.yaw), 0, -std::sin(m.yaw)}), -12, 12) - mv.side) * k; if (m.does == Does::Loop && u.onLoop) mv.turn = clampf(wrapAngle(m.yaw - yaw0) / dt, -3, 3);
+    m.v = flat(m.p - old) * (1 / dt); m.v.y = 0; if (len(m.v) > S.run * 1.5f && !u.leap) m.v = m.v * (S.run * 1.5f / len(m.v)); V3 a = (m.v - oldV) * (1 / dt); f32 k = 1 - std::exp(-10 * dt); mv.accel += (clampf(dot(a, fwd(m.yaw)), -12, 12) - mv.accel) * k; mv.side += (clampf(dot(a, V3{std::cos(m.yaw), 0, -std::sin(m.yaw)}), -12, 12) - mv.side) * k; 
 }
 
 // ---- flying: weight, wind, and never closer than an arm to a trunk
@@ -60,7 +61,7 @@ static void crash(Machine& m, Unit& u, f32 dt) {   // a flyer without lift: it f
 }
 
 void moveOne(u32 i, f32 dt) {
-    Machine& m = ms[i]; Unit& u = us[i]; const Spec& S = specOf(m.type); body::Move& mv = u.mv; u.was = u.now; u.nSteps = 0; u.thud = 0; mv.time += dt; u.lastV = flies(m.type) && m.type == Type::Bird ? u.lastV : m.v; bool slack = m.battery <= 0 || m.drive == Drive::Off || m.health <= 0 || m.does == Does::Sit; mv.slack = slack;
+    Machine& m = ms[i]; Unit& u = us[i]; const Spec& S = specOf(m.type); body::Move& mv = u.mv; u.was = u.now; u.nSteps = 0; u.thud = 0; mv.time += dt; if (m.type == Type::Hand || m.type == Type::Dog) { mv.stride += dt / body::strideTime(m.type, len(flat(m.v))); mv.stride -= std::floor(mv.stride); } mv.broken = m.type == Type::Hand ? u8((u.hp[2] <= 0) | (u.hp[3] <= 0) << 1 | (u.hp[1] <= 0) << 2) : m.type == Type::Dog || m.type == Type::Sentry ? u8((u.hp[1] <= 0) << 2) : u8(0); u.lastV = flies(m.type) && m.type == Type::Bird ? u.lastV : m.v; bool slack = m.battery <= 0 || m.drive == Drive::Off || m.health <= 0 || m.does == Does::Sit; mv.slack = slack;
     if (flies(m.type)) {
         if (u.fall != Fall::No) crash(m, u, dt); else if (m.type == Type::Hornet) hornetFly(m, u, S, dt); else if (m.type == Type::Bird) wing(m, u, S, dt); else hover(m, u, S, dt);
         mv.p = m.p; mv.v = m.v; mv.yaw = m.yaw; mv.lookYaw = u.lookYaw; mv.lookPitch = u.lookPitch; mv.act = u.fall != Fall::No || m.motor < .05f ? body::Crash : body::None; mv.aim = m.motor; u.now.pel = m.p; body::walk(u.g, m.type, mv, dt, groundAt, u.now, u.steps); u.now.pq = u.now.cq = u.now.hq = m.q; return;

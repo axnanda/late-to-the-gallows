@@ -30,10 +30,11 @@ def load(dirs, name, lod=0):
     p = next(Path(d) / f'model/{name}.lfm' for d in dirs if (Path(d) / f'model/{name}.lfm').exists()); r = lf.read_model(p); v = np.frombuffer(r['VTX_'], np.uint8).reshape(-1, 28); f = lambda a, b, t: np.ascontiguousarray(v[:, a:b]).view(t)
     m = dict(pos=f(0, 12, '<f4').copy(), nrm=octa(f(12, 16, '<u4')[:, 0], 16), uv=f(20, 24, '<f2').astype(np.float32), col=v[:, 24:28] / 255.); t = f(16, 20, '<u4')[:, 0]; m['tan'] = np.concatenate([octa(t & 0x3fffffff, 15), np.where(t >> 31, -1., 1.)[:, None]], 1); idx = np.frombuffer(r['IDX_'], '<u4'); parts = np.frombuffer(r['PART'], '<u4').reshape(-1, 3); lods = [struct.unpack_from('<2If', r['LODS'], i * 12) for i in range(len(r['LODS']) // 12)]; m['lods'] = lods; a, n, _ = lods[min(lod, len(lods) - 1)]
     pieces = json.loads(r['PIEC']) if 'PIEC' in r else []; m['points'] = {q['name']: q for q in json.loads(r.get('PNTS', b'[]'))}
+    m['part'] = {}
     for q in pieces:
         s = q['lods'][min(lod, len(lods) - 1)] if 'lods' in q else (q['first'], q['count']); W = np.array(q['rest'] if 'rest' in q else [0] * 7, float).ravel(); R = quat(W[3:7]) if len(W) >= 7 else np.eye(3); u = [idx[parts[k][0]:parts[k][0] + parts[k][1]] for k in range(s[0], s[0] + s[1])]
         if not u: continue
-        u = np.unique(np.concatenate(u)); m['pos'][u] = m['pos'][u] @ R.T + W[:3]; m['nrm'][u] = m['nrm'][u] @ R.T; m['tan'][u, :3] = m['tan'][u, :3] @ R.T
+        u = np.unique(np.concatenate(u)); m['pos'][u] = m['pos'][u] @ R.T + W[:3]; m['nrm'][u] = m['nrm'][u] @ R.T; m['tan'][u, :3] = m['tan'][u, :3] @ R.T; m['part'][q.get('name', '')] = (u, R, W[:3])
     m['idx'] = np.concatenate([idx[p[0]:p[0] + p[1]] for p in parts[a:a + n]]).reshape(-1, 3); m['mat'] = np.concatenate([np.full(p[1] // 3, p[2]) for p in parts[a:a + n]]); m['mats'] = json.loads(r['MATS']); return m
 def render(dirs, name, w, h, near=0, aim='', turn=(100, 12), lod=0, fov=34, ss=2):
     m = load(dirs, name, lod); used = m['pos'][np.unique(m['idx'])]; lo, hi = used.min(0), used.max(0); c = (lo + hi) / 2

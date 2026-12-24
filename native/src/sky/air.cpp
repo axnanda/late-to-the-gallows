@@ -36,6 +36,9 @@ V3 skyLight(V3 dir, V3 light, u32 steps) {
         V3 s = (RAY * (ra * pr) + V3{MIE_S, MIE_S, MIE_S} * (mi * pm)) * through(q, mu) + (RAY * ra + V3{MIE_S, MIE_S, MIE_S} * mi) * manyAt(q, mu), st = ex(-e * dt), w{(1 - st.x) / std::max(e.x, 1e-9f), (1 - st.y) / std::max(e.y, 1e-9f), (1 - st.z) / std::max(e.z, 1e-9f)}; L += T * s * w; T = T * st; }
     return L;
 }
+V3 trueColor(V3 c) {
+    if (!(std::min(c.x, std::min(c.y, c.z)) > 0)) return c; f32 x = std::log2(c.x / c.z), y = std::log2(c.y / c.z), most = (x > 0 ? x * (.47f + .21f * x / (x + 1.5f)) : x * .52f) + .04f, over = y - most; if (over <= 0) return c; f32 k = std::exp2(-.85f * over * (1 - .75f * smooth(2.5f, 5.5f, x)) /* what is deep red already must not become blood */), l = c.x * .2126f + c.y * .7152f + c.z * .0722f; c.y *= k; return c * (l / (c.x * .2126f + c.y * .7152f + c.z * .0722f));
+}
 V3 irradiance(const Sh& s, V3 n) { const V3* c = s.c; V3 e = c[0] * .886227f + (c[1] * n.y + c[2] * n.z + c[3] * n.x) * 1.023328f + (c[4] * (n.x * n.y) + c[5] * (n.y * n.z) + c[7] * (n.x * n.z)) * .858086f + c[6] * (.743125f * n.z * n.z - .247708f) + c[8] * (.429043f * (n.x * n.x - n.y * n.y)); return max3(e, {}); }
 Bodies bodies(f32 hour) {
     constexpr f64 D = 3.14159265358979 / 180; f64 h = hour; while (h >= 24) h -= 24; if (h < 10) h += 24;

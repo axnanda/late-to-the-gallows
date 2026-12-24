@@ -60,3 +60,7 @@ TEST("matter farm: a man walks through every open door, both ways, or climbs a s
     }
     EXPECT(stops == 0);
 }
+TEST("matter farm: fire thrown at the foot of the barn wall takes hold and climbs") {
+    if (!have()) return; fresh(); W.weather.wetness = .1f; run(.3f); u32 p = NONE; { auto& S = farm::structures()[(size_t)farm::structure("barn")]; f32 low = 1e9f, front = 1e9f; u32 q = NONE; for (u32 i = S.firstPart; i < S.firstPart + S.parts; i++) if (partThere(i) && partBurns(i) && partHalf(i).y > .8f) { V3 a = partPose(i).p; f32 h = std::fabs(a.y - land::height(a.x, a.z) - 1.2f); if (h < low) low = h, p = i; if (f32 d = a.x * .633f + a.z * .774f; d < front && h < 1) front = d, q = i; } if (q != NONE) printf("   front %.1f %.1f\n", partPose(q).p.x, partPose(q).p.z); } if (p == NONE) return;
+    V3 at = partPose(p).p; at.y -= partHalf(p).y * .8f; ignite(at, 1.7f, 1); run(12); f32 w = 0; for (auto& f : fires()) w += f.watt; printf("   after 12 s: %u flames, %.0f kW\n", burning(), w / 1000); EXPECT(burning() > 8 && w > 5e5f);
+}

@@ -118,7 +118,7 @@ static void cords(const Bullet& b, V3 a, V3 d, f32 l) {
 }
 static void passBy(Bullet& b, V3 a, V3 d, f32 l) { // what flies past an ear is heard, and frightens
     if (b.fly == Fly::Net || b.fly == Fly::Thrown || b.fly == Fly::Stone) return; auto at = [&](V3 head, f32& q) { f32 t = clampf(dot(head - a, d), 0, l); q = dist(a + d * t, head); return t > 0 && t < l ? a + d * t : V3{1e9f, 0, 0}; }; f32 q;
-    if (b.by != W.player && !(b.warned & 1)) { V3 h = player::eyes().p, c = at(h, q); if (q < 4 && c.x < 1e8f) { b.warned |= 1; ev::send(NearMiss{b.by, W.player, c, q, b.crack, b.gun}); } }
+    if (b.by != W.player && !(b.warned & 1)) { V3 h = player::eyes().p, c = at(h, q); if (q < 4 && c.x < 1e8f) { b.warned |= 1; ev::send(NearMiss{b.by, W.player, c, q, b.crack, b.gun}); if (b.fly == Fly::Bullet) fx::burst({fx::Whizz, c, d, len(b.v)}); } }
     auto& men = mind::men(); f32 best = 3; const mind::Man* who = nullptr; V3 there; if (!(b.warned & 2)) for (auto& m : men) { if (m.id == b.by || !m.alive || m.id == b.last) continue; V3 h = m.p + V3{0, m.down ? .3f : 1.6f, 0}; if (std::abs(dot(h - a, d) - l * .5f) > l * .5f + 1) continue; V3 c = at(h, q); if (q < best && c.x < 1e8f) { best = q; who = &m; there = c; } } if (who) { b.warned |= 2; ev::send(NearMiss{b.by, who->id, there, best, b.crack, b.gun}); mind::frighten(there, (b.crack ? .08f : .05f) * (1 + b.bore / 20), 2.5f); }
 }
 // what a bolt or a charge hangs on: a car, a machine, a man (at the bone it struck), a thing

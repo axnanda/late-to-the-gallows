@@ -28,7 +28,7 @@ float4 cloudsIn(SkyInfo s, float3 d) {
     return lerp(a, b, s.drift.w);
 }
 float3 skyRadiance(float3 d) { SkyInfo s = skyInfo(); float3 c = T2[tabC.x].SampleLevel(sWrapSoft, skyUv(d), 0).rgb; float4 k = cloudsIn(s, d); c = c * k.a + k.rgb; return d.y < 0 ? lerp(c, skyDown.rgb * light.x, saturate(-d.y * 12)) : c; }
-float skyGives() { return lerp(1, 4.5, light.w); }   // the night sky is painted darker than the light it gives (NIGHT_SKY = .22 in sky_draw.cpp): for rays that gather light, not for mirrors
+float skyGives() { return lerp(1, 8.3, light.w); }   // the night sky is painted darker than the light it gives (NIGHT_SKY = .12 in sky_draw.cpp): for rays that gather light, not for mirrors
 float2 lowLand(SkyInfo s, float2 xz) { return T2[s.tab.w].SampleLevel(sClamp, (xz + 1024) / 2048, 0).xy; }   // height of the ground, how much mist gathers
 // ---- the light grid (shaders/sky_grid.cs.hlsl): m = where the seen sky lies, v = how much of it, bounce = nits, pass = share of the sun that comes through
 struct Open { float3 m; float v; float3 bounce; float pass; };

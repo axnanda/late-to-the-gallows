@@ -35,7 +35,7 @@ f32 workRate();                                                        // hands:
 f32 reloadRate() /* the same for loading */; f32 oneHanded() /* 1 = two good hands, 2.6 = a long gun in one hand */;
 void spend(f32 breath); void warm(f32 degrees); void soak(f32 wet); void smear(f32 mud); void burn(f32 watt); bool give(u32 dressings);
 void rumble(f32 low, f32 high, f32 lt, f32 rt, f32 seconds);          // everybody's knocks go through here, the strongest wins
-bool lamp() /* his hand lamp burns */; bool gunOut() /* something that looks like a weapon is in his hands */; f32 bodyYaw() /* where his body looks: from behind it goes its own way */;
+bool lamp() /* his hand lamp burns */; void lamp(bool on); bool gunOut() /* something that looks like a weapon is in his hands */; f32 bodyYaw() /* where his body looks: from behind it goes its own way */;
 bool tending(); const std::string& saying();                          // one line about the body when it changes: "Left leg, spurting. Strap it."
 f32 fell() /* m/s of the last landing, one step */; bool indoors(); V3 marked() /* what the middle of the picture is on */; bool behind() /* the picture is from behind him now */; bool canClimb(), climbsNow();   // for the line that names the button
 struct Options { f32 fov = 90 /* degrees across, 16:9 */, shake = 1, bend = 1, blur = 1, rumble = 1, padSpeed = 2.6f, mouseSpeed = .0022f; bool bodyCam = false, invert = false, holdAim = true; }; Options& options();   // ui sets them

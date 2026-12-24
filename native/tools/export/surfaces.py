@@ -33,6 +33,26 @@ def plain(name, n, tone, sat, turn=False, px=T, soft=0., contrast=1., rough=(.6,
     if px != T: c, n2, h, o, r = (size(x, px, px) for x in (c, s['n'], h, s['o'], r))
     else: n2, o = s['n'], s['o']
     write(name, c, np.clip(n2 * bend, -1, 1), h, o, r)
+def cloth(name, n, tone=None, sat=1., px=512, soft=1.):
+    """a weave: its own pattern stays, only the big light and dark go"""
+    s = scan(n); c = s['c']; l = c @ GREY; low = nd.gaussian_filter(l, len(l) / 5, mode='wrap'); c = c / (1 + soft * (low[..., None] / low.mean() - 1)); g = (c @ GREY)[..., None]; c = g + (c - g) * sat; c = c if tone is None else c / c.reshape(-1, 3).mean(0) * np.array(tone); h = np.clip((s['h'] - s['h'].mean()) / max(4 * s['h'].std(), 1e-4) * .5 + .5, 0, 1)
+    c, n2, h, o, r = (size(x, px, px) for x in (c, s['n'], h, s['o'], s['r'])); write(name, c, np.clip(n2, -1, 1), h, o, np.clip(r, .6, .97))
+def paper():
+    """wallpaper of a farmhouse, our own drawing: narrow stripes and small sprigs, sixty years in the sun, the joints of the rolls lifting. A tile is 1.06 m, two rolls wide"""
+    N = 1024; r = np.random.default_rng(31); y, x = np.mgrid[0:N, 0:N] / N; wave = lambda c, k: sum(nd.zoom(np.pad(r.random((c << j, c << j)), 2, mode='wrap'), N / (c << j), order=3)[int(2 * N / (c << j)):][:N, int(2 * N / (c << j)):][:, :N] * .5 ** j for j in range(k)) / sum(.5 ** j for j in range(k)); q = wave(4, 5); q = (q - q.mean()) / q.std(); fine = r.normal(size=(N, N)); fine = nd.gaussian_filter(fine, .8, mode='wrap'); fine /= fine.std()
+    base = np.array([.50, .455, .36]); c = np.ones((N, N, 3)) * base; st = (x * 12) % 1; line = np.clip(1.6 - np.abs(st - .5) * 40, 0, 1) + .6 * np.clip(1.2 - np.abs(np.abs(st - .5) - .09) * 60, 0, 1); ink = np.zeros((N, N)); red = np.zeros((N, N))
+    for i in range(12):                                                 # between two stripes a sprig: stalk, leaves, three small flowers
+        for j in range(8):
+            cx, cy = (i + 1.0) / 12, (j + (.5 if i % 2 else 0)) / 8; dx = (x - cx + .5) % 1 - .5; dy = (y - cy + .5) % 1 - .5; near = (np.abs(dx) < .04) & (np.abs(dy) < .05)
+            u, v = dx[near] * 25, dy[near] * 25; bend = .18 * np.sin(v * 3 + i); a = np.clip(1.5 - np.abs(u - bend) * 16, 0, 1) * (np.abs(v) < .62)
+            for s_, t in ((1, -.25), (-1, .05), (1, .32)): a = np.maximum(a, np.clip(1.6 - np.hypot((u - bend - s_ * .20) * 1.0 + (v - t) * s_ * .5, (v - t) * 2.2) * 10, 0, 1))
+            f = np.zeros_like(a)
+            for fx, fy in ((.02, -.68), (.24, -.48), (-.20, -.44)): f = np.maximum(f, np.clip(1.7 - np.hypot(u - fx, v - fy) * 14, 0, 1))
+            ink[near] = np.maximum(ink[near], a * (1 - f)); red[near] = np.maximum(red[near], f)
+    fade = np.clip(.62 + .18 * q + .05 * fine, .25, 1)[..., None]; c = c * (1 - line[..., None] * fade * .5) + np.array([.30, .20, .13]) * line[..., None] * fade * .5; c = c * (1 - ink[..., None] * fade * .95) + np.array([.115, .15, .085]) * ink[..., None] * fade * .95; c = c * (1 - red[..., None] * fade * .95) + np.array([.34, .10, .075]) * red[..., None] * fade * .95
+    c *= (1 + .05 * q + .035 * fine)[..., None]
+    seam = np.abs((x * 2 + .5) % 1 - .5) / 2; torn = np.clip((wave(16, 3) - .56) * 14, 0, 1) * np.clip(1.5 - seam * 70, 0, 1); c = c * (1 - torn[..., None]) + np.array([.42, .37, .30]) * torn[..., None]; c *= (1 - .35 * np.clip(1 - seam * 900, 0, 1))[..., None]
+    h = .5 + .10 * nd.gaussian_filter(fine, 2, mode='wrap') + .05 * q + .25 * np.clip(1 - seam * 120, 0, 1) * (.5 + .5 * np.sin(y * 37)) - .25 * torn; g = lambda a, ax: (np.roll(a, -1, ax) - np.roll(a, 1, ax)); n = np.dstack([-g(h, 1) * 2.2, g(h, 0) * 2.2]); write('paper', c, np.clip(n, -1, 1), np.clip(h, 0, 1), np.ones((N, N)), np.clip(.80 + .05 * q - .06 * red, .6, .95))
 def rustskin():
     """what grows on tin and under paint: rgb the rust itself, alpha how early it comes (1 = first), both from scans"""
     c = scan('rust_coarse_01')['c']; c = c / nd.gaussian_filter(c @ GREY, T / 10, mode='wrap')[..., None]; g = (c @ GREY)[..., None]; c = np.maximum(c, .02) ** 1.25; c = c / c.reshape(-1, 3).mean(0) * np.array([.150, .070, .036]); m = scan('rusty_metal_02')['c']; a = np.clip(1 - m[..., 2] / np.maximum(m[..., 0], .02), 0, 1); rank = np.sort(a.ravel()[::16]); a = np.searchsorted(rank, a.ravel()).reshape(a.shape) / len(rank)
@@ -65,6 +85,8 @@ def all_():
      'steelpaint': lambda: plain('steelpaint', 'green_metal_rust', (.72, .72, .72), .10, px=1024, soft=.7, contrast=.8, rough=(.34, .45)),
      'plaster': lambda: plain('plaster', 'plastered_wall', (.62, .60, .56), .5, px=1024, soft=.6, rough=(.66, .3)),
      'shingle': lambda: plain('shingle', 'clean_asphalt', (.105, .102, .097), .6, px=1024, soft=.3, contrast=1.6, rough=(.75, .22)),
+     'brick': lambda: plain('brick', 'red_brick_03', (.150, .082, .062), .85, px=1024, soft=.5, rough=(.70, .27)),
+     'plaid': lambda: cloth('plaid', 'fabric_pattern_07'), 'gingham': lambda: cloth('gingham', 'gingham_check', sat=.8), 'linen': lambda: cloth('linen', 'rough_linen', (.60, .60, .60), 0.), 'paper': paper,
      'rustskin': rustskin}
 if __name__ == '__main__':
     A = all_()

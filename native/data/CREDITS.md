@@ -24,7 +24,6 @@ Guns started from free models (table one). Each was turned into this game's own 
 | silencers | suppressor (build_weapons.py) | JedBorseth | https://github.com/JedBorseth/shooter | CC0, changed |
 | wood grain on stocks | Natural Walnut Veneer | Jenelle van Heerden | https://polyhaven.com/a/natural_walnut_veneer | CC0 |
 | wood grain on the pump gun | European Walnut Veneer 04 | Jenelle van Heerden | https://polyhaven.com/a/european_walnut_veneer_04 | CC0 |
-| bark on the slingshot | Sakura Bark | Charlotte Baglioni | https://polyhaven.com/a/sakura_bark | CC0 |
 | wood grain on stocks | American Walnut Veneer | Jenelle van Heerden | https://polyhaven.com/a/american_walnut_veneer | CC0 |
 | leather | Brown Leather | Rob Tuytel | https://polyhaven.com/a/brown_leather | CC0 |
 
@@ -59,6 +58,8 @@ Everything else in guns-detail.webp and guns-use.webp (steel, coatings, polymer,
 The vehicles, plates and labels are invented. They carry no real maker's badge.
 
 ## Credits: the loud things
+
+The pump gun, the lever gun, the belt gun, the automatic shotgun, the long pipe, the brush burner, the throw-away tube, the cutting torch, the felling axe, the sledgehammer, the wrecking bar, the crossbow, the jam gun, the six-shot launcher, the single launcher, the twenty, the shotgun against drones, the slingshot, the heavy rifle ("fifty") and the chain saw were drawn anew for this game by our own scripts (tools/guns/forge): shapes, wood grain, steel, wear and lettering are calculated, nothing was downloaded and nothing of the models named below is left in them. Invented names and stamps. Ours.
 
 The heavy guns, tools and throwing things of "loud on purpose" (`assets/models/ars-*.glb`). Every one below was changed: turned and scaled, polygons reduced, moving parts cut free, marks, letters and brand names taken off, a new surface or new wear, an invented name. None of the makers has anything to do with this game or endorses it.
 

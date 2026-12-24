@@ -3,10 +3,10 @@
 #include <cmath>
 TEST("forest: trodden grass lies away from you and stands up again") {
     f64 was = W.time; W.time = 100; V3 p{-812.3f, 0, 611.7f}; EXPECT(forest::trod(p.x, p.z).much == 0);
-    forest::press(p, .4f, .55f, {1, 0, 0}); auto a = forest::trod(p.x, p.z); EXPECT(a.much > .4f && a.x > .3f && std::abs(a.z) < .05f); EXPECT(forest::trod(p.x + 3, p.z).much == 0);
-    forest::press(p, .4f, .55f, {1, 0, 0}); EXPECT(forest::trod(p.x, p.z).much > a.much);                       // walked twice: flatter
+    forest::press(p, .4f, .55f, {1, 0, 0}); EXPECT(forest::trod(p.x, p.z).much < .05f) /* it goes down in a fifth of a second */; W.time += .3; auto a = forest::trod(p.x, p.z); EXPECT(a.much > .4f && a.x > .3f && std::abs(a.z) < .05f); EXPECT(forest::trod(p.x + 3, p.z).much == 0);
+    forest::press(p, .4f, .55f, {1, 0, 0}); W.time += .3; EXPECT(forest::trod(p.x, p.z).much > a.much);                       // walked twice: flatter
     W.time = 100 + 100; f32 mid = forest::trod(p.x, p.z).much; EXPECT(mid > .05f); W.time = 100 + 500; EXPECT(forest::trod(p.x, p.z).much == 0);
-    forest::press(p, 5, 1); auto e = forest::trod(p.x + 2, p.z), w = forest::trod(p.x - 2, p.z); EXPECT(e.x > .5f && w.x < -.5f);                    // a blast: outward
+    forest::press(p, 5, 1); W.time += .3; auto e = forest::trod(p.x + 2, p.z), w = forest::trod(p.x - 2, p.z); EXPECT(e.x > .5f && w.x < -.5f);                    // a blast: outward
     EXPECT(forest::trod(p.x + 102.4f, p.z).much == 0);                                                         // the square wraps around, the place does not
     W.time = was;
 }

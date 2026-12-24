@@ -2,23 +2,25 @@
 #include "ambient.hlsli"
 #include "full.hlsli"
 cbuffer K : register(b0) { uint depthTex; uint sharp; };
-// One point of the clouds' picture covers three or four of the screen's: read with a smooth curve (four reads for sixteen points) and stirred a little by the noise the clouds are made of, so that no squares show at their edges.
+// One point of the clouds' picture covers three or four of the screen's: read with a smooth curve (four reads for sixteen points).
 float4 smooth4(uint t, float2 uv, float n) {
     float2 p = uv * n - .5, f = frac(p), i = p - f, f2 = f * f, f3 = f2 * f, w0 = (1 - f) * (1 - f) * (1 - f) / 6, w1 = (4 - 6 * f2 + 3 * f3) / 6, w3 = f3 / 6, w2 = 1 - w0 - w1 - w3, a = w0 + w1, b = w2 + w3, u = (i - .5 + w1 / a) / n, v = (i + 1.5 + w3 / b) / n;
     return (T2[t].SampleLevel(sClamp, float2(u.x, u.y), 0) * a.x + T2[t].SampleLevel(sClamp, float2(v.x, u.y), 0) * b.x) * a.y + (T2[t].SampleLevel(sClamp, float2(u.x, v.y), 0) * a.x + T2[t].SampleLevel(sClamp, float2(v.x, v.y), 0) * b.x) * b.y; }
-float2 stirred(SkyInfo s, float2 uv, float n) { float2 o = 0; [unroll] for (uint k = 0; k < 2; k++) o += (T3[s.tab2.z].SampleLevel(sWrapSoft, float3(uv * n / 64 * (k ? 1.9 : .6), .3 + .4 * k), 0).xy - .5) * (k ? .8 : 1.6); return uv + o * 1.6 / n; }
-// between the smooth curve and the plain picture lies a sharp one: crisp edges, and still no squares
-float4 crisp(uint t, float2 uv, float n) { float4 a = smooth4(t, uv, n), b = T2[t].SampleLevel(sClamp, uv, 0); b += (b - a) * .45; return float4(max(b.rgb, a.rgb * .5), saturate(b.a)); }
-// the finest rags of an edge (30 to 3 m) are finer than the clouds' picture: they are eaten out of it here, where it is neither cloud nor sky, and drift with the cloud
-float4 ragged(SkyInfo s, float3 d, float4 k) {
-    float t = s.cloud.y / max(d.y, .02), e = 4 * k.a * (1 - k.a), w = e * .48 * saturate(1.35 - t / 14000) * (1 - .6 * light.w); if (w < .01) return k; float2 p = d.xz * t + eye.xz - s.drift.xy;
-    float n = T3[s.tab2.z].SampleLevel(sWrapSoft, float3(p.x, t * .12, p.y) / 520, 0).y * .6 + T3[s.tab2.z].SampleLevel(sWrapSoft, float3(p.y, t * .2, p.x) / 170, 0).y * .4, a = saturate(k.a + (n - .47) * w * 1.6); return float4(k.rgb * ((1 - a) / max(1 - k.a, .02)), a); }
+// What is finer than the clouds' picture (at 4K one of its points covers five of the screen's) is made here: the place is stirred and the edge eaten by small round lumps, as far as two thirds of such a point. The lumps are laid over the
+// DIRECTION one looks in, not over the flat base of the clouds: laid out flat they were drawn out into streaks on every side and head of a cloud. They go with the drift, two patterns taking turns.
+float2 lumps(SkyInfo s, float3 q) {
+    float3 a = normalize(q - float3(s.rag.x, 0, s.rag.y)), b = normalize(q - float3(s.rag.z, 0, s.rag.w)); float k = s.high.z;
+    float2 n = lerp(T3[s.tab2.z].SampleLevel(sWrapSoft, a * 21, 0).yx, T3[s.tab2.z].SampleLevel(sWrapSoft, b * 21 + .37, 0).yx, k) - .5; return n / sqrt(k * k + (1 - k) * (1 - k)); }
+// the smooth curve is a little too soft: its edge is drawn together again, so it is crisp and still without squares or steps
+float4 crisp(uint t, float3 q, float2 n, float w) {
+    float4 k = smooth4(t, domeUv(normalize(q)) + n * (1.3 / w), w * lerp(1, .45, light.w) /* by night an edge as crisp as at noon looked cut out and pasted on */); float e = 4 * k.a * (1 - k.a), a = saturate((k.a - .5) * lerp(1.55, 1, light.w) + .5 + n.x * e * .55 * (1 - .6 * light.w)); return float4(k.rgb * ((1 - a) / max(1 - k.a, .04)), a); }
 float4 cloudsSmooth(SkyInfo s, float3 d) {
     float4 a = float4(0, 0, 0, 1), b = a; if (d.y < .004) return a; float h = s.cloud.y; float3 q = float3(d.x * h / d.y, h, d.z * h / d.y); float w, l; T2[s.domeB.w > 0 ? s.tab2.y : s.tab2.x].GetDimensions(w, l);
-    if (fineness() < 2) return cloudsIn(s, d);           // the chip is short of time: 2 reads in place of 16 to 20
-    if (s.domeA.w > 0) { a = crisp(s.tab2.x, stirred(s, domeUv(normalize(q - float3(s.domeA.x, 0, s.domeA.y))), w), w); a.rgb *= light.x / s.domeA.z; }
-    if (s.domeB.w > 0) { b = crisp(s.tab2.y, stirred(s, domeUv(normalize(q - float3(s.domeB.x, 0, s.domeB.y))), w), w); b.rgb *= light.x / s.domeB.z; }
-    return ragged(s, d, lerp(a, b, s.drift.w)); }
+    if (fineness() < 2) return cloudsIn(s, d);           // the chip is short of time: 2 reads in place of 10
+    float2 n = lumps(s, q);
+    if (s.domeA.w > 0) { a = crisp(s.tab2.x, q - float3(s.domeA.x, 0, s.domeA.y), n, w); a.rgb *= light.x / s.domeA.z; }
+    if (s.domeB.w > 0) { b = crisp(s.tab2.y, q - float3(s.domeB.x, 0, s.domeB.y), n, w); b.rgb *= light.x / s.domeB.z; }
+    return lerp(a, b, s.drift.w); }
 [RootSignature(ROOT)] float4 main(Full i) : SV_Target {
     float z = T2[depthTex].Load(int3(i.pos.xy, 0)).x; float4 h = hazeAt(i.uv, z);
     // The numbers of the tables are read BEFORE the way parts. Windows' software chip works on several points at once and takes the number of the first one, also when that one has left already: read after the return it was no number at all, and the chip was lost in every picture that shows both sky and things. The first test keeps the compiler from moving the reading down again.

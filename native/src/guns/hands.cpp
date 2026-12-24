@@ -8,6 +8,7 @@ const Load* heldLoad() { auto* s = held(); if (!s) return nullptr; auto& c = rig
 template <class T> static bool deckInHand(const T& d) { if constexpr (requires { d.hand; }) return d.hand; else return d.up; }
 template <class T> static bool reloadKey(const T& c) { if constexpr (requires { c.reload.pressed; }) return c.reload.pressed; else return c.hands.released && c.hands.held < .35f && (c.aim > .3f || player::offers().empty()); }
 
+bool striking() { return strike; }
 template <class T> static i32 pickKey(const T& c) { if constexpr (requires { c.pick; }) return c.pick; else return -1; }   // keys 1..4: long, side, Deck, empty
 
 // ---------------------------------------------------------------- what he carries
@@ -62,7 +63,6 @@ static bool shot(const Spec& s) {
     c.inMag--; c.dirt = std::min(1.f, c.dirt + (s.hot > 0 ? .0004f : .0012f)); rig.shots++; sinceShot = 0; rig.wait = 60 / s.rpm; f32 kg = s.kg + z.kg, kk = .29f * std::sqrt(s.recoil * (l && l->loud < .5f ? .3f : 1)) * z.kick * s.kg / kg * (rig.rested ? .6f : 1) * (me.stance > 1.5f ? .7f : 1) * (l && l->pellets > 1 ? 1 : l && s.load[0].pellets > 1 && l->net ? .5f : 1), up = .0233f * kk * (s.hands == 1 ? 3 : 1) * (1 + .5f * std::min(1.f, idleT)); idleT = std::min(1.f, idleT + .16f); player::kick(up, up * (rng.f() - .42f) * .5f, std::min(4.f, 1.07f * kk));
     if (s.kg > 12 && !rig.rested && me.stance < .5f) player::shove(flat(dir) * (s.recoil > 100 ? -2.6f : s.recoil > 40 ? -1.4f : 0.f)); if (s.hot > 0) { c.heat += s.hot; if (c.heat >= 1) { coolT = 3.2f; busy(Doing::Cool, 3.2f); clickAt("dry"); } } if (s.fire > .5f) c.heat = std::min(1.f, c.heat + .1f);
     if (s.cycle != Cycle::Self) { rig.chambered = false; } else { if (s.key != "revolver" && s.key != "six" && s.feed != Feed::Break) out(s); rig.chambered = c.inMag > 0; f32 d = std::max(0.f, c.dirt - .25f); if (c.inMag && !s.launcher && s.feed != Feed::Crank && s.feed != Feed::Break && s.key != "revolver" && rng.chance(.0002f + d * d * .11f)) { rig.jammed = true; clickAt("jam", 7); } }
-    if (s.once) { give({}, rig.now); want = rig.slot[0].spec != NONE ? 0 : rig.slot[1].spec != NONE ? 1 : 3; }
     return true;
 }
 
@@ -107,8 +107,10 @@ void handsStep(f32 dt) {
     bool car = me.inCar && !cars::shooting(me.inCar, W.player); bool deck = deckInHand(hack::deck()), off = me.dead || me.down || me.held || deck || car || W.over;
     if (!off) offers(); // which one
     if (i32 k = off ? -1 : pickKey(C); k == 0 || k == 1 || k == 3) { if (k == 3 && want != 3) before = want; if (k == 3) want = 3; else if (rig.slot[k == 0 && want == 0 ? 2 : k].spec != NONE) want = k == 0 && want == 0 ? 2 : (u32)k; }   // 1 again: what hangs on the back
+    auto empty = [&](u32 i) { return i < 3 && rig.slot[i].spec < specs.size() && specs[rig.slot[i].spec].once && !rig.slot[i].inMag; };   // the spent tube: he holds it through the blow, lowers it and is rid of it
+    if (empty(want) && (want != rig.now || sinceShot > .55f)) { u32 other = 3; for (u32 i = 0; i < 3 && other == 3; i++) if (i != want && rig.slot[i].spec != NONE) other = i; want = other; }
     if (want < 3 && rig.slot[want].spec == NONE) want = 3; const Spec* s = held(); f32 time = s ? s->raise * (1 + me.shake * .4f) : .15f;
-    if (want != rig.now || off) { if (rig.doing != Doing::Nothing) stopWork(); rig.raise = std::max(0.f, rig.raise - dt / std::max(.08f, time * .7f)); if (rig.raise <= 0 && want != rig.now && !off) { rig.now = want; rig.jammed = false; s = held(); rig.burst = s && s->automatic; if (s) { auto& c = rig.slot[rig.now]; rig.chambered = s->tool != Tool::None || c.inMag > 0; } sound(rig.now == 1 ? "cloth_s_1" : "gear_light_1", me.p, .5f, 1, true); } }
+    if (want != rig.now || off) { if (rig.doing != Doing::Nothing) stopWork(); rig.raise = std::max(0.f, rig.raise - dt / std::max(.08f, time * .7f)); if (rig.raise <= 0 && want != rig.now && !off) { if (empty(rig.now)) { if (s) { Pose e = player::eyes(); shed(*s, {e.p + rot(e.q, {.22f, -.42f, -.38f}), e.q * axisAngle({0, 1, 0}, -.5f)}, me.v + rot(e.q, {.7f, .3f, -.5f})); } give({}, rig.now); } rig.now = want; rig.jammed = false; s = held(); rig.burst = s && s->automatic; if (s) { auto& c = rig.slot[rig.now]; rig.chambered = s->tool != Tool::None || c.inMag > 0; } sound(rig.now == 1 ? "cloth_s_1" : "gear_light_1", me.p, .5f, 1, true); } }
     else rig.raise = std::min(1.f, rig.raise + dt / std::max(.08f, time)); leftHand(dt, off); s = held(); toolOn = false; rig.tool = ease(rig.tool, 0, 8, dt); rig.held = false; rig.why = rig.jammed ? 3 : rig.doing == Doing::Cool ? 5 : s && s->tool == Tool::None && !rig.slot[rig.now].inMag ? 2 : 0; if (!s || rig.now != want || off) solve(dt); 
     if (!s) { static const Spec fist = [] { Spec f{}; f.kg = 0; f.length = .2f; f.key = "fist"; f.loud = 4; f.id = NONE; return f; }(); if (!off && C.strike.pressed && rig.aim < .3f && rig.doing == Doing::Nothing) { busy(Doing::Swing, .55f); hitDone = false; strike = true; } if (rig.doing == Doing::Swing) { rig.done += dt / rig.secs; if (rig.done > .45f && !hitDone) { hitDone = true; blow(fist, player::eyes().p, player::aimDir(), W.player); } if (rig.done >= 1) stopWork(); } return; }
     auto& c = rig.slot[rig.now]; c.spare = rig.spareOf[rig.now][std::min<u32>(c.load, 3)]; if (rig.now != want || off) return;

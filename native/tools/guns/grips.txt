@@ -1,0 +1,32 @@
+# where hands lie on the guns; read by fit_hands.py. Metres; x right, y up, z to the butt. A place with part= goes along when that part moves
+# the firing hand round a handle: the wrist lies low behind it
+def handle(g, x=0., y=-.048, z=.020, d=(-.10, -.20, -1), n=(-1, 0, .10), **k): spot(g, 'R', 'R', (x, y, z), d, n, 'trigger', **k)
+# on the wrist of a straight old stock: the thumb over the top
+def wrist(g, y=-.030, z=.030, **k): spot(g, 'R', 'R', (0, y, z), (-.16, .10, -1), (-1, .28, .05), 'trigger', **k)
+# the supporting hand under a fore-end: across it, the palm up
+def under(g, y, z, x=0., d=(.80, .02, -.60), n=(.25, .97, .06), **k): spot(g, 'L', 'L', (x, y, z), d, n, 'grip', **{'along': .075, **k})
+# round a handle that stands down from the front
+def front(g, y, z, x=0., **k): spot(g, 'L', 'L', (x, y, z), (.28, -.16, -1), (1, 0, .24), 'grip', **k)
+def magazine(g, y, z, x=0., **k): spot(g, 'mag', 'L', (x, y, z), (.35, .55, -.76), (.95, -.25, .1), part='mag', **k)
+for g in ('m4', 'hush', 'smart', 'dmr'):
+    handle(g); under(g, .035, -.29); magazine(g, -.075, -.125); spot(g, 'slap', 'L', (-.020, .055, -.095), (.30, .62, -.72), (.95, -.30, .1), 'flat'); spot(g, 'charge', 'L', (-.004, .066, .012), (.94, .20, -.28), (.15, -.95, .1), 'soft', part='charge')
+wrist('bolt'); under('bolt', .017, -.31); spot('bolt', 'bolt', 'R', (.040, .010, -.113), (-.60, .15, -.78), (-.55, -.80, .2), 'soft', part='bolt'); spot('bolt', 'feed', 'L', (0, .055, -.13), (.90, .02, -.44), (.20, -.95, 0), 'pinch')
+wrist('lever', -.002, .040); under('lever', .019, -.31); spot('lever', 'lever', 'R', (0, -.040, .010), (-.16, .02, -1), (-1, .15, .05), 'trigger', part='lever'); spot('lever', 'gate', 'L', (.0, .02, -.14), (.60, .45, -.66), (.60, .75, 0), 'pinch')
+wrist('pump', -.004, .046); under('pump', .015, -.385, part='pump'); spot('pump', 'gate', 'L', (0, -.002, -.16), (.40, .25, -.88), (.25, .96, 0), 'pinch')
+handle('dshot', y=-.055, z=.014); under('dshot', .008, -.31); spot('dshot', 'gate', 'L', (0, -.012, -.17), (.40, .25, -.88), (.25, .96, 0), 'pinch'); spot('dshot', 'charge', 'R', (.034, .040, -.18), (-.45, .2, -.86), (-.8, -.55, 0), 'soft', part='carrier')
+handle('at20', y=-.052, z=.018); under('at20', .036, -.41); magazine('at20', -.09, -.18); spot('at20', 'bolt', 'R', (.11, .075, .085), (-.60, .15, -.78), (-.55, -.80, .2), 'soft', part='bolt')
+handle('fifty', y=-.050, z=.022); under('fifty', .080, -.37); magazine('fifty', -.03, -.24); spot('fifty', 'slap', 'L', (-.03, .07, -.10), (.30, .62, -.72), (.95, -.30, .1), 'flat')
+handle('belt', y=-.045, z=.020); under('belt', .022, -.37); magazine('belt', -.03, -.11, x=-.0745); spot('belt', 'rack', 'R', (.050, .0225, -.170), (-.45, .2, -.86), (-.8, -.55, 0), 'soft', part='charge'); spot('belt', 'slap', 'L', (-.01, .105, -.14), (.90, .02, -.44), (.20, -.95, 0), 'flat')
+handle('auto12', y=-.050, z=.015); front('auto12', -.048, -.347); magazine('auto12', -.071, -.133); spot('auto12', 'charge', 'L', (-.045, .070, -.196), (.50, .30, -.80), (.80, -.45, .1), 'soft', part='charge'); spot('auto12', 'slap', 'L', (-.02, .05, -.10), (.30, .62, -.72), (.95, -.30, .1), 'flat')
+handle('xbow', y=-.060, z=.020); under('xbow', .004, -.24); spot('xbow', 'crank', 'R', (.054, .030, .113), (-.75, .1, -.65), (0, -.95, .3), 'soft', part='crank'); spot('xbow', 'feed', 'L', (0, .055, -.20), (.90, .02, -.44), (.20, -.95, 0), 'pinch')
+handle('gl', y=-.055, z=.018); under('gl', .0275, -.22, part='breech'); spot('gl', 'feed', 'L', (0, .034, -.08), (.45, .10, -.88), (.90, -.10, .2), 'pinch')
+handle('six', y=-.050, z=.016); front('six', -.092, -.393); spot('six', 'feed', 'L', (-.050, -.038, -.335), (.45, .10, -.88), (.90, -.10, .2), 'pinch')
+handle('pipe', y=-.050, z=.018); front('pipe', -.036, -.208); spot('pipe', 'feed', 'L', (0, .045, -.50), (.80, .02, -.60), (.25, .97, .06), 'grip')
+handle('jamgun', y=-.055, z=.014); front('jamgun', -.048, -.128)
+handle('burner', y=-.050, z=.010, d=(-.10, -.45, -.9)); under('burner', .060, -.40)
+handle('pistol', y=-.044, z=.018); spot('pistol', 'L', 'L', (-.018, -.054, -.004), (.42, -.30, -.86), (.92, .05, .35), 'grip', along=.062); spot('pistol', 'mag', 'L', (0, -.085, .030), (.62, -.10, -.78), (.30, .95, .1), 'flat', part='mag'); spot('pistol', 'slide', 'L', (0, .040, .020), (.95, .16, -.26), (.1, -1, .1), 'soft', part='slide')
+handle('revolver', y=-.036, z=.024); spot('revolver', 'L', 'L', (-.018, -.046, .002), (.42, -.30, -.86), (.92, .05, .35), 'grip', along=.062); spot('revolver', 'cyl', 'L', (-.030, .010, -.065), (.55, .35, -.75), (.75, .62, 0), 'soft')
+handle('oneshot', y=-.048, z=.020); front('oneshot', -.010, -.227); handle('torch', y=-.046, z=.020); under('torch', -.052, -.175)
+spot('sling', 'L', 'L', (0, -.060, 0), (.55, 0, -.84), (.84, 0, .55), 'grip'); spot('sling', 'R', 'R', (0, .096, .118), (-.88, .22, -.42), (-.25, -.92, .2), 'pinch', part='pouch')
+spot('chainsaw', 'R', 'R', (0, -.006, .018), (-.62, -.30, -.72), (-.60, -.78, .15), 'grip'); spot('chainsaw', 'L', 'L', (-.099, .066, -.243), (.30, -.10, -.95), (.93, -.35, .2), 'grip')
+for g, y in (('felling', .0), ('sledge', .0), ('wreck', .0)): spot(g, 'R', 'R', (0, y, -.09), (-.12, -1, -.28), (-1, .1, 0), 'grip'); spot(g, 'L', 'L', (0, y, .235), (.12, -1, -.22), (1, .1, 0), 'grip')

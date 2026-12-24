@@ -29,9 +29,11 @@ Look lookAt(uint i) { ByteAddressBuffer b = BB[fxBuf2.y]; uint a = i * 128; uint
 #define F_ONCE 16     // the book runs once over the life; otherwise it loops
 #define F_LEAF 32     // light shines through; sways while falling
 #define F_REST 64     // may lie down and stay
+#define F_SHRED 128   // gas, spouts: long in the way it flies (stretch), torn by noise as it gets older
 struct P { float3 p; float age; float3 v; float life; float rot, spin, size; uint look; float4 tint; };   // 64 bytes. look: bits 0-7 look, 8-15 state, 16-31 seed
 float2 h2(uint s) { return float2(h01(s), h01(s ^ 0x9e3779b9u)); }
 float3 onSphere(uint s) { float2 u = h2(s); float z = u.x * 2 - 1, r = sqrt(saturate(1 - z * z)); float a = u.y * 6.2831853; return float3(r * cos(a), z, r * sin(a)); }
 float3 heatColor(float t) { return float3(1, .40 * pow(saturate(t), .75) + .06 * saturate(t - .6), .16 * t * t); }   // glowing soot, 1300 to 2200 K, red = 1
+#define BOOK_FLAMES 2
 float sunAt(float3 p) { if (tabB.x == 0) return 1; for (uint i = 0; i < 4; i++) { float3 q = mul(sunMat[i], float4(p, 1)).xyz; if (all(abs(q.xy - .5) < .49)) return TA[tabB.x].SampleCmpLevelZero(sShadow, float3(q.xy, i), saturate(q.z)); } return 1; }
 #endif

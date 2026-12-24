@@ -77,6 +77,11 @@ bool catchTape(u32 l) {
 // ---- PLAY
 void stopPlay(u32 l) { for (auto& p : t.plays) if (p.link == l) p.left = 0; }
 static void endOf(Playing& p) { u32 f = far_(link(p.link)); if (auto* v = deviceOf(f)) v->fed = 0;  d.playing = 0; d.fed = NONE; cue(Cue::Stop, node(f).at, p.link); }
+// Words caught about him name the place where he was then, and often he still sits there: played back, they led everybody to him. And an order caught at the mast names the mast. So a tape whose place lies near him or under the hearer's feet is cut to another name: away from him, at a walk's distance from who hears it.
+static V3 cutPlace(V3 at, V3 hearer) {
+    V3 me = d.wedged ? d.wedge.p : player::me().p; if (dist2(flat(at), flat(me)) > 50 * 50 && dist2(flat(at), flat(hearer)) > 18 * 18) return at; V3 away = norm(flat(hearer - me), {1, 0, 0}); f32 best = -1e9f; V3 to = at;
+    for (u32 i = 0; i < places(); i++) { V3 p = place(i); f32 h = dist(flat(p), flat(hearer)), m = dist(flat(p), flat(me)); if (h < 24 || h > 150 || m < 50) continue; f32 s = dot(norm(flat(p - hearer)), away) * 40 + std::min(m, 120.f) * .4f - std::abs(h - 55) * .5f; if (s > best) best = s, to = p; } to.y = land::height(to.x, to.z); return to;
+}
 bool feed(const Reel& r, u32 l, f32 power, bool own) {
     if (l >= mind::links().size()) return false; auto& q = link(l); auto& e = ex(l); u32 f = far_(q); auto& x = node(f); auto no = [&](const char* s) { cue(Cue::Nothing, x.at, l); act(s); return false; };
     if (!q.alive || r.kind == Tape::None) return no("No tape"); if (q.type == mind::LinkType::Thread) return no("Glass. Nothing gets in"); if (e.burnt > W.time) return no("Only crackle"); if (e.bait) { prove(f, l, x.at); fixNow(d.wedged ? d.wedge.p : player::me().p); return true; }
@@ -85,11 +90,11 @@ bool feed(const Reel& r, u32 l, f32 power, bool own) {
     switch (r.kind) {
     case Tape::Noise: if (!running(20, true)) return false; act("Noise. It knows that is a trick"); break;
     case Tape::Scene: case Tape::SceneWithYou: {
-        if (!eye) return no("It has no eyes"); if (r.from != f && r.kind == Tape::SceneWithYou) { put({f, Says::Person, r.claim.at, 3, .9f, W.time, W.player, 0, true}); char b[64]; snprintf(b, sizeof b, "%s sees you at %s", nameOfNode(f), whereIs(r.claim.at)); act(b); loudFor = 2; break; }
+        if (!eye) return no("It has no eyes"); if (r.from != f && r.kind == Tape::SceneWithYou) { V3 there = cutPlace(r.claim.at, x.at); put({f, Says::Person, there, 3, .9f, W.time, W.player, 0, true}); char b[64]; snprintf(b, sizeof b, "%s sees you at %s", nameOfNode(f), whereIs(there)); act(b); loudFor = 2; break; }
         f32 now = W.sunLux + W.skyLux, change = std::abs(std::log2((now + 1) / (r.lux + 1))), left = (r.from == f ? 40 - f32(W.time - r.made) / 30 : 20.f) * (change > .8f ? .5f : 1) * (ex(l).reach > .4f || own ? 1 : .5f) * r.life; if (left < 2) return no("The tape is too old"); if (!running(left, true)) return false; char b[64]; snprintf(b, sizeof b, "%s sees the past", nameOfNode(f)); act(b); break; }
-    case Tape::Order: { if (x.kind != r.of) return no("That order is for something else"); mind::Claim c = r.claim; c.about = x.body; c.teller = q.a == f ? q.b : q.a; if (kindOf(x.body) == Kind::Device) c.at = x.at; put(c); loudFor = 2; char b[96]; sentence(c, f, b, sizeof b); act(b); break; }
+    case Tape::Order: { if (x.kind != r.of) return no("That order is for something else"); mind::Claim c = r.claim; c.about = x.body; c.teller = q.a == f ? q.b : q.a; if (kindOf(x.body) == Kind::Device) c.at = x.at; else if (c.order != 4) c.at = cutPlace(c.at, x.at); put(c); loudFor = 2; char b[96]; sentence(c, f, b, sizeof b); act(b); break; }
     case Tape::Help: if (x.kind != NodeKind::Body) return no("Only a machine can ask for that"); put({f, Says::Help, x.at, 4, .8f, W.time, x.body, 0, true}); loudFor = 2; act("It raises a hand that is not raised"); break;
-    case Tape::Clear: case Tape::Voice: { if (x.kind != NodeKind::Man && x.kind != NodeKind::Relay && x.kind != NodeKind::Body && x.kind != NodeKind::Seat) return no("It has no voice"); if (e.voiceUsed) { ask(f, l, r.claim.at); act("\"He said that before.\""); loudFor = 1; break; } e.voiceUsed = true; mind::Claim c = r.claim; c.teller = f; V3 best; if (r.kind == Tape::Clear && mind::guess(best) > .05f) c.at = best; put(c); loudFor = 2; char b[96]; sentence(c, f, b, sizeof b); act(b); break; }
+    case Tape::Clear: case Tape::Voice: { if (x.kind != NodeKind::Man && x.kind != NodeKind::Relay && x.kind != NodeKind::Body && x.kind != NodeKind::Seat) return no("It has no voice"); if (e.voiceUsed) { ask(f, l, r.claim.at); act("\"He said that before.\""); loudFor = 1; break; } e.voiceUsed = true; mind::Claim c = r.claim; c.teller = f; V3 best; if (r.kind == Tape::Clear && mind::guess(best) > .05f) c.at = best; if (r.kind == Tape::Voice) c.at = cutPlace(c.at, x.at); put(c); loudFor = 2; char b[96]; sentence(c, f, b, sizeof b); act(b); break; }
     default: return false; }
     if (r.kind != Tape::Noise) t.told++; loudAs = power; e.usedBy++; cue(Cue::Play, x.at, l); return true;
 }

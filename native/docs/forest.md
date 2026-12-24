@@ -10,6 +10,13 @@
 | `forest-floor.bin` | 4 MB: kind of wood, openness, path, litter every 2 m | same |
 | pictures | 62 MB: leaves (the two boughs of white pine are drawn needle by needle: `tools/export/pine_spray.py`), bark (8 layers), ground sheet, trees far away (8 directions, 2 heights) | `tools/cook_forest.py` | Hemlock boughs in the same way: tools/export/hemlock_spray.py (own work; same cards, a fifth fewer filled points than the scan they replace). Maple, birch, oak and beech with leaves of their true size: tools/export/leaf_sprays.py (own work; three tenths fewer filled points than before). The pictures of trees far away are drawn from the same meshes and the same leaves (`tools/export/far_bake.py` + `.cpp`, own work: 8 directions, 2 heights, 36 samples a pixel; same sheets, same size): run it again when a sheet of leaves changes.
 
+## Crowns (`tools/export/crowns.py`, own work)
+The tree generator of the first version makes even crowns (`data/forest/mesh0.bin.xz`). `crowns.py` turns them into `data/forest/mesh.bin.xz`: clumps, holes, bare ends, an outline that is not round, layers of boughs for pines and hemlocks. It adds nothing: 196,602 triangles in all levels went down to 187,701. All levels go through the same fields of the same place, so they agree. Each card learns two numbers in the two bytes that were empty: its clump and how much wind that gets. In `placed()` (`shaders/forest.hlsli`) whole clumps let go by these and by the number of the tree, so no two trees of a shape have the same holes, and `keep` stays the share that hangs.
+When crowns or leaf sheets change: `python3 tools/export/crowns.py data/forest/mesh0.bin.xz data/forest/mesh.bin.xz`, then `python3 tools/export/far_bake.py ASSETS WORK`, then copy `far.webp`, `far-n.webp`, `far.json` from WORK to `data/forest/` and cook `forest`. `far.json` holds sizes, places and outlines of the far pictures and the share of leaves drawn in them. The far shader takes out clumps of the same size and share as near by.
+`--woodnear=.02` draws all trees as far pictures, `--woodnear=2` moves the near ones out: lay the two over each other to judge colour. Measured so (15.5 h, two views): greens 59 67 52 near against 58 71 55 far before the last small correction of colour, grey twigs 136 124 111 against 138 125 115.
+Against the sun leaves glow (`against()` in `forest.hlsli`, near and far alike; needles do not): up to 2.5 times the light of the upper side and deeper in colour, only where the sun reaches them.
+A leaf pixel costs a few sums more, no reads; a far pixel reads three pictures as before and makes three more soft noises.
+
 A plant is 32 bytes on the chip and goes up once; only felled trees are sent again.
 
 ## One picture
@@ -66,9 +73,11 @@ Counted by `tests/forest_trod.cpp` (which also keeps the budget: under 1.5 M tri
 
 | place | things | triangles solid | triangles cut out by a picture |
 |---|---|---|---|
-| meadow | 19,600 / 27,100 | 77,000 / 108,000 | 163,000 / 216,000 |
+| meadow | 17,500 / 24,200 | 74,000 / 103,000 | 147,000 / 196,000 |
 | beech wood | 10,900 / 17,400 | 168,000 / 258,000 | 36,000 / 50,000 |
-| yard | 20,900 / 31,200 | 58,000 / 79,000 | 180,000 / 261,000 |
+| yard | 17,600 / 26,300 | 55,000 / 74,000 | 152,000 / 222,000 |
+
+The meadow is no lawn (`sward()` in `forest_small.cpp`): height, roughness, stalks laid by rain, rust and deer paths come from noises of several sizes, the slope, how open it is and the bushes near by. Three more shapes grow at load: plumes of goldenrod with seed heads, mullein, tussocks. Along the wood, on banks and round bushes stands more of them. Before that change the meadow had 77,000 + 163,000 triangles, the yard 58,000 + 180,000.
 
 20 bytes a thing: up to 0.6 MB a picture. Choosing them takes 9 to 21 ms of one core of the test machine for the whole circle, so about a quarter of that for a view, shared out among the workers. Not measured on the console.
 
@@ -94,6 +103,8 @@ Bytes sent per picture: lists 4 bytes per plant in view (about 0.1 MB for the ca
 Texture reads per pixel: bark 2 (8 to 1 anisotropic), leaf 2 (the second only behind the cut), far picture 3, floor 1. Sun maps 1 to 3 read none for near trees: cards are drawn whole and 38 % of them left out; that this gives the same shade is an estimate, not measured. The widest map draws far trees as solid crowns, a fifth smaller, for the same reason.
 
 ## Shrubs, dead boughs, bark (24 December)
+Broken shrubs are in the save (`brushSave`, `brushLoad`: 4 bytes each, after the felled trees). When the eye stands in a shrub, stems close to it grow thin and bend round it (`parted()` in `forest.hlsli`, only within 1.24 m), and sprays nearer than 1.3 m go one after the other.
+
 118,500 shrubs of fourteen kinds (`forest_brush.cpp`: tall and low blueberry, witch hazel, hobblebush, juniper, raspberry canes, meadowsweet, beech clumps, hemlock and spruce bushes, winterberry, bare brush, scrub oak, young maples) are planted while the wood loads, one place every 1.9 m deciding for itself: along the road, along field walls, where the wood opens, in clumps on the meadow, among the trees. Nothing in the packs. Why there were none: the table that turned kinds of wood into plants had no entry for blueberry and bramble, and left the middle storey out near the road, the van and on open ground.
 
 - Shape: three levels, 700 to 3,600 triangles near (to 9 + 2.5 x height m), 220 to 510 in the middle, 6 to 110 to the end of sight (80 + 42 x height, at most 175 m; x 1.25 with Ultra, x .7 and x .45 on the two lower steps of the forest). No far pictures.
@@ -111,6 +122,14 @@ Counted by `--count=1` at 960 x 540 with Ultra's trees (`--fullforest=2`), all p
 | edge of the wood (-128, 330) | 1,077,000 / 694,000 | 1,173,000 / 757,000 |
 
 Bark reads one texel more (the mean of its picture, for the furrows). Not measured on the console.
+
+## Mended after the owner's fire and wood round (24 December, evening)
+- **Leaves without twigs in the middle distance.** The second and third size of a hardwood had lost its boughs, only the clumps of leaves stayed. `limbs()` (`forest_boughs.cpp`) takes the thick boughs of the first size over while loading: at most 48 on a tree of size two, 30 of size three (4 or 3 sides, bent only over 1.9 m), some 13,000 triangles in all shapes together. Thin bark is drawn at least .6 of a pixel wide (`forest_mesh.vs.hlsl`), and a frayed twig in a picture of leaves keeps its alpha (`forest_leaf.ps`, `forest_far.ps`).
+- **Meadow and wood** meet in a belt of 8 m with tongues (`mead` in `land.ps`, `thin` in `forest_small.cpp`); hay and turf thin out and leaves lie out into the grass.
+- **Green pipes low in shrub views** were sprout stems and striped maple close to the eye: no moss on sticks under a thumb's width (code bit 4096), stems within arm's reach grow thin.
+- **Shadows.** Bare trees throw bare shadows in every map (the far ones too, `forest_farsun.ps`); the grid of the sun maps is counted from an anchor near the eye, so texels no longer crawl far from the middle of the map; between two maps both are read and mixed in a belt (`plain()` in `light_mask.cs`: 6 more reads, only in the belt). `--woodsun=7 --sunside=1024` shows tree shadows on a test machine.
+- **Grass** goes down in .22 s instead of from one picture to the next; a blast bends grass and brush to 2.8 times the radius it lays flat, and throws leaves off a dry wood floor.
+- `--nowood=1` leaves the grass and the trees out: the camouflage blotches of an open field and the smooth near hills in such pictures are the bare ground under them, not a fault of the game. The hills beyond the map keep their grain of crowns in full sun.
 
 ## Open
 - Culling on the chip (`--gpucull=1`) made one good picture on a test machine, never one on a console; the processor's path is the default (about 1 ms on one core for the camera). When it is proven there, ask `scene::indirectWorks()`.

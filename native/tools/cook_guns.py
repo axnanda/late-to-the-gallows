@@ -7,7 +7,7 @@ from pathlib import Path
 from cooklib import *
 from guns.used import used, worn, rough as roughed
 # kind: tile in metres, relief, how far roughness follows the grain, how far colour follows; bare colour, metal, roughness   (order = number in the files)
-KINDS_ = [('steel', .060, .30, .28, .10), ('park', .040, .42, .16, .20), ('anod', .034, .34, .18, .16), ('poly', .026, .62, .20, .22), ('wood', .190, .55, .30, .85), ('rubber', .034, .60, .16, .24), ('web', .036, .95, .10, .60), ('tape', .050, .85, .14, .45), ('leather', .070, .85, .34, .55), ('check', .024, .95, .25, .55), ('stipple', .040, .85, .20, .35), ('cast', .060, .50, .22, .22), ('hull', .028, .90, .20, .25), ('plain', .060, .30, .30, .10)]
+KINDS_ = [('steel', .060, .15, .16, .10), ('park', .040, .19, .09, .16), ('anod', .034, .15, .10, .12), ('poly', .026, .36, .12, .16), ('wood', .190, .55, .30, .85), ('rubber', .034, .60, .16, .24), ('web', .036, .95, .10, .60), ('tape', .050, .85, .14, .45), ('leather', .070, .85, .34, .55), ('check', .024, .95, .25, .55), ('stipple', .040, .85, .20, .35), ('cast', .060, .30, .13, .18), ('hull', .028, .90, .20, .25), ('plain', .060, .15, .16, .10)]
 def details(out, A):
     im = np.asarray(Image.open(A / 'models/guns-detail.webp').convert('RGB')); S = 512
     for i, k in enumerate(KINDS_): a = im[i * S:(i + 1) * S, :S]; b = im[i * S:(i + 1) * S, S:]; g = [np.clip((x.astype(np.float32) - x.mean()) * f + 127.5, 0, 255) for x, f in ((a[..., 0], k[2]), (a[..., 1], k[2]), (b[..., 0], min(1, k[3] * 2.2)), (a[..., 2], min(1, k[4] * 1.8)))]; texture(out, 'detail/' + k[0], np.dstack(g).astype('u1'), 'plain')      # normal in rg, roughness b, height (colour) a
@@ -36,7 +36,7 @@ SPECIAL = {'x_lens': dict(tint=(.012, .010, .018, .55), rough=.04, metal=0, spec
 def special(n):
     for k in sorted(SPECIAL, key=len, reverse=True):
         if n.startswith(k): return material(k, **SPECIAL[k])
-PAINTED = {'bolt': (4096, 2048), 'pistol': (2048, 2048)}   # by the hand of a painter, in full size (tools/guns/fine_found.py): colour, the other two; the fine grain that the small pictures of the others need would only lie over it like sand
+PAINTED = {'bolt': (4096, 2048), 'pistol': (2048, 2048), **{k: (2048, 1024) for k in ('oneshot', 'auto12', 'belt', 'torch', 'felling', 'sledge', 'wreck', 'pump', 'lever', 'pipe', 'burner', 'jamgun', 'xbow', 'six', 'fifty', 'chainsaw', 'gl', 'sling', 'at20', 'dshot')}}   # by the hand of a painter, in full size (tools/guns/fine_found.py): colour, the other two; the fine grain that the small pictures of the others need would only lie over it like sand
 def textured(out, g, name, mt, pre='gun/', most=2048, nets=()):
     """a material with pictures of its own: the glb's colour, normal and occlusion-roughness-metal. Named by what is on them, so what several guns share is there once. 2,600 dots to a metre are enough at 30 cm"""
     p = mt.get('pbrMetallicRoughness', {}); kw = {}; nor = None; mpu = mt.get('extras', {}).get('mpu', .6)

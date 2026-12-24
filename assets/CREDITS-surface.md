@@ -23,3 +23,7 @@ Pictures put together by tools/export/surfaces.py (cut into boards, colours brou
 | green_metal_rust | Green Metal Rust | Rob Tuytel | https://polyhaven.com/a/green_metal_rust | CC0 1.0 |
 | plastered_wall | Plastered Wall | Amal Kumar | https://polyhaven.com/a/plastered_wall | CC0 1.0 |
 | clean_asphalt | Clean Asphalt | Dimitrios Savva | https://polyhaven.com/a/clean_asphalt | CC0 1.0 |
+| red_brick_03 | Red Brick 03 | Rob Tuytel | https://polyhaven.com/a/red_brick_03 | CC0 1.0 |
+| gingham_check | Gingham Check | colormass, Rico Cilliers | https://polyhaven.com/a/gingham_check | CC0 1.0 |
+| fabric_pattern_07 | Fabric Pattern 07 | Rob Tuytel | https://polyhaven.com/a/fabric_pattern_07 | CC0 1.0 |
+| rough_linen | Rough Linen | colormass, Rico Cilliers | https://polyhaven.com/a/rough_linen | CC0 1.0 |

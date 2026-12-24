@@ -141,12 +141,20 @@ def car(out, A, name):
             k = .92 - .74 * clean
         else: k = (.70 if b in ('glassBL', 'glassBR') else .34) + .30 * low ** 2
         c = np.ones((len(p), 4), np.float32); c[:, 1] = 0; c[:, 2] = 1 - np.clip(k * PANE_DIRT.get(name, .7), .01, 1); return c
+    done = set()
     for o in g.nodes:
         if o.mesh is None: continue
         part, kind = o.name.split(':')[0], o.name.split(':')[-1]; l = int(part[-1])
         for lv in ([l] if l == 0 else [l + 1]):                                                    # levels: 0 fine, 1 made here between the first two, 2 and 3 by hand
             for d in g.prims(o):
                 d['nrm'] = d['nrm'] / np.maximum(np.linalg.norm(d['nrm'], axis=1, keepdims=True), 1e-6)
+                if name == 'van' and 'slide' in idxOf and not part.startswith('wheel'):   # the sliding door was a hand's breadth short: its front edge goes to the cab door, a finger away as on the other side
+                    w = np.where(d['joints'][:, 0].astype(int) == idxOf['slide'], 1 - np.clip(d['pos'][:, 2] / .13, 0, 1), 0); d['pos'] = d['pos'].copy(); d['pos'][:, 2] -= (.088 * w).astype(d['pos'].dtype)
+                    if 'cab' in idxOf: x = d['pos'][:, 0]; w = (d['joints'][:, 0].astype(int) == idxOf['cab']) & (np.abs(x) > .74) & (d['pos'][:, 2] > -.14) & (d['pos'][:, 2] < .20) & (d['pos'][:, 1] > 1.0); d['pos'][:, 0] = np.where(w, x - np.sign(x) * .085, x)      # the belts and their reels stood out through the pillar
+                if name == 'van' and not part.startswith('wheel'):                         # the outer corner of the mud flaps stood out through the arch as a small black triangle
+                    x, y, z_ = d['pos'].T; w = (np.abs(x) > .72) & (y < .49) & (z_ > 2.07) & (z_ < 2.13) & (d['joints'][:, 0].astype(int) == idxOf.get('body', 0)); d['pos'] = d['pos'].copy(); d['pos'][w, 0] -= np.sign(x[w]) * .045
+                    x, y, z_ = d['pos'].T; w = (np.abs(x) > .77) & (y > 1.862) & (y < 1.8865) & (z_ > 2.15) & (z_ < 2.58) & (d['joints'][:, 0].astype(int) == idxOf.get('body', 0)); d['pos'][w, 0] -= np.sign(x[w]) * .034     # torn leaves of the drip rail go behind the strip
+                    if kind == 'car' and part[0] != 'w' and not (part, 'eaves') in done: done.add((part, 'eaves')); d = eaves(d, idxOf.get('body', 0), g if l == 0 else None)
                 if part.startswith('wheel'):
                     for n_, W, sd in spots:
                         R = np.diag([sd, 1., sd, 1.]); (solid(d, lv, m.names[n_], R, 1) if kind == 'car' else rest(d, kind, lv, m.names[n_], R))
@@ -160,6 +168,28 @@ def car(out, A, name):
         q['joints'] = q['weights'] = None
         if len(q['idx']): m.nets.append(q)
     size = 5. if name != 'atv' else 2.; return m.write(out, errors=[0, .004, .012, .05])
+EAVES = []
+def eaves(d, body, first):
+    """the van stood open by a finger: along the drip rail over the sides, round the corners and over the back doors. A strip of sheet behind the edges closes it; its line is measured at the finest level"""
+    if first is not None or not EAVES:
+        EAVES.clear(); f = d['idx'].reshape(-1, 3); t = d['pos'][f]; t = t[(t[..., 1].max(1) > 1.8) & (t[..., 0].min(1) > .6)]; st = []
+        for z in np.linspace(-1.02, 2.58, 25):
+            e = t[(t[..., 2].min(1) < z) & (t[..., 2].max(1) > z)]; q = []
+            for i in range(3):
+                a, b = e[:, i], e[:, (i + 1) % 3]; k = (a[:, 2] - z) * (b[:, 2] - z) < 0; q.append(a[k] + (b[k] - a[k]) * ((z - a[k, 2]) / (b[k, 2] - a[k, 2]))[:, None])
+            q = np.concatenate(q); lo, hi = (q[(q[:, 1] > y0) & (q[:, 1] < y1), 0] for y0, y1 in ((1.835, 1.862), (1.875, 1.905)))
+            if len(lo) and len(hi): st.append((lo.max() - .009, hi.max() - .005, z))
+        s = np.array(st); s[1:-1, :2] = (s[:-2, :2] + 2 * s[1:-1, :2] + s[2:, :2]) / 4; b_, t_, _ = s[-1]; EAVES.extend([(b, 1.838, t, 1.896, z) for b, t, z in s] + [(b_, 1.835, t_, 1.900, 2.635), (b_ - .006, 1.832, t_ - .004, 1.905, 2.668), (b_ - .022, 1.830, t_ - .018, 1.910, 2.684), (b_ - .05, 1.828, t_ - .05, 1.915, 2.687), (.0, 1.828, .0, 1.915, 2.687)])
+    L = np.array(EAVES, np.float32); n = len(L); P = np.concatenate([np.stack([L[:, 0], L[:, 1], L[:, 4]], 1), np.stack([L[:, 2], L[:, 3], L[:, 4]], 1)]); g = np.gradient(L[:, [0, 4]], axis=0); m = np.stack([g[:, 1], 0 * g[:, 0], -g[:, 0]], 1); m /= np.linalg.norm(m, axis=1, keepdims=True); m = np.concatenate([m, m]); i = np.arange(n - 1); I_ = np.concatenate([np.stack([i, i + n, i + 1], 1), np.stack([i + 1, i + n, i + n + 1], 1)]); parts = []
+    for sx in (1, -1):
+        for out_ in (1, -1):
+            Q = (P - m * (.0015 * (out_ < 0))) * [sx, 1, 1]; N = m * [sx, 1, 1] * out_; c = np.cross(Q[I_[0, 1]] - Q[I_[0, 0]], Q[I_[0, 2]] - Q[I_[0, 0]]) @ N[I_[0, 0]]; parts.append((Q, N, I_ if c > 0 else I_[:, ::-1]))
+    base = len(d['pos']); add = {k: [] for k in ('pos', 'nrm')}; ix = []; at_ = base
+    for Q, N, J in parts: add['pos'].append(Q); add['nrm'].append(N); ix.append(J + at_); at_ += len(Q)
+    c = at_ - base; e = dict(d); full = dict(col=[.75, .12, .35, .10], uv=[0, 0])
+    for k in ('pos', 'nrm'): e[k] = np.concatenate([d[k], np.concatenate(add[k]).astype(d[k].dtype)])
+    for k in ('col', 'uv'): w = d[k].shape[1]; e[k] = np.concatenate([d[k], np.tile(np.array((full[k] + [0, 0])[:w], d[k].dtype), (c, 1))])
+    j = np.zeros((c, d['joints'].shape[1]), d['joints'].dtype); j[:, 0] = body; e['joints'] = np.concatenate([d['joints'], j]); e['idx'] = np.concatenate([d['idx'].ravel(), np.concatenate(ix).ravel().astype(d['idx'].dtype)]); return e
 def tube(a, b, r, n=14):
     a, b = np.array(a, float), np.array(b, float); d = (b - a) / np.linalg.norm(b - a); x = np.cross(d, [0, 1, .1]); x /= np.linalg.norm(x); y = np.cross(d, x); t = np.linspace(0, 2 * np.pi, n + 1); q = np.cos(t)[:, None] * x + np.sin(t)[:, None] * y; L = np.linalg.norm(b - a); P_ = [a + q * r, b + q * r]; N_ = [q, q]; U = [np.stack([t / 6.283 * r * 6.283, np.full(n + 1, h)], 1) for h in (0, L)]; I_ = [(i, n + 1 + i, i + 1) for i in range(n)] + [(i + 1, n + 1 + i, n + 2 + i) for i in range(n)]; k = 2 * n + 2
     for e, c, s in ((0, a, -1), (1, b, 1)): P_ += [c[None], c + q * r]; N_ += [d[None] * s, np.repeat(d[None] * s, n + 1, 0)]; U += [np.zeros((1, 2)), q[:, :2] * r]; I_ += [(k, k + 1 + i, k + 2 + i) if s < 0 else (k, k + 2 + i, k + 1 + i) for i in range(n)]; k += n + 2

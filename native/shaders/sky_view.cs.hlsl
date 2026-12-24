@@ -11,6 +11,7 @@ cbuffer K : register(b0) { uint to; };
         if (day) { float mu = dot(p, s.sunDir.xyz) / q; S += s.sunOut.rgb * ((sr * pr0 + sm * pm0) * through(s.tab.x, q, mu) + (sr + sm) * manyAt(s.tab.y, q, mu)); }
         if (moon) { float mu = dot(p, s.moonDir.xyz) / q; S += s.moonOut.rgb * ((sr * pr1 + sm * pm1) * through(s.tab.x, q, mu) + (sr + sm) * manyAt(s.tab.y, q, mu)); }
         float3 st = exp(-e * dt); L += T * S * (1 - st) / e; T *= st; }
-    L += float3(.00025, .0003, .00042); if (ground) L += T * skyDown.rgb;
+    L = trueColor(L) + float3(.00025, .0003, .00042); if (ground) L += T * skyDown.rgb;
+    { float lid = saturate((s.cloud.x - .78) * 5); L = lerp(L, s.cloudLit.rgb * (ground ? .35 : .9 + .25 * d.y), lid * .94); }   // under a closed lid of rain nobody sees the clear sky, not over the horizon either: there stood an orange strip at four in the afternoon
     W2[to][id.xy] = float4(min(L * light.x, 60000), 1);
 }

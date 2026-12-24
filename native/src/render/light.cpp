@@ -36,11 +36,12 @@ void forget() { again = true; }
 static void sunViews(const View& v, FrameCB& cb, bool cut) {
     V3 to = cb.sun.xyz(), now = norm(to.y < .04f ? V3{to.x, .04f, to.z} : to); f32 same = dot(now, mapSun); if (same < .9f) cut = true; if (same < 1 - 1.4e-7f || cut) mapSun = now;   // the light turns in steps of .03 degrees: between them the texels stand still
     Quat q = lookAlong(-mapSun, std::fabs(mapSun.y) > .98f ? V3{1, 0, 0} : V3{0, 1, 0}); V3 f = norm(flat(rot(draw::camera().at.q, {0, 0, -1})), {0, 0, -1}); if (dist2(v.eye, v.prevEye) > 100 || again) cut = true; again = false; firstPart = 0;
+    static V3 anchor; if (cut || dist2(anchor, v.eye) > 90 * 90) anchor = v.eye;   // the squares of the maps are counted from a point near by: counted from the middle of the world every small turn of the sun moved them by any part of a texel, and all edges of shadows jumped at once
     static const M4 half{{{.5f, 0, 0, 0}, {0, -.5f, 0, 0}, {0, 0, 1, 0}, {.5f, .5f, 0, 1}}}; u32 n = v.frame;
     for (u32 i = 0; i < CASCADES; i++) {
         f32 h = HALF[i], t = 2 * h / SIDE, deep = DEEP[i], up = deep * .62f; bool turn = cut || i == 0 || (i == 1 && n % 2 == 1) || (i == 2 && n % 2 == 0 && n % 16 != 0) || (i == 3 && n % 16 == 0), parts = i >= 2 && !cut; auto& w = making[i]; if (cut) w = {};
         if (turn) {
-            if (!parts || !w.on) { V3 l = rot(conj(q), v.eye + f * (h * AHEAD[i])); l.x = std::floor(l.x / (t * 8)) * t * 8; l.y = std::floor(l.y / (t * 8)) * t * 8; l.z = std::floor(l.z / 16) * 16; w.mid = rot(q, l); w.L = mapSun; w.q = q; w.m = ortho(h, h, 0, deep) * viewOf({w.mid + w.L * up, q}); w.part = 0; w.on = parts; }
+            if (!parts || !w.on) { V3 l = rot(conj(q), v.eye - anchor + f * (h * AHEAD[i])); l.x = std::floor(l.x / (t * 8)) * t * 8; l.y = std::floor(l.y / (t * 8)) * t * 8; l.z = std::floor(l.z / 16) * 16; w.mid = anchor + rot(q, l); w.L = mapSun; w.q = q; w.m = ortho(h, h, 0, deep) * viewOf({w.mid + w.L * up, q}); w.part = 0; w.on = parts; }
             ShadowView& s = views[nViews]; s = {}; s.viewProj = w.m; s.texel = t; s.map = parts ? sunWork : sunMap; s.slice = parts ? i - 2 : i; s.sun = (i32)i; if (!parts || w.part == 0) firstPart |= 1u << nViews; nViews++;
             if (parts) { V3 c = w.mid + rot(w.q, {w.part & 1 ? h * .5f : -h * .5f, w.part & 2 ? h * .5f : -h * .5f, 0}); s.frustum = frustumOf(ortho(h * .5f, h * .5f, 0, deep) * viewOf({c + w.L * up, w.q})); if (++w.part == 4) { w.on = false; w.whole = true; } } else s.frustum = frustumOf(s.viewProj);
             if (!parts || w.whole) sunMats[i] = half * w.m;

@@ -8,16 +8,16 @@ WORLD  'LFW1', number of blocks; per block '4s I' tag, bytes; padded to 16; bloc
   THNG name, title, place, blueprint, sort, flags, lamp, under; pose 7f     CABL a 3f, b 3f, sag, r, data, from, to, model       and ROOM COVR HIDE CLMB SPOT RNDS LOOS LITE: see the structs
 """
 import sys, os, json, gzip, zlib, math, struct, colorsys, collections, numpy as np
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import lf
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import lf, farm_more
 # ---------------------------------------------------------------- surfaces: material of the first version -> picture, metres per tile, roughness, metal
 LAYERS = ['oldwood', 'pine', 'endgrain', 'logend', 'bark', 'plywood', 'galv', 'rust', 'paint', 'steel', 'smooth', 'brick', 'granite', 'concrete', 'soil', 'cloth', 'burlap', 'leather', 'leaves', 'hay']
 LOOK = {'wood': ('oldwood', .62, .9, 0), 'pine': ('pine', .8, .8, 0), 'greenwood': ('bark', .9, .95, 0), 'plywood': ('plywood', .7, .8, 0), 'steel': ('steel', 1.5, .5, .9), 'sheetmetal': ('galv', 1.6, .55, .7), 'iron': ('rust', .8, .85, .3), 'painted': ('steelpaint', .9, .55, .0), 'aluminium': ('steel', .8, .45, .9), 'copper': ('steel', .8, .4, 1),
- 'glass': ('smooth', 1, .08, 0), 'brick': ('brick', .5, .9, 0), 'stone': ('granite', 1.1, .9, 0), 'concrete': ('concrete', 1.2, .9, 0), 'cloth': ('cloth', .25, .95, 0), 'canvas': ('cloth', .35, .9, 0), 'burlap': ('burlap', .3, .95, 0), 'wool': ('cloth', .16, 1, 0), 'leather': ('leather', .3, .6, 0), 'rubber': ('leather', .25, .8, 0), 'plastic': ('smooth', .5, .5, 0), 'hay': ('hay', .5, 1, 0), 'rope': ('burlap', .1, .95, 0), 'tar': ('soil', .5, .95, 0), 'wire': ('smooth', .2, .6, 0), 'paper': ('cloth', .8, .9, 0), 'battery': ('smooth', .5, .5, 0), 'electronics': ('smooth', .5, .5, 0), 'leaf': ('leaves', .7, 1, 0), 'foam': ('cloth', .3, 1, 0), 'soil': ('soil', 1, 1, 0), 'sand': ('soil', .7, 1, 0), 'sandbag': ('burlap', .45, .95, 0), 'charge': ('smooth', .5, .6, 0)}
+ 'glass': ('smooth', 1, .08, 0), 'brick': ('brick', .5, .9, 0), 'stone': ('granite', 1.1, .9, 0), 'concrete': ('concrete', 1.2, .9, 0), 'cloth': ('cloth', .25, .95, 0), 'canvas': ('cloth', .35, .9, 0), 'burlap': ('burlap', .3, .95, 0), 'wool': ('cloth', .16, 1, 0), 'leather': ('leather', .3, .6, 0), 'rubber': ('leather', .25, .8, 0), 'plastic': ('smooth', .5, .5, 0), 'hay': ('hay', .42, 1, 0), 'rope': ('burlap', .1, .95, 0), 'tar': ('soil', .5, .95, 0), 'wire': ('smooth', .2, .6, 0), 'paper': ('cloth', .8, .9, 0), 'battery': ('smooth', .5, .5, 0), 'electronics': ('smooth', .5, .5, 0), 'leaf': ('leaves', .7, 1, 0), 'foam': ('cloth', .3, 1, 0), 'soil': ('soil', 1, 1, 0), 'sand': ('soil', .7, 1, 0), 'sandbag': ('burlap', .45, .95, 0), 'charge': ('smooth', .5, .6, 0)}
 MATS = 'None Earth Rock Wood WoodLive Board Metal Sheet Glass Brick Concrete Flesh Cloth Rubber Plastic Hay Water Ice Paper'.split(); PM = {k: i for i, k in enumerate(MATS)}
 PHYS = {'wood': 'Wood', 'pine': 'Wood', 'greenwood': 'Wood', 'plywood': 'Board', 'steel': 'Metal', 'sheetmetal': 'Sheet', 'iron': 'Metal', 'painted': 'Sheet', 'aluminium': 'Sheet', 'copper': 'Metal', 'glass': 'Glass', 'brick': 'Brick', 'stone': 'Rock', 'concrete': 'Concrete', 'cloth': 'Cloth', 'canvas': 'Cloth', 'burlap': 'Cloth', 'wool': 'Cloth', 'leather': 'Cloth', 'rubber': 'Rubber', 'plastic': 'Plastic', 'hay': 'Hay', 'rope': 'Cloth', 'tar': 'Board', 'wire': 'Rubber', 'paper': 'Paper', 'battery': 'Plastic', 'electronics': 'Plastic', 'leaf': 'Hay', 'foam': 'Cloth', 'soil': 'Earth', 'sand': 'Earth', 'sandbag': 'Earth', 'charge': 'Plastic'}
 DENS = {'wood': 480, 'pine': 460, 'greenwood': 780, 'plywood': 600, 'steel': 7850, 'sheetmetal': 7600, 'iron': 7400, 'painted': 7800, 'aluminium': 2700, 'copper': 8900, 'glass': 2500, 'brick': 1900, 'stone': 2650, 'concrete': 2350, 'cloth': 320, 'canvas': 420, 'burlap': 350, 'wool': 250, 'leather': 900, 'rubber': 1150, 'plastic': 980, 'hay': 130, 'rope': 900, 'tar': 1100, 'wire': 3500, 'paper': 700, 'battery': 2200, 'electronics': 1300, 'leaf': 60, 'foam': 40, 'soil': 1500, 'sand': 1600, 'sandbag': 1500, 'charge': 1500}
 STRONG = {'wood': 40, 'pine': 42, 'greenwood': 70, 'plywood': 45, 'steel': 2500, 'sheetmetal': 900, 'iron': 1500, 'painted': 2000, 'aluminium': 1200, 'copper': 900, 'glass': 3, 'brick': 25, 'stone': 60, 'concrete': 45, 'cloth': 400, 'canvas': 900, 'burlap': 500, 'wool': 350, 'leather': 900, 'rubber': 3000, 'plastic': 260, 'hay': 30, 'rope': 2500, 'tar': 50, 'wire': 4000, 'paper': 60, 'battery': 120, 'electronics': 60, 'leaf': 10, 'foam': 40, 'soil': 5, 'sand': 4, 'sandbag': 110, 'charge': 600}
-FAMILY = {'box': 'box', 'plank': 'box', 'beam': 'box', 'plate': 'box', 'panel': 'box', 'crate': 'box', 'glass': 'box', 'sheet': 'sheet', 'log': 'log', 'stick': 'log', 'cylinder': 'cyl', 'pipe': 'cyl', 'handle': 'cyl', 'rope': 'cyl', 'disc': 'cyl', 'ring': 'ring', 'wheel': 'wheel', 'can': 'can', 'bottle': 'bottle', 'bucket': 'bucket', 'sphere': 'ball', 'cone': 'cone', 'wedge': 'wedge', 'rock': 'rock', 'chunk': 'rock', 'shard': 'box', 'bag': 'bag', 'cloth': 'box'}
+FAMILY = {'box': 'box', 'plank': 'box', 'beam': 'box', 'plate': 'box', 'panel': 'box', 'crate': 'box', 'glass': 'box', 'sheet': 'sheet', 'log': 'log', 'stick': 'log', 'cylinder': 'cyl', 'pipe': 'cyl', 'handle': 'cyl', 'rope': 'cyl', 'disc': 'cyl', 'ring': 'ring', 'wheel': 'wheel', 'can': 'can', 'bottle': 'bottle', 'bucket': 'bucket', 'sphere': 'ball', 'cone': 'cone', 'wedge': 'wedge', 'rock': 'rock', 'chunk': 'rock', 'shard': 'box', 'bag': 'bag', 'cloth': 'box', 'split60': 'split', 'split90': 'split', 'split180': 'split'}
 for _d, _v in ((LOOK, ('smooth', 1, .3, 0)), (DENS, 1000), (STRONG, 50)): _d.setdefault('water', _v); _d.setdefault('foam', _v)
 PHYS.setdefault('water', 'Plastic'); PHYS.setdefault('foam', 'Plastic')
 ROUND = {'log', 'stick', 'cylinder', 'pipe', 'handle', 'rope', 'disc', 'ring', 'wheel', 'can', 'bottle', 'bucket', 'cone'}; BLOB = {'sphere', 'rock', 'chunk', 'bag'}
@@ -124,6 +124,99 @@ def wedge(s, off):
     for q, n in Q: b = len(P); P += q; N += [n] * len(q); I += [b, b + 1, b + 2] + ([b, b + 2, b + 3] if len(q) == 4 else [])
     P, N, I = np.array(P, float), np.array(N, float), np.array(I); t = I.reshape(-1, 3); g = np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]]); bad = (g * N[t[:, 0]]).sum(1) < 0; t[bad] = t[bad][:, ::-1]
     ax = int(np.argmax(s)); o = [i for i in (0, 1, 2) if i != ax]; tip = np.abs(N[:, ax]) > .9; across = P[:, o[0]] * N[:, o[1]] - P[:, o[1]] * N[:, o[0]]; uv = np.where(tip[:, None], P[:, o], np.stack([across, P[:, ax]], 1)) + off; return P, N, uv, t.ravel(), tip * 1.   # the ends show the end of the grain, the sides run along it
+def billet(a, s, lod, seed):
+    """a slice of a round log, split with an axe: heart below, bark above, z along it (tools/export/firewood.py). end = 0 torn side, 1 sawn end (uv in metres from the heart of the tree), 2 bark"""
+    r = np.random.default_rng(int(h01(seed, 3) * 1e6)); R, half_, L = s[1], math.radians(a / 2), s[2]; n, rows, m = [(7, 2, 3), (5, 1, 2), (4, 1, 1), (3, 1, 1)][lod]; rough = lod == 0; P, N, UV, I, E = [], [], [], [], []
+    t = np.linspace(-half_, half_, n); q = r.random(6) * 6.3; rad = lambda t: R * (.972 + .016 * np.sin(t * 3 + q[0]) + .010 * np.sin(t * 9 + q[1])); arc = np.stack([rad(t) * np.sin(t), rad(t) * np.cos(t) - R / 2], 1); heart = np.array([0, -R / 2 + .004]); lean = r.normal(size=4) * .035                 # no saw cut stands quite square
+    def strip(line, z0, z1, k, cls, wild=0., turn=0.):
+        """a side: the outline drawn along z; wild = how far the torn face wanders, metres"""
+        l = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]); zz = np.linspace(0, 1, k + 1); g = np.gradient(line, axis=0); g /= np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-9); nn = np.stack([-g[:, 1], g[:, 0]], 1); b = sum(map(len, P)); A = []
+        for j, v in enumerate(zz):
+            d = wild * (np.sin(l / max(l[-1], 1e-6) * 5 + v * 4 + turn) - .6) * np.sin(np.clip(l / max(l[-1], 1e-6), 0, 1) * math.pi); xy = line + nn * -np.abs(d)[:, None]; za = z0(xy); A.append(np.column_stack([xy, za + (z1(xy) - za) * v]))
+        A = np.stack(A); c = len(line); M = np.cross(np.gradient(A, axis=1), np.gradient(A, axis=0)); M /= np.maximum(np.linalg.norm(M, axis=2, keepdims=True), 1e-12); P.append(A.reshape(-1, 3)); N.append(M.reshape(-1, 3)); UV.append(np.column_stack([np.tile(l, k + 1), A[..., 2].ravel()])); E.append(np.full(A.shape[0] * c, float(cls))); i = (np.arange(k)[:, None] * c + np.arange(c - 1)).ravel() + b; I.append(np.stack([i, i + 1, i + c + 1, i, i + c + 1, i + c], 1).reshape(-1, 3))
+    lo, hi = (lambda p: -L / 2 + p[:, 0] * lean[0] + p[:, 1] * lean[1]), (lambda p: L / 2 + p[:, 0] * lean[2] + p[:, 1] * lean[3])
+    strip(arc, lo, hi, rows, 2)
+    if a < 180: strip(np.linspace(arc[-1], heart, m + 1), lo, hi, rows, 0, .007 * rough, q[2]); strip(np.linspace(heart, arc[0], m + 1), lo, hi, rows, 0, .007 * rough, q[3])
+    else: strip(np.linspace(arc[-1], arc[0], m + 1), lo, hi, rows, 0, .008 * rough, q[2])
+    skin = min(.0075, R * .08); wood = arc - (arc - heart) / np.linalg.norm(arc - heart, axis=1, keepdims=True) * skin * rough                                              # the bark shows as a dark rim round the end
+    for z, sg in ((lo, -1.), (hi, 1.)):
+        for ring, cls in (((wood, 1), (None, 2)) if rough else ((wood, 1),)):
+            b = sum(map(len, P)); xy = np.concatenate([wood, [heart]]) if ring is not None else np.concatenate([wood, arc]); P.append(np.column_stack([xy, z(xy)])); N.append(np.tile([0., 0., sg], (len(xy), 1))); UV.append(xy - heart if cls == 1 else xy); E.append(np.full(len(xy), float(cls))); i = np.arange(n - 1); f = np.stack([i, np.full(n - 1, n), i + 1], 1) if cls == 1 else np.concatenate([np.stack([i, i + 1, i + n + 1], 1), np.stack([i, i + n + 1, i + n], 1)]); I.append(f + b)
+    P, N, I = np.concatenate(P), np.concatenate(N), np.concatenate(I); g = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]); out = P[I].mean(1) * [1, 1, 0] - [0, R * .1 if a < 180 else R * .3, 0]; side = np.abs(g[:, 2]) < .5 * np.linalg.norm(g, axis=1); want = np.where(side[:, None], out, N[I[:, 0]]); bad = (g * want).sum(1) < 0; I[bad] = I[bad][:, ::-1]
+    G = np.zeros_like(P); g = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]])
+    for k in range(3): np.add.at(G, I[:, k], g)
+    N = np.where((N * G).sum(1)[:, None] < 0, -N, N); return P, N, np.concatenate(UV), I.ravel(), np.concatenate(E)
+def tri_grid(a, b, base=0, flip=False):
+    """two triangles for each cell of a grid of a rows and b columns"""
+    i = (np.arange(a - 1)[:, None] * b + np.arange(b - 1)).ravel() + base; q = np.stack([i, i + 1, i + b + 1, i, i + b + 1, i + b], 1).reshape(-1, 3); return q[:, ::-1] if flip else q
+def drape(s, lod, seed, pegs, off):
+    """cloth that hangs: a curtain gathered on its rod, or washing between two pegs (pegs: shirts and trousers by their size). Thin side z or x, y up"""
+    t = 0 if s[0] < s[2] else 2; W, H = s[2 - t], s[1]; r = np.random.default_rng(int(h01(seed, 3) * 1e6)); nu, nv = [(23, 9), (13, 5), (7, 3), (2, 2)][lod]; q = r.random(8) * 6.283; P, N, UV, I = [], [], [], []; b = 0
+    def piece(u0, u1, v0, v1, shift=lambda u, v: 0. * u, wide=1.):
+        nonlocal b
+        c = max(2, int(round(nu * abs(u1 - u0) / wide)) if lod < 2 else nu // 2 + 1); u, v = np.meshgrid(np.linspace(u0, u1, c), np.linspace(v0, v1, nv)); x = u + shift(u, v)
+        if pegs: d = 4 * u.clip(0, 1) * (1 - u.clip(0, 1)); y = .5 - v - .030 * d * (1 - v) + .012 * np.sin(u * 7 + q[0]) * v; x = .5 + (x - .5) * (1 - .05 * np.sin(v * 3.1)); z = (.10 * W * np.sin(u * 5.1 + q[1]) + .055 * W * np.sin(u * 11.3 + q[2] + v * 1.2)) * (.25 + .75 * v) + .05 * W * d * np.exp(-v * 5) * math.copysign(1, math.sin(q[3])) + .06 * H * v * v * math.sin(q[4])
+        else: k = max(3, round(W / .062)); w = u + .10 / k * np.sin(v * 2.2 + q[1] + u * 9); y = .5 - v + .004 * np.sin(u * 30); z = .017 * np.sin(w * k * 6.283 + q[2]) * (.75 + .5 * v) * (1 + .35 * np.sin(u * 8 + q[3])) + .006 * np.sin(u * 5 + v * 4 + q[4]); x = .5 + (x - .5) * (.94 + .07 * np.abs(v - .5))
+        G = np.stack([(x - .5) * W, y * H, z], -1) if t == 2 else np.stack([z, y * H, (x - .5) * W], -1); M = np.cross(np.gradient(G, axis=0), np.gradient(G, axis=1)); M /= np.maximum(np.linalg.norm(M, axis=2, keepdims=True), 1e-12)
+        for sg in (1, -1): P.append((G + M * sg * .0012).reshape(-1, 3)); N.append((M * sg).reshape(-1, 3)); UV.append(np.stack([u * W * 1.0, v * H], -1).reshape(-1, 2) + off); g = tri_grid(nv, c, b); a_ = P[-1][g - b]; g = g if np.cross(a_[0, 1] - a_[0, 0], a_[0, 2] - a_[0, 0]) @ N[-1][g[0, 0] - b] > 0 else g[:, ::-1]; I.append(g); b += len(P[-1])
+    if pegs and H > 1.9 * W and W > .25: piece(0, .5, 0, 1, lambda u, v: -(u * 2) * .10 * np.clip((v - .3) * 9, 0, 1) - .03 * v); piece(.5, 1, 0, 1, lambda u, v: (1 - (u - .5) * 2) * .10 * np.clip((v - .3) * 9, 0, 1) + .03 * v)      # trousers
+    elif pegs and .45 < W < .6 and H > .65: piece(.12, .88, 0, 1, lambda u, v: (u - .5) * .10 * v, .76); piece(.86, 1.12, .62, .99, lambda u, v: .10 * (v - .62), .5); piece(-.12, .14, .62, .99, lambda u, v: -.10 * (v - .62), .5)   # a shirt, hung by its hem: the short sleeves hang beside the shoulders
+    else: piece(0, 1, 0, 1)
+    P, N, UV, I = (np.concatenate(v) for v in (P, N, UV, I)); return P, N, UV, I.ravel(), np.zeros(len(P))
+def cushion(s, lod, seed, puff, off, r=None, wrinkle=.0):
+    """a stuffed or folded thing: a box with round edges whose wide faces swell"""
+    s = np.array(s, float); n = [7, 4, 2, 1][lod]; r = min(s.min() * .46, .055) if r is None else r; h = s / 2; q = np.random.default_rng(int(h01(seed, 3) * 1e6)).random(6) * 6.283; P, UV, I, A = [], [], [], []; thin = int(np.argmin(s)); b = 0
+    for a in range(3):
+        c, d = (a + 1) % 3, (a + 2) % 3
+        def line(k):                                                    # points close together where the edge bends
+            if lod > 1: return np.linspace(-h[k], h[k], n + 1)
+            e = np.array([0, .3, .65, 1.]) if lod == 0 else np.array([0, .6]); e = -h[k] + r * e; m = np.linspace(-h[k] + r, h[k] - r, max(2, n - 2 if s[k] > .25 else 3 if lod == 0 else 2)); return np.concatenate([e, m[1:-1] if lod == 0 else [], -e[::-1]])
+        U, V = np.meshgrid(line(c), line(d))
+        for sg in (-1, 1):
+            G = np.zeros(U.shape + (3,)); G[..., a] = sg * h[a]; G[..., c] = U; G[..., d] = V; core = np.clip(G, -(h - r), h - r); D = G - core; l = np.linalg.norm(D, axis=2, keepdims=True); G = core + D / np.maximum(l, 1e-9) * r
+            e = (1 - np.abs(U / h[c]) ** 4) * (1 - np.abs(V / h[d]) ** 4); G[..., a] += sg * e * puff * (1 if a == thin else .45) * s[thin]; w = np.sin(G @ [17., 11, 13] + q[0]) + np.sin(G @ [-9., 21, 15] + q[1]); G += D / np.maximum(l, 1e-9) * (w * wrinkle)[..., None]
+            g = tri_grid(*U.shape, b); k = G.reshape(-1, 3); m = np.cross(k[g[:, 1] - b] - k[g[:, 0] - b], k[g[:, 2] - b] - k[g[:, 0] - b])[:, a].sum() * sg < 0; I.append(g[:, ::-1] if m else g); P.append(k); UV.append(np.stack([U.ravel(), V.ravel()], 1) + a * .37); A.append(np.full(len(k), a)); b += len(k)
+    P, UV, I = np.concatenate(P), np.concatenate(UV), np.concatenate(I); key = np.unique(np.round(P, 5), axis=0, return_inverse=True)[1].ravel(); F = np.zeros((key.max() + 1, 3)); g = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]])
+    for k in range(3): np.add.at(F, key[I[:, k]], g)
+    N = F[key]; N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12); return P, N, UV + off, I.ravel(), np.zeros(len(P)), np.concatenate(A)
+def haybale(s, lod, seed, off):
+    """a small square bale: pressed in slices across its length, tied twice, the ties bite in; loose stalks stand off its edges"""
+    s = np.array(s, float); ax = int(np.argmax(s)); P, N, UV, I, E, A = cushion(s, lod, seed, .05, off, r=min(s.min() * .16, .05), wrinkle=.004 if lod == 0 else 0); L = s[ax]; v = P[:, ax] / L; r = np.random.default_rng(int(h01(seed, 3) * 1e6))
+    if lod < 2:
+        w = [i for i in range(3) if i != ax]; bite = sum(np.exp(-((v - k) / .035) ** 2) for k in (-.21, .21)); P[:, w] *= (1 - .045 * bite + .012 * np.sin(v * 60 + seed_num(seed)))[:, None]; N[:, ax] += .5 * np.sin(v * 60 + 1.5 + seed_num(seed)) * .4; N /= np.linalg.norm(N, axis=1, keepdims=True)
+    o = [i for i in range(3) if i != ax]; uv = np.stack([P[:, ax], np.where(A == o[0], P[:, o[1]], P[:, o[0]])], 1); end = A == ax; uv[end] = P[end][:, o]; uv = uv + off + A[:, None] * .31        # the slices lie across, so the stalks run across the length
+    if lod < 2:                                                         # end = 1: cards with single stalks round the edges
+        c = []; k = 0
+        for _ in range(12 if lod == 0 else 5):
+            f = int(r.integers(3)); p = (r.random(3) - .5) * s; p[f] = math.copysign(s[f] / 2, r.random() - .5); g = o[int(r.integers(2))] if f == ax else ax if r.random() < .3 else f; p[g] = math.copysign(s[g] / 2, r.random() - .5); n = np.sign(p) * (np.abs(p) > s * .47); n = n / max(np.linalg.norm(n), 1e-6); d = r.normal(size=3); d -= n * (d @ n); d /= np.linalg.norm(d); e = np.cross(n, d); a, h = .045 + .045 * r.random(), .035 + .035 * r.random(); up = n * .75 + e * r.normal() * .7; q0 = p - n * .02; u0 = .12 + .55 * r.random(2)
+            for sg in (1, -1): c.append((np.array([q0 - d * a, q0 + d * a, q0 + d * a + up * h, q0 - d * a + up * h]), np.tile(n, (4, 1)), np.array([[-.06, .5], [.36, .5], [.36, .0], [-.06, .0]]) + [u0[0], 0], np.array([0, 1, 2, 0, 2, 3])[::sg]))
+        b = len(P); P = np.concatenate([P] + [x[0] for x in c]); N = np.concatenate([N] + [x[1] for x in c]); uv = np.concatenate([uv] + [x[2] for x in c]); I = np.concatenate([I] + [x[3] + b + 4 * i for i, x in enumerate(c)]); E = np.concatenate([E, np.ones(len(P) - b)])
+    return P, N, uv, I, E
+def roundbale(p, lod, seed, off):
+    """one of the four slices of a rolled bale: stalks run round it, the outer faces show the roll; it lies on the ground and is flat there"""
+    s = p[6:9]; h, r = min(s), max(s) / 2; seg = [44, 22, 12, 8][lod]; R = rotm(p[9:13]); y = np.array([0, 1., 0]); ends = [sg for sg in (-1, 1) if sg * (R @ y)[0] * p[3] > 0 and abs(p[3]) > .4]; t = np.arange(seg + 1) / seg * 2 * math.pi; c, k = np.cos(t), np.sin(t); down = R.T @ [0, -1, 0]; P, N, UV, I = [], [], [], []; b = 0; q = h01(p[-2][0], 5) * 6
+    def sag(X): d = X @ down; m = r * .955; X = X - np.outer(np.maximum(d - m, 0) * .85, down); return X * (1 + .010 * np.sin(np.arctan2(X[:, 2], X[:, 0]) * 3 + q) + .006 * np.sin(np.arctan2(X[:, 2], X[:, 0]) * 11 + X[:, 1] * 30))[:, None] ** [1, 0, 1]
+    ys = np.linspace(-h / 2, h / 2, [4, 2, 2, 2][lod]); rr = np.full(len(ys), r); e = .07
+    if ends: j = -1 if ends[0] > 0 else 0; ys = np.insert(ys, len(ys) if j else 0, ends[0] * h / 2); w = len(ys); rr = np.full(w, r); rr[j] = r - e; ys[j - 1 if j else 1] = ends[0] * (h / 2 - e)
+    G = np.stack([np.outer(rr, c), np.repeat(ys[:, None], seg + 1, 1), np.outer(rr, k)], -1); n = np.stack([np.tile(c, (len(ys), 1)), np.zeros((len(ys), seg + 1)), np.tile(k, (len(ys), 1))], -1)
+    if ends: n[-1 if ends[0] > 0 else 0, :, 1] = ends[0] * 1.
+    n /= np.linalg.norm(n, axis=2, keepdims=True); P.append(sag(G.reshape(-1, 3))); N.append(n.reshape(-1, 3)); UV.append(np.stack([np.repeat(ys[:, None], seg + 1, 1).ravel() + p[3], np.tile(t / 6.2832 * round(6.2832 * r / .5) * .5, len(ys))], 1)); I.append(tri_grid(len(ys), seg + 1)); b = len(P[0])
+    for sg in (-1, 1):                                                  # no slice is as thick as its neighbour: without a shoulder one looked through the joint into an empty bale
+        if sg in ends: continue
+        g = np.concatenate([np.stack([c * v, np.full(seg + 1, sg * h / 2), k * v], 1) for v in (r, r - .06)]); m = np.tile([0., sg, 0.], (len(g), 1)); P.append(sag(g)); N.append(m); UV.append(np.stack([np.repeat([r, r - .06], seg + 1), np.tile(t / 6.2832 * round(6.2832 * r / .5) * .5, 2)], 1)); I.append(tri_grid(2, seg + 1, b)); b += len(g)
+    for sg in ends:                                                     # rings of the roll: each a strip of its own, so that the stalks follow the round
+        rings = [np.linspace(r - e, .003, m + 1) for m in ([9, 5, 2, 1][lod],)][0]
+        for a in range(len(rings) - 1):
+            r0, r1 = rings[a], rings[a + 1]; rep = max(1, round(6.2832 * (r0 + r1) / 2 / .5)); z = [sg * (h / 2 + (.016 if lod < 2 else 0) * math.sin((v if v > .03 else 0) * 41 + q) * (v < r - e - .01)) for v in (r0, r1)]; g = np.concatenate([np.stack([c * v, np.full(seg + 1, zz), k * v], 1) for v, zz in ((r0, z[0]), (r1, z[1]))]); m = np.tile([0., sg, 0.], (len(g), 1)); tilt = .13 * math.cos(r0 * 41 + q) + .05 * math.sin(r0 * 97 + q); m[:, 0] = -np.tile(c, 2) * tilt * sg; m[:, 2] = -np.tile(k, 2) * tilt * sg; m /= np.linalg.norm(m, axis=1, keepdims=True); P.append(sag(g)); N.append(m); UV.append(np.stack([np.repeat([r0, r1], seg + 1) + a * .137, np.tile(t / 6.2832 * rep * .5, 2)], 1)); I.append(tri_grid(2, seg + 1, b)); b += len(g)
+    P, N, UV, I = (np.concatenate(v) for v in (P, N, UV, I)); g = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]); bad = (g * N[I].mean(1)).sum(1) < 0; I[bad] = I[bad][:, ::-1]; return P, N, UV + off, I.ravel(), np.zeros(len(P))
+def litter(s, lod, seed):
+    """straw that fell from the loft: several drawn tufts over each other, each turned its own way, thin at the edge and a little off the floor in the middle"""
+    r = np.random.default_rng(int(h01(seed, 3) * 1e6)); a = int(np.argmin(s)); o = [i for i in range(3) if i != a]; P, N, UV, I = [], [], [], []; k = [5, 4, 2, 1][lod]; m = [4, 3, 2, 2][lod]; big = max(s[o[0]], s[o[1]])
+    for j in range(k):
+        w = big * (1.25 if j == 0 else .55 + .45 * r.random()); at = (r.random(2) - .5) * [s[o[0]] * .8, s[o[1]] * .8] * (j > 0); t = r.random() * 6.283; u, v = np.meshgrid(np.linspace(-.5, .5, m), np.linspace(-.5, .5, m)); x, z = u.ravel() * w, v.ravel() * w; d = np.clip(1 - np.hypot(u, v).ravel() * 2, 0, 1); G = np.zeros((m * m, 3)); G[:, o[0]] = at[0] + x * math.cos(t) - z * math.sin(t); G[:, o[1]] = at[1] + x * math.sin(t) + z * math.cos(t); G[:, a] = -s[a] / 2 + .003 + .0035 * j + d * (.010 + .022 * r.random()) * (m > 2)
+        n = np.zeros((m * m, 3)); n[:, a] = 1; n[:, o[0]] = G[:, o[0]] * .5; n /= np.linalg.norm(n, axis=1, keepdims=True); g = tri_grid(m, m); q = G[g[0]]; g = g if np.cross(q[1] - q[0], q[2] - q[0])[a] > 0 else g[:, ::-1]; I.append(g + j * m * m); P.append(G); N.append(n); UV.append(np.stack([u.ravel() + .5, v.ravel() + .5], 1))
+    P, N, UV, I = (np.concatenate(v) for v in (P, N, UV, I)); return P, N, UV, I.ravel(), np.zeros(len(P))
+def seed_num(seed): return h01(seed, 9) * 6.283
 def ribbed(s, lod, off):
     """tin roof sheet: thinnest side is its normal, ribs run along the longest"""
     s = list(s); t = int(np.argmin(s)); l = int(np.argmax([v if i != t else -1 for i, v in enumerate(s)])); w = 3 - t - l; n = max(1, int(round(s[w] / .076))) if lod == 0 else 0
@@ -149,14 +242,26 @@ def shape_of(p, tags, lod, seed):
     if lod == 2 and ('deep' in tags and big < 1.2 or big < .16 or mid < .03 and big < .6): return None
     if lod == 3 and ('in' in tags or 'deep' in tags or big < .5 or mid < .07): return None
     ax = axis_of(kind, s)
+    if mat == 'hay' and min(s) <= .07 and kind == 'bag': return litter(s, lod, seed)
     if fam in ('box', 'sheet'):
+        q = p[9:13]; cloth_ = mat in ('cloth', 'wool', 'canvas', 'leather', 'burlap'); up = abs(1 - 2 * (q[0] ** 2 + q[2] ** 2)) > .97
+        if fam == 'sheet' and cloth_ and 'ribbed' in tags and up and s[1] > .3 and min(s[0], s[2]) < .02: return drape(s, lod, seed, 'in' not in tags, off)
+        if fam == 'sheet' and cloth_ and up and .3 < s[1] < .5 and min(s[0], s[2]) < .02: return drape(s, lod, seed, True, off)           # a towel on a string
+        if fam == 'sheet' and mat == 'wool' and s[1] < .03 and .5 < min(s[0], s[2]) and max(s) < 2: return cushion([s[0], .045, s[2]], lod, seed, .5, off, r=.02, wrinkle=.004 if lod == 0 else 0)[:5]      # a blanket on a bunk
+        if fam == 'box' and cloth_ and min(s) > .025 and kind != 'plank': return cushion([v + .035 * (min(s) > .1 and v > min(s)) for v in s], lod, seed, .16 if min(s) > .06 else .05, off, wrinkle=.0022 if lod == 0 else 0)[:5]
+        if mat == 'hay' and min(s) > .2: return haybale(s, lod, seed, off)
+        if (p[-2] in ROOMOF or mat == 'brick') and 'plaster' in HAVE and 'brick' in HAVE: a = int(np.argmin(s)); return box([v + (.006 if i != a or mat == 'brick' and v < .5 else 0) for i, v in enumerate(s)] if mat != 'brick' else s, 0, off=off)   # no groove round every plate
         if fam == 'sheet' and 'ribbed' in tags: return ribbed(s, lod, off)
         if lod >= 2 and any(t in tags for t in ('far+', 'far-', 'far2')):
-            t = int(np.argmin(s)); return box(s, 0 if big <= .05 else bevel(p, seed), [(t, 1)] if 'far+' in tags else [(t, -1)] if 'far-' in tags else [(t, 1), (t, -1)], off, edges=False)
+            t = int(np.argmin(s)); closed = kind == 'plank' and mat == 'wood' and ('skin' in tags or 'leaf' in tags)
+            if closed: m = [a for a in range(3) if a != t and a != int(np.argmax(s))][0]; s = list(s); s[m] += .012; s[int(np.argmax(s))] += .004      # the cracks between the boards of a wall are a tenth of a pixel wide out there: open or shut from picture to picture, the whole wall flickered
+            return box(s, 0 if big <= .05 or closed else bevel(p, seed), [(t, 1)] if 'far+' in tags else [(t, -1)] if 'far-' in tags else [(t, 1), (t, -1)], off, edges=False)
         return box(s, bevel(p, seed) if big > .05 else 0, off=off, edges=lod == 0)
     if fam == 'wedge': return wedge(s, off)
+    if fam == 'split': return billet(int(kind[5:]), s, lod, seed)
     if fam in ('rock', 'bag'): return rock(s, (0 if big > .75 and fam == 'rock' or big > .3 and fam == 'bag' else 1) + lod, int(h01(seed, 3) * 1e6), off, fam == 'bag')
     if fam == 'ball': D, I = ico(max(0, (2 if big > .06 else 1) - lod)); P, D, uv, I = cubed(D * np.array(s) / 2, D, I, off); return P, D, uv, I, np.zeros(len(P))
+    if kind == 'cylinder' and mat == 'hay' and max(s) > 1: return roundbale(p, lod, seed, off)   # in the frame of the part already: its short side is y
     c = along(ax, s); r, h = (c[0] + c[2]) / 4, c[1]; seg = [12 if r < .05 else 18 if r < .2 else 28, 7 if r < .05 else 12, 5 if r < .1 else 8, 4 if r < .1 else 6][lod]; seg = max(3, min(seg, 6)) if r < .008 else seg
     if fam == 'can': g = lathe(CAN if lod < 2 else [(0, -.5), (1, -.5), (1, .5), (0, .5)], seg, h, r, off)
     elif fam == 'wheel':
@@ -165,7 +270,7 @@ def shape_of(p, tags, lod, seed):
     elif fam == 'bottle': g = lathe(BOTTLE if lod < 2 else [(0, -.5), (1, -.5), (1, .15), (.35, .3), (.35, .5), (0, .5)], min(seg, 14), h, r, off)
     elif fam == 'bucket': g = lathe(BUCKET, seg, h, r, off)
     elif fam == 'cone': g = lathe([(0, -.5), (1, -.5), (.03, .5), (0, .5)], seg, h, r, off)
-    elif fam == 'ring': n = 8 if lod == 0 else 4; a = -np.arange(n + 1) / n * 2 * np.pi; t = min(.45, h / max(r, 1e-3) / 2); g = lathe([(1 - t + t * math.cos(q), .5 * math.sin(q)) for q in a][::-1], max(seg, 8), h, r, off)
+    elif fam == 'ring': seg = seg * 2 if lod == 0 and r > .3 else seg; n = 8 if lod == 0 else 4; a = -np.arange(n + 1) / n * 2 * np.pi; t = min(.45, h / max(r, 1e-3) / 2); g = lathe([(1 - t + t * math.cos(q), .5 * math.sin(q)) for q in a][::-1], max(seg, 8), h, r, off)
     elif fam == 'log':
         rows = [5, 3, 1, 1][lod]; pr = [(0, -.5)] + [(1, -.5 + k / rows) for k in range(rows + 1)] + [(0, .5)]; P, N, UV, I, E = lathe(pr, seg, h, r, off, cap=(0, len(pr) - 2)); u = P[:, 1] / max(h, 1e-6); a = np.arctan2(P[:, 2], P[:, 0]); q = h01(seed, 4) * 30
         k = 1 + .035 * np.sin(a * 2 + q) + .025 * np.sin(a * 5 + q * .3 + u * 3) - (.22 * (u + .5) if kind == 'stick' else .03 * u); P[:, 0] *= k; P[:, 2] *= k; b = min(h * .03, r * 2) if kind == 'stick' else h * .006; P[:, 0] += np.sin(u * 2.6 * (2.5 if kind == 'stick' else 1) + q) * b; P[:, 2] += np.cos(u * 2.1 * (2.5 if kind == 'stick' else 1) + q * 1.7) * b; g = (P, N, UV, I, E)
@@ -173,9 +278,9 @@ def shape_of(p, tags, lod, seed):
     P, N, UV, I, E = g; return swap(ax, P), swap(ax, N), UV, I, E
 
 # ---------------------------------------------------------------- fresh scans in true scale (assets/surface, made by tools/export/surfaces.py): metres per tile; without them the old pictures of assets/matter serve
-INPUTS = ['assets/matter/*.webp', 'assets/surface/*.webp']; FRESH = {'boards': 1.903, 'boardsin': 2.096, 'pine': 1.913, 'oldwood': .5, 'plywood': .5, 'galv': 1.1, 'rust': 2.2, 'granite': 1.8, 'concrete': 2.2, 'steelpaint': 1., 'plaster': 2., 'shingle': 1.4}; HAVE = set()
+INPUTS = ['assets/matter/*.webp', 'assets/surface/*.webp']; FRESH = {'boards': 1.903, 'boardsin': 2.096, 'pine': 1.913, 'oldwood': .5, 'plywood': .5, 'galv': 1.1, 'rust': 2.2, 'granite': 1.8, 'concrete': 2.2, 'steelpaint': 1., 'plaster': 2., 'shingle': 1.4, 'brick': 1., 'paper': 1.06, 'linen': .27, 'plaid': .40, 'gingham': .28}; HAVE = set()
 BORDER = {'boards': [0, 323, 557, 880, 1030, 1195, 1517, 1677, 1826, 2048], 'boardsin': [0, 205, 425, 648, 942, 1169, 1379, 1610, 1829, 2048], 'pine': [0, 158, 315, 473, 630, 788, 945, 1103, 1260, 1418, 1575, 1733, 1890, 2048]}   # real boards side by side in one picture
-FINE = {'boards': ('oldwood', .16), 'boardsin': ('oldwood', .20), 'pine': ('oldwood', .24), 'oldwood': ('oldwood', .16), 'plywood': ('oldwood', .20), 'galv': ('tin', .30), 'rust': ('rust', .20), 'granite': ('rock', .40), 'concrete': ('concrete', .30), 'steelpaint': ('oldpaint', .16), 'shingle': ('asphalt', .30), 'plaster': ('concrete', .30)}   # grain close by, metres of its tile
+FINE = {'boards': ('oldwood', .16), 'boardsin': ('oldwood', .20), 'pine': ('oldwood', .24), 'oldwood': ('oldwood', .16), 'plywood': ('oldwood', .20), 'galv': ('tin', .30), 'rust': ('rust', .20), 'granite': ('rock', .40), 'concrete': ('concrete', .30), 'steelpaint': ('tin', .30), 'shingle': ('asphalt', .30), 'plaster': ('concrete', .30), 'brick': ('rock', .30), 'paper': ('concrete', .30)}   # grain close by, metres of its tile
 def have(assets): HAVE.clear(); HAVE.update(k for k in [*FRESH, 'rustskin'] if os.path.exists(f'{assets}/surface/{k}' + ('_c.webp' if k != 'rustskin' else '.webp'))); return HAVE
 def board_uv(P, N, uv, s, seed, name):
     """every board of a wall is cut from one of the real boards in the picture, at a place of its own along it; what is wider is laid a little larger, and what is much wider shows several boards joined"""
@@ -195,13 +300,15 @@ def lin(c):
     if isinstance(c, str): v = np.array([int(c[i:i + 2], 16) for i in (1, 3, 5)]) / 255; return np.where(v < .04045, v / 12.92, ((v + .055) / 1.055) ** 2.4)
     return np.array(c, float)
 MEAN = {'woodpaint': .50, 'steel': .615, 'smooth': .80, 'cloth': .62, 'leather': .60, 'steelpaint': .72}; TABLE = {}; ORDER = []
-F_CUT, F_TWO, F_GLASS, F_GLOW, F_BUILT = 1, 2, 64, 128, 2048   # built: shaders/farm_weather.hlsli, field wrap = its kind
+ROOMS, ROOMOF = {}, {}   # rooms of a house in its own frame; part -> (room, side it looks to)
+F_CUT, F_TWO, F_CLOTH, F_GLASS, F_GLOW, F_BUILT = 1, 2, 32, 64, 128, 2048   # built: shaders/farm_weather.hlsli, field wrap = its kind
 GRAIN = {'oldwood': ('g_oldwood', 3.9), 'pine': ('g_oldwood', 5.), 'plywood': ('g_oldwood', 4.4), 'endgrain': ('g_oldwood', 2.1), 'bark': ('g_bark', 4.5), 'galv': ('g_tin', 5.3), 'rust': ('g_rust', 4.), 'granite': ('g_rock', 2.75), 'concrete': ('g_concrete', 4.), 'steel': ('g_tin', 3.), 'brick': ('g_rock', 1.3)}   # close up: grain.pack of COOK
 def material(name, color, normal, surf, tint=(1, 1, 1), rough=1., metal=1., flags=0, glow='', power=0., bump=1., scale=1., spec=1., cut=.5, detail='', kind=0):
     grain = 8.; l = color[5:-2]
-    if l in HAVE:                                                      # fresh: spec = metres per tile (the shader wants true metres); paint, rust: detail = what lies on top, glow (without power) = the grain
+    if l in HAVE and l in FINE and kind:                               # fresh: spec = metres per tile (the shader wants true metres); paint, rust: detail = what lies on top, glow (without power) = the grain
         if l in BORDER: bump *= .55                                    # in low sun along the wall the full relief of the scan looked like cast plaster
-        fine, m = FINE[l]; spec, grain = FRESH[l], FRESH[l] / m; skin = 'farm/paint_d' if kind == 1 else 'farm/rustskin' if kind in (3, 4, 8, 9) and 'rustskin' in HAVE else ''
+        fine, m = FINE[l]; spec, grain = FRESH[l] + .002 * (FRESH[l] == 1), FRESH[l] / m;   # exactly 1 would mean "not a scan" to the shader
+        skin = 'farm/paint_d' if kind == 1 else 'farm/rustskin' if kind in (3, 4, 8, 9) and 'rustskin' in HAVE else ''
         if skin: detail, glow = skin, 'detail/g_' + fine
         else: detail = 'detail/g_' + fine
     elif not detail and color[5:-2] in GRAIN: detail, grain = 'detail/' + GRAIN[color[5:-2]][0], GRAIN[color[5:-2]][1]
@@ -240,15 +347,25 @@ def surface(p, look, end, lod=0):
         c = col if col is not None else np.array([.1, 1, .3]); c = c / max(c.max(), 1e-3); k = 'red' if c[0] > .8 and c[1] < .4 else 'amber' if c[0] > .8 else 'blue' if c[2] > .8 and c[0] < .5 else 'green' if c[1] > .7 else 'white'; return material('led-' + k, 'farm/smooth_c', '', '', c * .5, .4, 0, F_GLOW, 'farm/led_' + k, 400. if 'beacon' in tags else 60.), 1, 1.
     if mat == 'glass':
         if col is not None: q, a = quant(np.minimum(col, 1)); return material('bottle-%02x%02x%02x' % tuple(int(v * 255) for v in q), 'farm/smooth_c', 'farm/smooth_n', 'farm/glass_s', q * .8, .1, 0), 1, a
-        return material('pane', 'farm/pane_c', 'farm/pane_n', 'farm/glass_s', (.8, .9, .88), .06, 0, F_GLASS | F_TWO, bump=.4), 1.1, 1.
-    if mat == 'hay' and min(p[6:9]) <= .07 and 'bale' not in tags: return material('chaff', 'farm/chaff_c', '', '', (1, 1, 1), 1, 0, F_CUT, cut=.4), .55, vary    # what fell from the loft: loose stalks with the boards between them, not a mat
-    out = 'in' not in tags and 'dry' not in tags; K = 2 if out else 6; end = end and sorted(p[6:9])[1] < .42 or end and mat == 'greenwood'
-    if mat in ('wood', 'pine', 'greenwood', 'plywood') and end: k = 'logend' if mat == 'greenwood' else 'endgrain'; return material(k + ('' if out else '-in'), *T('endgrain'), rough=1, metal=0, kind=0 if mat == 'greenwood' else K), .34, vary * (.6 if mat == 'wood' else 1)
+        return material('pane', 'farm/pane_c', 'farm/pane_n', 'farm/glass_s', (.8, .9, .88), .06, 0, F_GLASS | F_TWO, bump=.07), 1.1, 1.   # old glass bends the sky a little; at .4 it looked like crumpled foil
+    if mat == 'hay' and min(p[6:9]) <= .07 and p[0] == 'bag' or mat == 'hay' and end and min(p[6:9]) > .2: return material('straw', 'farm/straw_c', '', '', (.94, .88, .82), 1, 0, F_CUT, cut=.35), 1., vary    # what fell from the loft: loose stalks with the boards between them, not a mat
+    out = 'in' not in tags and 'dry' not in tags; K = 2 if out else 6; end = end if FAMILY[p[0]] == 'split' else end and sorted(p[6:9])[1] < .42 or end and mat == 'greenwood'
+    if mat in ('wood', 'pine', 'greenwood', 'plywood') and end and FAMILY[p[0]] != 'split': k = 'logend' if mat == 'greenwood' else 'endgrain'; return material(k + ('' if out else '-in'), *T('endgrain'), rough=1, metal=0, kind=0 if mat == 'greenwood' else K), .34, vary * (.6 if mat == 'wood' else 1)
     boxy = FAMILY[p[0]] == 'box'
+    if FAMILY[p[0]] == 'split':                                        # firewood: bark, torn sides and sawn ends of three kinds of tree, of this year and of the year before
+        k = 0 if mat == 'greenwood' else 1 if mat == 'pine' else 2; old = h01(seed, 24) < .45; vary *= .80 + .28 * h01(seed, 25); w = '-in' if not out else ''
+        if end == 2: return material(('bark', 'bark-pale', 'bark-dark')[k] + w, *T('bark'), ((1, 1, 1), (.95, .90, .84), (.66, .60, .56))[k], rough=1, metal=0), .9, vary
+        if end == 1: c = ((1, .93, .84), (1, .86, .68), (.92, .72, .55))[k]; return material('split-end%d%s%s' % (k, 'old' if old else '', w), *T('endgrain'), np.array(c) * (1 if not old else .74) * (1 if not old else (.86, .95, 1.06)), rough=1, metal=0, bump=1.3), .36, vary
+        return material('split-side%d%s' % (k, w), *T('oldwood'), ((1, .86, .68), (1, .80, .56), (.86, .66, .50))[k], rough=1, metal=0, kind=0), FRESH['oldwood'] if 'oldwood' in HAVE else .62, min(1., vary * 1.15)
     if mat == 'wood' and 'boards' in HAVE and 'boardsin' in HAVE: l = ('boards' if out or col is not None else 'boardsin') if boxy else 'oldwood'; tile = FRESH[l]
     if mat in ('pine', 'plywood') and mat in HAVE: l = mat if mat == 'plywood' or boxy else 'oldwood'; tile = FRESH[l]
     if mat in ('wood', 'pine', 'plywood') and col is not None:
         q, a = quant(col); w = l if l in HAVE else 'oldwood'; return material('paintwood-%s%02x%02x%02x' % (w[:2], *(int(v * 255) for v in q)), *T(w), q, rough=1, metal=0, detail='farm/paint_d', kind=1), tile if mat == 'wood' or l in HAVE else .62, a * (.86 + .11 * field(p[3:6], 2.2) + .03 * h01(seed, 7))
+    if (p[-2]) in ROOMOF and 'plaster' in HAVE:                       # inside a house: lime on the ceilings, paper on the walls of the good rooms, cream paint in the kitchen
+        id, up = ROOMOF[p[-2]]; v = .93 + .05 * h01(id)
+        if up: return material('ceiling', *T('plaster'), (.97, 1., 1.), rough=1, metal=0, bump=.35, kind=6), FRESH['plaster'], v
+        if id in PAPERS and 'paper' in HAVE: return material('paper-' + id, *T('paper'), PAPERS[id], rough=1, metal=0, bump=.5, kind=6), FRESH['paper'], v
+        return material('wall-kit' if id == 'kitchen' else 'wall-in', *T('plaster'), (1., .93, .74) if id == 'kitchen' else (.95, .97, .90), rough=1, metal=0, bump=.35, kind=6), FRESH['plaster'], v
     if mat == 'concrete' and (rust or 0) > .5 and col is not None: q, a = quant(np.minimum(col, 1.)); w = 'plaster' if 'plaster' in HAVE else 'smooth'; return material('plaster-%02x%02x%02x' % tuple(int(v * 255) for v in q), *T(w), np.minimum(1, q / (.6 if w == 'plaster' else .80)), rough=1 if w == 'plaster' else 1.7, metal=0, bump=.35 if w == 'plaster' else 1.), FRESH.get(w, 1.4), a * vary   # inside walls
     if mat == 'iron' and (rust or 0) > .55 and col is None: return material('rust', *T('rust'), rough=1, metal=0), FRESH['rust'] if 'rust' in HAVE else tile, vary
     if mat in ('sheetmetal', 'iron') and (col is None or mat == 'sheetmetal' and max(col) > .3): return material(('zinc' if mat == 'sheetmetal' else 'iron') + ('-far' if far else ''), *T('galv'), (.6, .6, .6) if mat == 'sheetmetal' else (.35, .34, .33), rough=1, metal=.55, kind=8 if far else 3), FRESH['galv'] if 'galv' in HAVE else tile, vary
@@ -256,7 +373,7 @@ def surface(p, look, end, lod=0):
         kk = K if l in ('oldwood', 'pine', 'plywood') else 5 if l in ('brick', 'granite', 'concrete') else 7 if mat == 'tar' else 0; sx = '-in' if kk == 6 else ''
         if mat == 'tar' and 'shingle' in HAVE: l = 'shingle'
         tile = FRESH[l] if l in HAVE else tile
-        if col is None: return material((l if mat != 'tar' else 'tar') + sx, *T(l), {'tar': (.8, .85, .95) if l != 'shingle' else (1, 1, 1), 'hay': (.68, .68, .68), 'plywood': (.7, .7, .7), 'pine': (.76, .92, 1) if l in HAVE else (1, 1, 1)}.get(mat, (1, 1, 1)), rough=1, metal=1 if l in ('galv',) else 0, kind=kk), tile, vary
+        if col is None: return material((l if mat != 'tar' else 'tar') + sx, *T(l), {'tar': (.8, .85, .95) if l != 'shingle' else (1, 1, 1), 'hay': (.63, .595, .63), 'plywood': (.7, .7, .7), 'pine': (.76, .92, 1) if l in HAVE else (1, 1, 1)}.get(mat, (1, 1, 1)), rough=1, metal=1 if l in ('galv',) else 0, kind=kk), tile, vary
         own = {'rust': .16, 'granite': .23, 'concrete': .30, 'soil': .115, 'galv': .41, 'burlap': .278, 'brick': .267, 'hay': .417, 'bark': .12, 'shingle': .102}.get(l, .3)
         if mat in ('stone', 'concrete'): l, own = 'concrete' if mat == 'concrete' or max(col) > .3 else 'granite', .30 if mat == 'concrete' or max(col) > .3 else .23
         q, a = quant(col); return material('%s-%02x%02x%02x' % ((l,) + tuple(int(v * 255) for v in q)) + sx, *T(l), np.minimum(1, q / own), rough=1, metal=0, kind=kk, bump=.7 if l == 'concrete' else 1.), tile, a * vary
@@ -266,7 +383,44 @@ def surface(p, look, end, lod=0):
     elif not isinstance(look[0], str) and mat in ('plastic', 'electronics', 'battery'): col = col * {'plastic': .078, 'electronics': .2, 'battery': .12}[mat]   # these lists are shares of the stuff's own colour
     if mat in ('steel', 'aluminium', 'iron', 'copper', 'painted', 'sheetmetal'):
         bare = mat in ('steel', 'aluminium', 'copper') and not look[0]; q, a = quant(np.minimum(col, 1.)); w = 'steelpaint' if 'steelpaint' in HAVE else 'steel'; tile = FRESH[w] if w in HAVE else tile; own = .72 if w in HAVE else own; return material('steel-%02x%02x%02x%s' % (tuple(int(v * 255) for v in q) + ('m' if bare else '-far' if far else '',)), *T(w), q if not bare else np.minimum(1, q / own), rough=1, metal=.9 if bare else 0, detail='' if bare else 'farm/paint_d', kind=(9 if far else 4) if not bare else 0), tile, a
+    if mat == 'paper' and min(p[6:9]) < .008 and sorted(p[6:9])[1] > .15 and FAMILY[p[0]] in ('box', 'sheet'): return material('sheets', 'farm/sheets_c', '', '', (1, 1, 1), 1, 0, spec=.5), 1., vary   # a map, a list, a plan
+    if mat == 'wool' and p[7] < .015 and p[8] > 3 * p[6] and p[6] > .5: return material('rug', 'farm/rug_c', '', '', (1, 1, 1), 1, 0, F_CUT | F_CLOTH, cut=.4, spec=.6), 1., vary   # the runner in the hall
+    if mat in ('cloth', 'wool') and 'linen' in HAVE:                   # woven: one plain weave in every colour, two with a pattern for what is worn or hangs in the kitchen
+        hung = FAMILY[p[0]] == 'sheet' and 'ribbed' in tags; room = kitchen(p) if hung and 'in' in tags else 0; w = 'gingham' if room else 'plaid' if hung and 'in' not in tags and .45 < min(p[6], 9) < .6 and p[7] < .75 else 'linen'; q, a = quant(np.minimum(col, 1.)); q = np.minimum(1, q / .60) if w == 'linen' else np.array([1, .95, .84]) if room else np.array([[1, 1, 1], [1, .62, .5]][int(h01(seed, 8) * 2)], float)
+        return material('%s-%02x%02x%02x%s' % ((w,) + tuple(int(v * 255) for v in q) + ('t' if hung else '',)), *T(w), q, rough=1, metal=0, flags=F_CLOTH, spec=.8 if mat == 'wool' else .45), FRESH[w] * (1 if mat == 'cloth' else 1.6), (a if w == 'linen' else 1.) * vary
     q, a = quant(np.minimum(col, 1.)); return material('%s-%02x%02x%02x' % ((l,) + tuple(int(v * 255) for v in q)), *T(l), np.minimum(1, q / own), rough=2.2 if mat == 'plastic' else 1, metal=0), tile, a
+def kitchen(p): return p[-2][0] == 'house' and p[4] < 2.6 and p[3] < -1.1 or p[-2][0] == 'ell'
+PAPERS = {'parlor': (1, .95, .86), 'hall': (.86, .95, .84), 'landing': (.86, .95, .84), 'bed1': (.84, .92, 1.), 'bed2': (1, .88, .80)}
+SEAMLESS = ('plaster', 'paper', 'brick')   # their pictures run on over the whole wall
+def wall_uv(P, N): a = np.abs(N).argmax(1); return np.where((a == 1)[:, None], P[:, [0, 2]], np.stack([np.where(a == 0, P[:, 2], P[:, 0]), -P[:, 1]], 1))
+def rooms_of(doc):
+    """which plate of plaster belongs to which room"""
+    ROOMS.clear(); ROOMOF.clear(); th = {t['id']: t for t in doc['things']}
+    for r in doc['plan']['rooms']:
+        t = th[r['of']]; c, s = math.cos(t['yaw']), math.sin(t['yaw']); dx, dz = r['x'] - t['x'], r['z'] - t['z']; ROOMS.setdefault(t['bp'], []).append((r['id'], dx * c - dz * s, dx * s + dz * c, r['hx'], r['hz'], r['y0'] - t['y'], r['y1'] - t['y']))
+    for name, rs in ROOMS.items():
+        for i, p in enumerate(doc['bps'][name]['parts']):
+            if p[0] != 'plate' or p[1] != 'concrete' or min(p[6:9]) > .03: continue
+            a = int(np.argmin(p[6:9])); R = rotm(p[9:13]); n = R[:, a]; best = None; flat = abs(n[1]) > .3
+            for sg in (1, -1):
+                q = np.array(p[3:6]) + n * sg * .14
+                for id, x, z, hx, hz, y0, y1 in rs:
+                    if abs(q[0] - x) < hx + .16 and abs(q[2] - z) < hz + .16 and y0 - .1 < q[1] < y1 + .7: d = max(abs(q[0] - x) - hx, 0) + max(abs(q[2] - z) - hz, 0) + max(q[1] - y1, 0) * .2 + max(abs(p[3] - x) - hx, abs(p[5] - z) - hz, 0); best = min(best or (9,), (d, id, sg, y0))
+            if best: ROOMOF[(name, i)] = (best[1], flat)
+            if best and not flat and a != 1 and R[1, 1] > .95 and abs(p[4] - p[7] / 2 - best[3]) < .07 and 'plaster' in HAVE: SKIRT[(name, i)] = (a, best[2])
+def one_roof(doc):
+    """the sheets of a roof were laid in one summer: rust changes slowly along it, only one sheet in fourteen is newer or was taken from elsewhere"""
+    for name, b in doc['bps'].items():
+        for i, p in enumerate(b['parts']):
+            if p[1] != 'sheetmetal' or 'ribbed' not in b['looks'][p[2]][1] or max(p[6:9]) < 1: continue
+            l = list(b['looks'][p[2]])
+            if not l[2]: continue
+            q = h01(name, i, 77); v = .36 + .07 * math.sin(p[3] * .55 + 1.3) + .08 * math.sin(p[5] * .31 + p[3] * .2) + .04 * (h01(name, i, 78) - .5); l[2] = round(v + (.24 if q < .035 else -.20 if q < .07 else 0), 3); b['looks'].append(l); p[2] = len(b['looks']) - 1
+SKIRT = {}
+def skirt(p):
+    """the board along the foot of a wall"""
+    a, sg = SKIRT[p[-2]]; s = [p[6] + .004, .145, p[8] + .004]; s[a] = .018; P, N, uv, I, E = box(s, .0035, off=(h01(p[-1], 31), 0)); at = np.zeros(3); at[1] = -p[7] / 2 + .0725; at[a] = sg * (p[6 + a] / 2 + .009); b = 'pine' if 'pine' in HAVE else 'oldwood'
+    q, l = quant(lin('#cfcabb')); m = material('paintwood-%s%02x%02x%02x' % (b[:2], *(int(v * 255) for v in q)), *T(b), q, rough=1, metal=0, detail='farm/paint_d', kind=1); R = rotm(p[9:13]).T; return m, (P + at) @ R + np.array(p[3:6]), N @ R, board_uv(P, N, uv, s, p[-1], b) if b in BORDER and b in HAVE else uv, I.reshape(-1, 3), l
 # ---------------------------------------------------------------- blueprints
 def rotm(q): x, y, z, w = q; return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
 def yawq(y): return (0., math.sin(y / 2), 0., math.cos(y / 2))
@@ -319,8 +473,9 @@ def make_model(path, parts, looks, order, dark=False, pivot=(0, 0, 0), air=None,
             p = parts[i]; look = looks[p[2]]; g = shape_of(p, look[1], lod, (path, i) if False else p[-1])
             if g is None: continue
             P, N, uv, I, E = g; R = rotm(p[9:13]); PO, NO = P, N; P = P @ R.T + np.array(p[3:6]) - pivot; N = N @ R.T
-            wood = p[1] in ('wood', 'pine', 'greenwood', 'plywood') and lod < 2; tri = I.reshape(-1, 3); e = E[tri].min(1) > .5 if wood else np.zeros(len(tri), bool)
-            for isend in (False, True):
+            if p[1] == 'glass' and max(p[6:9]) > .1: N = N + (np.array([h01(p[-1], 61), h01(p[-1], 62), h01(p[-1], 63)]) - .5) * .035; N = N / np.linalg.norm(N, axis=1, keepdims=True)    # every pane sits in its putty at an angle of its own
+            wood = (p[1] in ('wood', 'pine', 'greenwood', 'plywood') or p[1] == 'hay' and min(p[6:9]) > .2) and lod < 2; tri = I.reshape(-1, 3); e = E[tri].min(1).round().astype(int) if wood else np.zeros(len(tri), int); split_ = FAMILY[p[0]] == 'split'
+            for isend in (0, 1, 2) if split_ else (0, 1):
                 t = tri[e == isend]
                 if not len(t): continue
                 m, tile, light = surface(p, look, isend, lod); l = TABLE[m]['color'][5:-2] if m else ''; m = (m + '#') if dark and TABLE[m]['flags'] & F_GLOW else m
@@ -328,9 +483,13 @@ def make_model(path, parts, looks, order, dark=False, pivot=(0, 0, 0), air=None,
                 used = np.unique(t); re = np.full(len(P), -1); re[used] = np.arange(len(used)); c = np.ones((len(used), 4)); c[:, 3] = light; out = 'in' not in look[1] and 'dry' not in look[1]; c[:, 1] = min(1., look[2] or 0); c[:, 2] = 1 - max(.022, min(1., look[3] or 0)) if out else .996; uvs = uv[used] / tile
                 if l in BORDER and l in HAVE and not isend and FAMILY[p[0]] == 'box': uvs = board_uv(PO, NO, uv, p[6:9], p[-1], l)[used]
                 elif l in ('galv', 'steelpaint') and l in HAVE and FAMILY[p[0]] == 'sheet': uvs = sheet_uv(PO, p[6:9], R, p[-1], FRESH[l])[used]
-                if isend:                                               # no two ends alike: turned, and what was sawn or split from a log has the heart of the tree beside it
-                    w = h01(p[-1], 21) * 2 * math.pi; q = uvs - uv[used].mean(0) / tile; uvs = q @ np.array([[math.cos(w), -math.sin(w)], [math.sin(w), math.cos(w)]]) + .5 + (0 if FAMILY[p[0]] == 'log' else np.array([.30, .22]) * (h01(p[-1], 22) + .3))
+                if l in SEAMLESS and l in HAVE and FAMILY[p[0]] == 'box': uvs = wall_uv(P + pivot, N)[used] / tile
+                if m == 'sheets': uvs = paper_uv(p, PO, p[-1])[used]
+                if m == 'rug': uvs = PO[used][:, [0, 2]] / [p[6], p[8]] + .5
+                if isend == 1 and p[1] != 'hay':                        # no two ends alike: turned, and what was sawn or split from a log has the heart of the tree beside it
+                    w = h01(p[-1], 21) * 2 * math.pi; q = uvs - (0 if split_ else uv[used].mean(0) / tile); uvs = q @ np.array([[math.cos(w), -math.sin(w)], [math.sin(w), math.cos(w)]]) + (np.array([.47, .523]) if split_ else .5) + (0 if FAMILY[p[0]] == 'log' or split_ else np.array([.30, .22]) * (h01(p[-1], 22) + .3))
                 by.setdefault(m, []).append((k, P[used], N[used], uvs, c, re[t]))
+            if p[-2] in SKIRT and lod < 3: m, P, N, uv, t, l = skirt(p); c = np.ones((len(P), 4)); c[:, 1] = .97; c[:, 2] = .996; c[:, 3] = l; by.setdefault(m, []).append((k, P - pivot, N, uv, c, t))
         if not by: continue
         first = len(plist); start = ni
         for m, l in by.items():
@@ -355,7 +514,7 @@ def job(name):
 def cook(out, assets, data, only=None, tex=True, log=print):
     have(assets)
     doc = json.load(gzip.open(os.path.join(data, 'farm/places.json.gz'))); S = Strs(); bps, plan, PP = doc['bps'], doc['plan'], doc['P']; count = collections.Counter(t['bp'] for t in doc['things'])
-    BLUE, PART, RANG, CHNK, BOND, DOOR = [], [], [], [], [], []; blueno, tris, info = {}, 0, {}
+    farm_more.mend(doc); rooms_of(doc); one_roof(doc); BLUE, PART, RANG, CHNK, BOND, DOOR = [], [], [], [], [], []; blueno, tris, info = {}, 0, {}
     for name, bp in bps.items():
         if only and name not in only or not count[name]: continue
         parts, looks = bp['parts'], bp['looks']; n = len(parts)
@@ -387,7 +546,7 @@ def cook(out, assets, data, only=None, tex=True, log=print):
             if w == 'glow' and mn: dk = mn + 'd'
             tris += r[3] * count[name]; first = len(PART) - fp
             for j, i in enumerate(ids):
-                p = parts[i]; look = looks[p[2]]; tags = set(look[1]); renum[i] = len(PART) - fp; s = p[6:9]; kind = p[0]; big, small = max(s), min(s); fl = 0; vol = s[0] * s[1] * s[2] * (.6 if kind in BLOB else .785 if kind in ROUND else 1) * (.08 if kind in ('pipe', 'can', 'crate', 'bucket', 'wheel') else .3 if kind == 'panel' else 1)
+                p = parts[i]; look = looks[p[2]]; tags = set(look[1]); renum[i] = len(PART) - fp; s = p[6:9]; kind = p[0]; big, small = max(s), min(s); fl = 0; vol = s[0] * s[1] * s[2] * (.6 if kind in BLOB else .785 if kind in ROUND or kind[:5] == 'split' else 1) * (.08 if kind in ('pipe', 'can', 'crate', 'bucket', 'wheel') else .3 if kind == 'panel' else 1)
                 if 'foot' in tags: fl |= FOOT
                 if kind in ('beam', 'log') and big > 1 or kind == 'rock' and 'foot' in tags or 'leg' in tags or 'rafter' in tags: fl |= HOLDS
                 if w == 'door': fl |= LEAF
@@ -400,6 +559,7 @@ def cook(out, assets, data, only=None, tex=True, log=print):
                 if kind in ROUND: form = 1; half = [v / 2 for v in along(ax, s)]; h = math.sqrt(.5); q = qmul(q, (0, 0, -h, h) if ax == 0 else (h, 0, 0, h) if ax == 2 else (0, 0, 0, 1))
                 elif kind in BLOB: form = 0 if kind != 'sphere' else 2; half = [v * .43 for v in s] if kind != 'sphere' else half
                 elif kind == 'wedge': form = 3
+                elif kind[:5] == 'split': half = [s[0] * .42, s[1] * .42, s[2] * .5]
                 PART.append(struct.pack('<3f4f3f2f2BHI2H', *p[3:6], *q, *half, mass, mass * STRONG[p[1]], PM[ph], form, fl, len(RANG), len(r[0][j]), c))
                 RANG += r[0][j]
             CHNK.append(struct.pack('<5Ii6f', S(mn), S(dk), first, len(ids), r[3], k, *(r[1] + pivot), *(r[2] + pivot)))
@@ -501,6 +661,56 @@ def tyre(out):
     col = rub * (1 - wheel[..., None]) + rust * wheel[..., None]; col = col * (1 - .7 * earth[..., None]) + np.array([.085, .068, .047]) * .7 * earth[..., None]; gy, gx = np.gradient(nd.gaussian_filter(h, .8, mode='wrap')); n = np.dstack([-gx * 5, gy * 5, np.ones_like(h)]); n /= np.linalg.norm(n, axis=2, keepdims=True)
     enc = np.where(col <= .0031308, col * 12.92, 1.055 * np.clip(col, 0, 1) ** (1 / 2.4) - .055); rough = np.clip(.80 + .10 * c1 - .10 * tread * top + .1 * earth, 0, 1); occ = 1 - np.clip(low * 1.5, 0, .6)
     save(out, 'farm/tyre_c', enc, 'color'); save(out, 'farm/tyre_n', n * .5 + .5, 'normal'); save(out, 'farm/tyre_s', np.dstack([occ, rough, .25 * wheel * (1 - earth), h * .8 + .1]), 'surf', bumps=n * .5 + .5)
+def sheets(out):
+    """what lies on tables and hangs on boards: above a map of a hill country that does not exist (contours, woods, water, roads, folds), below four written sheets"""
+    from PIL import Image, ImageDraw; N, M = 1024, 700; f = (wrap_noise(1024, 3, 51) * .62 + wrap_noise(1024, 7, 52) * .27 + wrap_noise(1024, 17, 53) * .11)[:M]; f = (f - f.min()) / (f.max() - f.min()); g = np.hypot(*np.gradient(f)) + 1e-6; line = lambda k, w: np.clip(w - np.abs((f * k + .5) % 1 - .5) / (g * k), 0, 1); c = np.tile(np.array([232, 226, 202.]), (M, N, 1)); mix = lambda a, v: c.__setitem__(slice(None), c * (1 - a[..., None]) + np.array(v, float) * a[..., None])
+    wood = np.clip((wrap_noise(1024, 9, 54)[:M] - .42) * 60, 0, 1); mix(wood * .55, (188, 208, 160)); mix(np.clip((.13 - f) * 80, 0, 1), (160, 190, 208)); mix(line(26, .9) * .55, (150, 106, 70)); mix(line(26 / 5, 1.5) * .8, (138, 92, 58)); im = Image.fromarray(np.clip(np.vstack([c, np.full((N - M, N, 3), 226.)]), 0, 255).astype(np.uint8)).resize((2048, 2048), Image.LANCZOS); d = ImageDraw.Draw(im); r = np.random.default_rng(9)
+    def way(p, k, fill, w): p = np.array(p, float); t = np.linspace(0, len(p) - 1, 60); q = np.stack([np.interp(t, range(len(p)), p[:, i]) for i in (0, 1)], 1); q = np.stack([np.convolve(np.pad(q[:, i], 5, mode='edge'), np.ones(11) / 11, 'valid') for i in (0, 1)], 1) + np.stack([np.sin(t * 5), np.cos(t * 4)], 1) * 10; [d.line([tuple(v) for v in q], fill=a, width=b) for a, b in zip(fill, w)]
+    way([(0, 940), (500, 860), (900, 1010), (1400, 700), (2048, 640)], 0, [(60, 50, 46), (206, 96, 74)], [13, 7]); way([(900, 1010), (1010, 640), (830, 330), (980, 0)], 0, [(80, 72, 66), (236, 232, 214)], [9, 5]); way([(1400, 700), (1540, 1000), (1500, 1400)], 0, [(80, 72, 66)], [4])
+    for v in range(1, 8): d.line([(v * 256, 0), (v * 256, 1400)], fill=(150, 156, 176), width=1); d.line([(0, v * 256), (2048, v * 256)], fill=(150, 156, 176), width=1) if v < 6 else None
+    for _ in range(26): x, y = r.integers(80, 1960), r.integers(60, 1330); d.rectangle([x, y, x + 9, y + 9], fill=(40, 36, 34)) if r.random() < .6 else d.line([(x + 14 * i, y + 6 * math.sin(i * 2.1 + x)) for i in range(7)], fill=(50, 46, 44), width=4)
+    d.ellipse([930, 560, 1100, 730], outline=(176, 34, 28), width=9); d.line([(1100, 640), (1330, 470), (1700, 420)], fill=(176, 34, 28), width=6); d.rectangle([1640, 1180, 2010, 1370], fill=(236, 231, 212), outline=(60, 56, 52), width=4); [d.line([(1670, 1212 + 26 * i), (1670 + int(r.integers(140, 310)), 1212 + 26 * i)], fill=(90, 84, 78), width=5) for i in range(6)]; d.rectangle([8, 8, 2039, 1391], outline=(70, 66, 60), width=4)
+    for k in range(4):
+        x0 = k * 512; y0 = 1400; d.rectangle([x0, y0, x0 + 512, 2048], fill=[(232, 229, 218), (228, 226, 214), (226, 220, 196), (233, 231, 224)][k])
+        if k == 3: [d.line([(x0 + 40, y0 + 90 + i * 46), (x0 + 472, y0 + 90 + i * 46)], fill=(70, 70, 74), width=3) for i in range(12)]; [d.line([(x0 + 40 + i * 144, y0 + 90), (x0 + 40 + i * 144, y0 + 596)], fill=(70, 70, 74), width=3) for i in range(4)]
+        for i in range(12 if k != 1 else 5):
+            y = y0 + 70 + i * 46; x = x0 + 48; end = x0 + (470 if r.random() < .75 else 300)
+            while x < end:
+                w = int(r.integers(12, 62)); ink = (46, 46, 52) if k != 2 else (44, 58, 112)
+                if r.random() < .85: d.line([(x + j, y + (6 if k == 2 else 4) * math.sin(j * .9 + x) * (1 if j % 3 else .3)) for j in range(0, w, 3)], fill=ink, width=5)
+                x += w + 14
+        if k == 1: d.rectangle([x0 + 70, y0 + 320, x0 + 440, y0 + 580], outline=(50, 50, 56), width=5); d.line([(x0 + 70, y0 + 440), (x0 + 260, y0 + 440), (x0 + 260, y0 + 580)], fill=(50, 50, 56), width=5); d.line([(x0 + 330, y0 + 300), (x0 + 330, y0 + 500), (x0 + 200, y0 + 500)], fill=(176, 34, 28), width=6)
+    a = np.asarray(im.resize((N, N), Image.LANCZOS), np.float32) / 255; y, x = np.mgrid[0:N, 0:N]; fold = np.ones((N, N)); fold[:M] -= .16 * np.exp(-((x[:M] % 256 - 128) / 3.) ** 2) + .16 * np.exp(-((y[:M] % 233 - 116) / 3.) ** 2); a = a * fold[..., None] * (.93 + .10 * wrap_noise(N, 6, 55))[..., None] * np.array([1, .985, .95]) * .86; save(out, 'farm/sheets_c', a, 'color')
+SHEETS = ('farm/sheets_c',)
+def paper_uv(p, PO, seed):
+    """a map where there is room for one, else one of the four written sheets; its head is up, or away from the edge of the table"""
+    s = p[6:9]; a = int(np.argmin(s)); u, v = [i for i in range(3) if i != a]; u, v = (u, v) if a != 0 else (2, 1); q = np.stack([PO[:, u] / s[u] + .5, (.5 - PO[:, v] / s[v]) if v == 1 else PO[:, v] / s[v] + .5], 1); q = q[:, ::-1] if s[v] > s[u] * 1.1 and max(s) > .4 else q; k = int(h01(seed, 14) * 4) * .25; return q * [.98, .665] + [.01, .01] if max(s) > .55 else q * [.40, .30] + [.02 + .5 * h01(seed, 15), .02 + .30 * h01(seed, 16)] if max(s) > .4 else q * [.24, .305] + [k + .005, .69]
+def rug(out):
+    from PIL import Image
+    H, W = 2048, 420; y, x = np.mgrid[0:H, 0:W]; kn = 4; X, Y = x // kn, y // kn; w, h = W // kn, H // kn; ex, ey = np.minimum(X, w - 1 - X), np.minimum(Y, h - 1 - Y); e = np.minimum(ex, ey); inside = e >= 17; cx = np.abs(X - (w - 1) / 2); cyc = np.abs((Y + 32) % 64 - 32); med = cx * 1.35 + cyc; r3 = np.random.default_rng(4)     # a machine-made runner: knots of four points, border of leaves, a row of medallions; the pile is gone where people walk, fringe at both ends
+    red, dark, cream, blue, gold = (np.array(v, float) for v in ((104, 34, 30), (44, 26, 28), (168, 146, 108), (42, 52, 74), (142, 100, 48))); c = np.tile(red, (H, W, 1)); put = lambda m, v: c.__setitem__(m, v)
+    put(inside & (med < 27), dark); put(inside & (med < 24), blue); put(inside & (med < 18), cream); put(inside & (med < 15), red * .8); put(inside & (med < 8), gold); put(inside & (med < 4), dark); put(inside & (np.abs(med - 34) < 1.2), gold); put(inside & (cx > 24) & (((X * 3 + Y) % 16 < 3) & ((Y // 8) % 2 == 0)), cream * .85)
+    along = np.where(ex < ey, Y, X); put((e >= 14) & (e < 17), cream); put((e >= 3) & (e < 14), blue * .85); d = np.abs(e - 8.); put((e >= 3) & (e < 14) & (d * 1.6 + np.abs(along % 18 - 9.) < 6), gold); put((e >= 3) & (e < 14) & (d * 1.6 + np.abs(along % 18 - 9.) < 3), red); put((e >= 3) & (e < 14) & (d * 1.2 + np.abs((along + 9) % 18 - 9.) < 3.2), cream * .8); put(e < 3, dark)
+    slow = wrap_noise(2048, 5, 41)[:, :W]; worn = np.clip(1.25 - np.abs(x / W - .5) * 3.4, 0, 1) * (.35 + .65 * slow); c = c * (1 - .55 * worn[..., None]) + (c.mean(2, keepdims=True) * .55 + np.array([74, 62, 46])) * .55 * worn[..., None]; c *= (.80 + .34 * r3.random((h + 1, w))[Y, X] * (1 - .4 * worn) - .20 * ((y % kn == 0) | (x % kn == 0)) * (1 - .3 * worn) + .16 * (slow - .5))[..., None]
+    a = np.ones((H, W)); fr = np.minimum(y, H - 1 - y); st = r3.random(W // 6 + 1)[x // 6]; a[fr < 26] = 0; m = (fr < 26) & (x % 6 < 3) & (fr > 4 + 16 * st); a[m] = 1; c[m] = np.array([150, 134, 104]) * (.7 + .3 * st[m][:, None]); im3 = Image.fromarray(np.dstack([np.clip(c, 0, 255), a * 255]).astype(np.uint8)).resize((512, 2048), Image.LANCZOS); save(out, 'farm/rug_c', np.asarray(im3, np.float32) / 255, 'cut')
+def hay_scene(mean):
+    """dry grass as it lies in a bale: thousands of flat stalks over each other, most of them one way, bent, broken, here and there a leaf; drawn, so that it tiles. -> colour 1024, normal 512, surface 512 (shade, roughness, height)"""
+    from PIL import Image, ImageDraw; N, S = 1024, 2; W = N * S; r = np.random.default_rng(31); col = Image.new('RGB', (W, W), (46, 36, 21)); hi = Image.new('F', (N, N), 0.); dc, dh = ImageDraw.Draw(col), ImageDraw.Draw(hi); many = 7600
+    for i in range(many):
+        t = i / many; px, py = r.random(2) * W; d = math.pi / 2 + (r.normal() * .30 if r.random() < .62 else (r.random() - .5) * 3.1); ln = W * (.05 + .34 * r.random() ** 1.6); w = S * (2.0 + 3.6 * r.random() ** 1.5) * (1.7 if r.random() < .06 else 1); bd = r.normal() * .22; kink = r.random() if r.random() < .16 else 2; turn = (r.random() - .5) * 1.1
+        q = r.random(); c = np.array((201, 180, 128) if q < .42 else (176, 152, 98) if q < .72 else (152, 146, 96) if q < .86 else (128, 100, 62) if q < .95 else (204, 186, 140)) * (.40 + .60 * min(1, t * 1.25)) * (.80 + .28 * r.random()); pts = [(0., 0.)]; a = d
+        for k in range(6): a = d + bd * (k - 2.5) + (turn if k / 5 > kink else 0); pts.append((pts[-1][0] + math.cos(a) * ln / 6, pts[-1][1] + math.sin(a) * ln / 6))
+        P = np.array(pts) + (px, py); lo, hi_ = P.min(0) - 14, P.max(0) + 14; nx, ny = -math.sin(d), math.cos(d); s_ = 1 if nx + ny > 0 else -1
+        for ox in (-W, 0, W):
+            if hi_[0] + ox < 0 or lo[0] + ox > W: continue
+            for oy in (-W, 0, W):
+                if hi_[1] + oy < 0 or lo[1] + oy > W: continue
+                at = P + (ox, oy); line = lambda o, dr, k=1.: [(float(x * k), float(y * k)) for x, y in at + np.array((nx, ny)) * (s_ * o)]
+                dc.line(line(w * .55, dc), fill=tuple(int(v) for v in c * .30), width=max(1, int(w * .9)), joint='curve'); dc.line(line(0, dc), fill=tuple(int(v * .86) for v in c), width=max(1, int(w)), joint='curve'); dc.line(line(-w * .20, dc), fill=tuple(int(min(255, v * 1.10)) for v in c), width=max(1, int(w * .45)), joint='curve')
+                if w > 5 * S: dc.line(line(w * .1, dc), fill=tuple(int(v * .62) for v in c), width=1)        # the rib of a leaf
+                dh.line(line(0, dh, 1 / S), fill=t + .02, width=max(1, int(round(w / S)))); dh.line(line(0, dh, 1 / S), fill=t + .045, width=max(1, int(round(w / S * .5))))
+    c = np.asarray(col.resize((N, N), Image.BOX), np.float32) / 255; h = half(np.asarray(hi, np.float32)); low = sum(np.roll(np.roll(h, x, 0), y, 1) for x in (-5, 0, 5) for y in (-5, 0, 5)) / 9; occ = np.clip(1 + (h - low) * .9, .35, 1); c = c * np.asarray(mean) / c.mean((0, 1)); c = np.clip(c, 0, 1)
+    b = relief(np.clip(h - low, -.35, .35) * .62 + h * .06, 2.4); q = np.sqrt(np.clip(1 - (b ** 2).sum(2), .05, 1)); return c, np.dstack([b * .5 + .5, q * .5 + .5]), np.dstack([occ, .82 + .10 * (1 - h), h])
 def textures(out, assets):
     from PIL import Image; os.makedirs(f'{out}/tex/farm', exist_ok=True); A = os.path.join(assets, 'matter'); im = {n: Image.open(f'{A}/{n}.webp').convert('RGB') for n in ('colour0', 'colour1', 'normal', 'surface')}
     f = lambda i: np.asarray(i, np.float32) / 255
@@ -513,6 +723,7 @@ def textures(out, assets):
         if k in HAVE: continue
         c = f(im['colour0' if i < 10 else 'colour1'].crop((0, i % 10 * 1024, 1024, i % 10 * 1024 + 1024))); n = f(im['normal'].crop((0, i * 512, 512, i * 512 + 512))); s = f(im['surface'].crop((0, i * 512, 512, i * 512 + 512)))
         rough = s[..., 0]; occ = s[..., 1]; bend = n[..., :2] * 2 - 1
+        if k == 'hay': c, n, s = hay_scene(c.mean((0, 1))); save(out, 'farm/hay_c', c, 'color'); save(out, 'farm/hay_n', n, 'normal'); save(out, 'farm/hay_s', np.dstack([s[..., 0], s[..., 1], np.ones((512, 512)), s[..., 2]]), 'surf'); continue
         if k == 'steel':                                               # painted or dull steel: clouds, runs, scratches, a few chips
             m = cloudy(1024, 4, 11) * .5 + cloudy(1024, 32, 17, 3) * .5; run = np.repeat(wrap_noise(1024, 128, 5)[:1], 1024, 0) * wrap_noise(1024, 6, 6); chip = np.clip((cloudy(1024, 48, 23, 3) - .755) * 26, 0, 1); base = .62 + (m - .5) * .30 - run * .10; c = np.dstack([base * 1.13] * 3); c = c * (1 - chip[..., None]) + np.array([.42, .27, .19]) * chip[..., None]; rough = half(np.clip(.48 + (m - .5) * .5 + chip * .4, .2, 1)); occ = np.ones((512, 512)); bend = relief(half(m * .4 - chip * .5), 1.1)
         elif k in ('pine', 'plywood', 'galv', 'rust', 'smooth', 'paint', 'oldwood', 'cloth', 'burlap', 'hay', 'leaves'):   # the scans are flat there: relief from light and dark of the picture
@@ -533,6 +744,15 @@ def textures(out, assets):
         for ox in (-N, 0, N):
             for oz in (-N, 0, N): dr.line([(a + ox, b + oz) for a, b in pts], fill=col, width=int(3 + r2.random() * 3))
     save(out, 'farm/chaff_c', np.asarray(im2, np.float32) / 255, 'cut')
+    rug(out); sheets(out)
+    S = 2; im2 = Image.new('RGBA', (N * S, N * S), (74, 57, 32, 0)); dr = ImageDraw.Draw(im2); r2 = np.random.default_rng(12); arm = r2.random(5) * 6.283                                        # one tuft of straw, whole: thick in the middle, single stalks at the edge, chaff between; every stalk has a lit and a dark side and its shadow
+    for i in range(1500):
+        t = i / 1500; an = r2.random() * 6.283; lobe = .55 + .45 * abs(math.sin(an * 1.5 + arm[0])) * abs(math.cos(an * 2 + arm[1])) ** .5; rad = abs(r2.normal()) * .20 * lobe if t > .12 else r2.random() ** .5 * .30 * lobe; px, py = .5 + math.cos(an) * rad, .5 + math.sin(an) * rad; ln = (.03 + .20 * r2.random() ** 1.7) if r2.random() < .72 else .008 + .02 * r2.random(); d = r2.random() * 6.283; bd = (r2.random() - .5) * (.3 if r2.random() < .7 else 1.6)
+        pts = [(px + math.cos(d + bd * v) * ln * (v - .5), py + math.sin(d + bd * v) * ln * (v - .5)) for v in np.linspace(0, 1, 6)]
+        if min(min(q) for q in pts) < .01 or max(max(q) for q in pts) > .99: continue
+        g = (.42 + .58 * t) * (.8 + .35 * r2.random()); q = r2.random(); c = (190, 168, 118) if q < .5 else (156, 131, 84) if q < .82 else (140, 138, 92) if q < .92 else (104, 80, 50); w = S * (2.2 + 2.6 * r2.random()); at = [(a * N * S, b * N * S) for a, b in pts]; off = lambda k: [(a + k * .7, b + k) for a, b in at]
+        dr.line(off(w * .75), fill=(52, 40, 24, 255), width=max(1, int(w * .8)), joint='curve'); dr.line(at, fill=tuple(int(v * g * .82) for v in c) + (255,), width=int(w + 1), joint='curve'); dr.line(off(-w * .22), fill=tuple(min(255, int(v * g * 1.12)) for v in c) + (255,), width=max(1, int(w * .5)))
+    save(out, 'farm/straw_c', np.asarray(im2.resize((N, N), Image.BOX), np.float32) / 255, 'cut')
     flat = lambda c: np.broadcast_to(np.array(c, np.float32), (8, 8, len(c))).copy()
     for n, c in {'warm': (1, .78, .50), 'ember': (1, .35, .09), 'led_red': (1, .05, .03), 'led_amber': (1, .55, .1), 'led_blue': (.15, .45, 1), 'led_green': (.1, 1, .3), 'led_white': (1, 1, 1)}.items(): save(out, f'farm/{n}', flat(c), 'color')
     big = lambda k: np.kron(rng.random((256 // k, 256 // k)), np.ones((k, k))); from PIL import ImageFilter; soft = lambda a, r: np.asarray(Image.fromarray((a * 255).astype('u1')).resize((256, 256)).filter(ImageFilter.GaussianBlur(r)), np.float32) / 255

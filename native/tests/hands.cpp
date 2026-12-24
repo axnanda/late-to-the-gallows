@@ -1,17 +1,18 @@
 // The player's hands on every gun, written down for tools/look_hands.py, which makes pictures of it without the game in two seconds each.
-//   LF_HANDS=FOLDER LF_DATA=... lf_tests "hands: sheets"     LF_HANDS_GUNS="bolt m4 pistol", names: gun[+sight][:left][:hip|aim|run|third|reload=.4|down=-1.2]
+//   LF_HANDS=FOLDER LF_DATA=... lf_tests "hands: sheets"     LF_HANDS_GUNS="bolt m4 pistol", names: gun[+sight][:left][:hip|aim|run|third|reload=.4[:dry]|work=.4|strike=.4|down=-1.2]
 #include "test.h"
 #include "../src/anim/people.h"
 #include "../src/core/log.h"
 #include "../src/core/pack.h"
 #include "../src/guns/own.h"
+#include "../src/hack/hack.h"
 #include "../src/mind/mind.h"
 #include "../src/phys/phys.h"
 #include "../src/player/parts.h"
 #include <cstdio>
 #include <cstdlib>
 #include <sstream>
-using namespace player;
+using namespace player; using guns::Doing;
 namespace {
 V3 P; land::Spot spot;
 World_ field{[](V3 v, bool, f32 dt) { phys::WalkState w; P += flat(v) * dt; P.y = 0; w.p = P; w.v = flat(v); w.ground = true; w.on = phys::Mat::Earth; return w; }, [](V3 p) { P = p; }, [](f32) {}, [](f32) { return true; }, [](V3, V3) { return phys::RayHit{}; }, [](f32, f32) { return spot; }, [](f32, f32) { return 0.f; }, [](f32, f32) { return -1e9f; }, [](V3) { return 0.f; }};
@@ -30,10 +31,25 @@ TEST("hands: sheets") {
         std::string gun = item.substr(0, item.find(':')), opt = item.substr(gun.size()) + ":"; auto has = [&](const char* n) { return opt.find(std::string(":") + n) != opt.npos; }; auto val = [&](const char* n, f32 o) { auto i = opt.find(std::string(":") + n + "="); return i == opt.npos ? o : (f32)atof(opt.c_str() + i + strlen(n) + 2); };
         W = {}; W.seed = 7; W.rng = Rng(7); W.player = makeId(Kind::Player, 1); W.inVan = false; pad = {}; pad.pad.on = true; C = {}; Build b; b.left = has("left"); setBuild(b); P = {}; people::start(); player::start(); world = &field; legsStart({0, 0, 0}); S.yaw = 0; S.pitch = 0; S.third = has("third"); spot = {land::Leaves, 0, 0, 1, .3f, 0, 6};
         guns::ask = {[](V3, V3, u32, Id) { return phys::RayHit{}; }, [](V3, V3, V3&, V3&, phys::Mat&) { return false; }, [](V3) { return -1e9f; }, [](V3, f32, std::vector<forest::Tree>& o) { o.clear(); }, [](V3) { return V3{}; }}; guns::start(); guns::give("", 0); auto* s = guns::find(std::string_view(gun).substr(0, gun.find('+'))); if (!s) { printf("   no gun %s\n", gun.c_str()); continue; }
-        u32 place = std::min<u32>(s->place == 4 ? 0 : s->place, 2); guns::give(gun, place); guns::need(place); if (has("down")) S.pitch = val("down", -1); run(2.5f); S.pitch = val("down", 0); bool hip = has("hip") || has("run") || has("third"); if (!hip) pad.pad.lt = 1; if (has("run")) { pad.pad.l.y = 1; pad.pad.buttons |= PadL3; } if (has("aim")) pad.pad.lt = 1; if (has("crouch") || has("prone")) { pad.pad.buttons |= PadB; run(has("prone") ? .9f : .1f); pad.pad.buttons &= ~u32(PadB); } if (has("walk")) pad.pad.l.y = .5f; run(val("secs", 1.5f)); if (has("reload")) { f32 u = val("reload", .4f); pad.pad.lt = 0; if (guns::rig.now < 4) guns::rig.slot[guns::rig.now].inMag = 1; pad.pad.buttons |= PadX; for (int i = 0; i < 900 && guns::mine().reload < u; i++) { run(1.f / 60); if (i == 4) pad.pad.buttons = 0; } }
+        u32 place = std::min<u32>(s->place == 4 ? 0 : s->place, 2); guns::give(gun, place); guns::need(place); if (has("down")) S.pitch = val("down", -1); run(2.5f); S.pitch = val("down", 0); bool hip = has("hip") || has("run") || has("third"); if (!hip) pad.pad.lt = 1; if (has("run")) { pad.pad.l.y = 1; pad.pad.buttons |= PadL3; } if (has("aim")) pad.pad.lt = 1; if (has("crouch") || has("prone")) { pad.pad.buttons |= PadB; run(has("prone") ? .9f : .1f); pad.pad.buttons &= ~u32(PadB); } if (has("walk")) pad.pad.l.y = .5f; run(val("secs", 1.5f)); if (has("reload")) { f32 u = val("reload", .4f); pad.pad.lt = 0; if (guns::rig.now < 4) { guns::rig.slot[guns::rig.now].inMag = s->mag > 1 && !has("dry") ? 1 : 0; if (s->mag == 1 || has("dry")) guns::rig.chambered = false; } pad.pad.buttons |= PadX; for (int i = 0; i < 900 && guns::mine().reload < u; i++) { run(1.f / 60); if (i == 4) pad.pad.buttons = 0; } }
+        for (const char* n : {"work", "strike"}) if (has(n)) {   // work=.4: he pulls once, and the picture is taken when the work after it (bolt, pump, blow) is so far
+            const bool blow_ = n[0] == 's'; const f32 u = val(n, .4f); if (blow_) pad.pad.buttons |= PadR3; else pad.pad.rt = 1; for (int i = 0; i < 600; i++) { run(1.f / 60); if (i == 3) { pad.pad.buttons = 0; pad.pad.rt = 0; } if (guns::rig.doing != Doing::Nothing && guns::rig.done >= u) break; } }
         S.breath = 1; player::show(1); u32 you = him_(); std::string f = std::string(to) + "/" + item + ".txt"; FILE* o = fopen(f.c_str(), "wb"); if (!o) { printf("   cannot write %s\n", f.c_str()); return; }
         auto pose = [&](const char* k, const std::string& n, const Pose& p) { fprintf(o, "%s %s %.6g %.6g %.6g %.6g %.6g %.6g %.6g\n", k, n.c_str(), p.p.x, p.p.y, p.p.z, p.q.x, p.q.y, p.q.z, p.q.w); }; pose("camera", std::to_string(Vw.fov), Vw.cam);
-        if (W_.seen && throughGlass() < .9f) { pose("thing", res::get(W_.model).name, W_.shown); if (Si.partModel) pose("thing", res::get(Si.partModel).name, W_.shown * Si.part); if (Si.endModel) pose("thing", res::get(Si.endModel).name, W_.shown * Si.end); } fputs(people::sheet(you).c_str(), o); fclose(o);
+        if (W_.seen && throughGlass() < .9f) { pose("thing", res::get(W_.model).name, W_.shown); const char* pn; Pose po; for (u32 i = 0; partAt(i, pn, po); i++) pose("part", pn, po); if (Si.partModel) pose("thing", res::get(Si.partModel).name, W_.shown * Si.part); if (Si.endModel) pose("thing", res::get(Si.endModel).name, W_.shown * Si.end); } fputs(people::sheet(you).c_str(), o); fclose(o);
+    }
+    guns::ask = guns::real; setBuild({}); W = {}; C = {}; player::start(); guns::start(); ev::turn(); ev::turn();
+}
+TEST("hands: what has flown is no longer on the gun") {
+    if (!pack::has("model/gun/pipe.lfm")) return; res::start(); hack::start();   // another test may have left the Deck in his hands
+    auto gone = [](const char* part) { const char* n; Pose o; for (u32 i = 0; partAt(i, n, o); i++) if (!strcmp(n, part)) return o.p.y < -100; return false; };
+    for (const char* gun : {"pipe", "xbow"}) {
+        W = {}; W.seed = 7; W.rng = Rng(7); W.player = makeId(Kind::Player, 1); W.inVan = false; pad = {}; pad.pad.on = true; C = {}; setBuild({}); P = {}; people::start(); player::start(); world = &field; legsStart({0, 0, 0}); S.yaw = 0; S.pitch = 0; S.third = false; spot = {land::Leaves, 0, 0, 1, .3f, 0, 6};
+        guns::ask = {[](V3, V3, u32, Id) { return phys::RayHit{}; }, [](V3, V3, V3&, V3&, phys::Mat&) { return false; }, [](V3) { return -1e9f; }, [](V3, f32, std::vector<forest::Tree>& o) { o.clear(); }, [](V3) { return V3{}; }}; guns::start(); guns::give("", 0);
+        auto* s = guns::find(gun); u32 place = std::min<u32>(s->place == 4 ? 0 : s->place, 2); guns::give(gun, place); guns::need(place); run(2.5f); auto& c = guns::rig.slot[guns::rig.now]; bool bow = s->key == "xbow";
+        EXPECT(c.inMag > 0); if (bow) { EXPECT(!gone("round")); EXPECT(!gone("string1")); EXPECT(gone("string0")); } else { EXPECT(!gone("round_wall")); EXPECT(gone("round_hard")); EXPECT(gone("round_fog")); }
+        c.inMag = 0; guns::rig.chambered = false; run(.1f);
+        if (bow) { EXPECT(gone("round")); EXPECT(gone("string1")); EXPECT(!gone("string0")); } else { EXPECT(gone("round_wall")); EXPECT(gone("round_hard")); EXPECT(gone("round_fog")); }
     }
     guns::ask = guns::real; setBuild({}); W = {}; C = {}; player::start(); guns::start(); ev::turn(); ev::turn();
 }

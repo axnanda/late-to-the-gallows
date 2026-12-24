@@ -24,7 +24,7 @@ static bool footThird, carThird;   // from behind is asked for on foot and in a 
 void enter(Id c, i32 s) { if (auto* k = cars::find(c); !k || cars::seats(k->type).empty()) return; /* a trailer has no seat */ s = std::clamp(s, 0, (i32)cars::seats(cars::find(c)->type).size() - 1); handsSpent = true; Pose e = eyes(); Vw.eyeWas = e; if (!S.inCar) { footThird = S.third; S.third = carThird || plat::option("third") == "1"; Vw.k = S.third ? 1.f : 0.f; } S.inCar = c; S.seat = s; L.mode = Mode::Seat; L.v = {}; L.want = 0; carried = {}; Vw.cut = true; S.yaw = 0; S.pitch = 0; }
 void leave() { if (!S.inCar) return; handsSpent = true; auto* c = cars::find(S.inCar); f32 y = 0; if (c) { V3 f = rot(c->at.q, {0, 0, -1}); y = std::atan2(-f.x, -f.z); } S.yaw = wrapAngle(S.yaw + y); S.inCar = {}; S.seat = -1; carThird = S.third; S.third = footThird; Vw.k = S.third ? 1.f : 0.f; L.mode = S.down ? Mode::Down : Mode::Walk; legsPlace(L.p); if (S.down) L.mode = Mode::Down; H.fresh = true; Vw.cut = true; }
 f32 fell() { return L.land; }
-static bool lampOn = false; bool lamp() { return lampOn && !S.inCar; }
+static bool lampOn = false; bool lamp() { return lampOn && !S.inCar; } void lamp(bool on) { lampOn = on; }
 
 static void edge0();
 void start() {

@@ -25,6 +25,11 @@ void grown(std::vector<Kind>& kinds, std::vector<u8>& vs, std::vector<u32>& ix) 
     add(Hobble, .7f, .5f, [&] { g.seedling(.70f, 7, .40f, {&hobble}, 5, true); }, [&] { g.seedling(.70f, 5, .44f, {&hobble}, 3, true); });
     add(BranchA, .15f, .8f, [&] { g.branch(1.5f, .017f, 7, 6, 2); }, [&] { g.branch(1.5f, .018f, 4, 3, 2); });
     add(BranchB, .12f, .5f, [&] { g.branch(.85f, .010f, 6, 5, 5); }, [&] { g.branch(.85f, .011f, 3, 3, 5); });
+    // what mowers leave: golden rod and aster gone to seed on single stalks, a mullein, tussocks a stride wide that lean out to all sides
+    const Cut plumeA = G(1722, 1106, 1782, 1300, .058f), plumeB = G(1782, 1116, 1858, 1310, .068f), plumeC = G(1950, 1100, 2016, 1300, .062f), spike = G(1640, 1250, 1700, 1500, .085f);
+    add(Plumes, 1.15f, .45f, [&] { g.stalks(9, .38f, .62f, 1.18f, .0026f, {&plumeA, &plumeB, &plumeC}, 2, true, 11); }, [&] { g.stalks(5, .38f, .70f, 1.16f, .0062f, {&plumeA, &plumeB, &plumeC}, 1, false, 11); });
+    add(Mullein, 1.5f, .25f, [&] { g.stalks(2, .10f, 1.15f, 1.6f, .011f, {&spike}, 3, true, 11); }, [&] { g.stalks(2, .10f, 1.15f, 1.6f, .013f, {&spike}, 1, false, 11); });
+    add(Tussock, .7f, .6f, [&] { for (u32 i = 0; i < 7; i++) { f32 a = f32(i) * 2.39996f + g.r.range(-.3f, .3f); g.card({std::cos(a) * .12f, -.02f, std::sin(a) * .12f}, a, g.r.range(.12f, .5f), g.r.range(.5f, 1.15f), i % 3 ? hayB : hayA, g.r.range(.85f, 1.2f), 3, 11, g.r.chance(.5f)); } }, [&] { for (u32 i = 0; i < 4; i++) { f32 a = f32(i) * 1.7f; g.card({std::cos(a) * .10f, -.02f, std::sin(a) * .10f}, a, .28f, .7f, i & 1 ? hayB : hayA, 1.1f, 1, 11, i & 1); } });
     vs.resize(g.v.size() * 20); memcpy(vs.data(), g.v.data(), vs.size()); LOG("wood: %u shapes grown, %zu corners, %zu triangles", u32(GROWN), g.v.size() - had, (ix.size() - corners) / 3);
     brushShapes(kinds, vs, ix);
 }

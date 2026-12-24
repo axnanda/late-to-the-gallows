@@ -10,6 +10,8 @@ float3 print_(float3 c) { float l = lum(c); float3 a = curve(lerp(c, l, col.x));
 float3 toSrgb(float3 c) { return select(c < .0031308, c * 12.92, 1.055 * pow(max(c, 1e-6), 1 / 2.4) - .055); }
 // Local exposure: among what is about as bright as this point (grid) and in general (wide): what lies in the light is pressed a little, what lies in deep shade is lifted, mild shade hardly.
 float localEv(float2 uv, float s, float w, float used, float share) { float2 g = T3[tD.y].SampleLevel(sClamp, float3(uv, binOf(s)), 0).xy; float n = g.y > 1e-3 ? g.x / g.y - 32 : s, b = .6 * n + .4 * w + used + 2.47; return clamp(-(b < 0 ? meter.z * -b / (1.5 - b) : meter.w) * b, -2, 2.2) * share; }
+// At the wheel: dash, doors and his arms lie five stops under the road in the sun. An eye that drops to them for a moment sees them; a print shows black. So what is near AND dark is lifted, never the wood outside, never what is lit already.
+float cabEv(float2 uv, float s, float used) { float b = s + used + 2.47; return sunGlare.w * saturate((-b - 1.2) / 3.2) * smoothstep(.018, .026, T2[tA.y].SampleLevel(sPoint, inUv(uv), 0).x); }
 // What this very pixel does, not the nearest of its nine neighbours: a trunk's neighbour is background and must be smeared like background, or a sharp hair stays along every near edge.
 float2 ownMotion(int2 q) { float d = T2[tA.y].Load(int3(q, 0)).x; if (d > 0) return T2[tA.z].Load(int3(q, 0)).xy; float2 u = (q + .5) * inS.zw; float4 w = mul(toPrev, float4(toClip(u), 0, 1)); return fromClip(w.xy / w.w) - (u - jit.xy); }
 float3 streak(float3 c, float2 uv, float2 clean, float dither, inout float keen) { // light: only as long as the shutter is open
@@ -42,7 +44,7 @@ float4 main_(Full i) {
     float out_ = saturate(body.y), far_ = length(c0 * float2(1, .8)); c = lerp(c, bl, saturate(max(out_ * smoothstep(.12, .55, far_ + out_ * .2) * .8, wet.z * .55)));   // sight goes from the edge inward
 #endif
     // local exposure, for the picture and for its scattered light each by its own brightness
-    float iE = 1 / expo.x, st = log2(max(lum(c), 1e-7) * iE), share = saturate((wideness - .9) / 1.0), ga = 0, gb = 0; if (share > .003) { float w = T2[tE.z].SampleLevel(sClamp, uv, 0).x; ga = localEv(uv, st, w, used, share); gb = localEv(uv, log2(max(lum(bl), 1e-7) * iE), w, used, share); }
+    float iE = 1 / expo.x, st = log2(max(lum(c), 1e-7) * iE), share = saturate((wideness - .9) / 1.0), ga = 0, gb = 0; if (share > .003) { float w = T2[tE.z].SampleLevel(sClamp, uv, 0).x; ga = localEv(uv, st, w, used, share); gb = localEv(uv, log2(max(lum(bl), 1e-7) * iE), w, used, share); } if (sunGlare.w > 0) ga += cabEv(uv, st, used);
     { float rods = saturate((1 - st) * .118) * .78; c = lerp(c, dot(c, float3(.06, .56, .38)) * float3(.86, .99, 1.17), rods); }          // under a few nits the eye sees with its rods: little colour, a little blue; what a lamp lights keeps its colour
     float3 spread = bl * exp2(gb);
     c = lerp(c * exp2(ga), spread, lens.y) * (exp2(used) / expo.x);

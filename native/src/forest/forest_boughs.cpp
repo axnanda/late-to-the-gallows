@@ -54,4 +54,24 @@ void deadBoughs(std::vector<Kind>& kinds, std::vector<u8>& vs, std::vector<u32>&
     }
     vs.resize(g.v.size() * 20); memcpy(vs.data(), g.v.data(), vs.size()); LOG("wood: dead boughs on the stems: %zu triangles in all shapes, at most %zu on a tree near by, %zu KB of order", more, most, (ix.size() - had) * 4 / 1024);
 }
+// The two farther levels of the hardwoods carry the leaves of the whole crown, but only its thickest boughs (10 of 85 at 80 m): in October, with half the leaves gone, what still hung there stood in the air. The boughs that hold them are taken from
+// the nearest level as three-sided sticks: nearly as many as there at the middle distance, the longer ones far off, and never thinner than what a picture can still show.
+void limbs(std::vector<Kind>& kinds, std::vector<u8>& vs, std::vector<u32>& ix) {
+    Grower g{kinds, {}, ix, {}, {}}; g.v.resize(vs.size() / 20); memcpy(g.v.data(), vs.data(), g.v.size() * 20); const size_t had = g.v.size(); size_t more[2] = {}, most[2] = {};
+    std::vector<u32> up(had); auto top = [&](u32 a) { while (up[a] != a) a = up[a] = up[up[a]]; return a; }; auto axis = [&](const Corner& c) { return V3{c.p[0] / 2048.f, c.p[1] / 1024.f, c.p[2] / 2048.f} - normalOf(c) * (c.rad / 16384.f); };
+    struct Limb { V3 foot, mid, tip; f32 r0, r1, len_, bend0, bend1, rnd; u32 kind; }; struct End { f32 v0 = 1e9f, v1 = -1e9f; u32 a = 0, b = 0, n = 0; f32 r = 0; };
+    for (u32 k = 8; k < 29 && k < kinds.size(); k++) {
+        if (k == 24 || k == 26 || k == 27) continue; auto& K = kinds[k]; auto* q = K.lod[0]; if (u64(q[0]) + q[1] > ix.size()) continue; bool ok = true; for (u32 i = 0; i < q[1]; i++) ok &= ix[q[0] + i] < had; if (!ok) continue;
+        for (u32 i = 0; i < q[1]; i++) up[ix[q[0] + i]] = ix[q[0] + i]; for (u32 i = 0; i + 2 < q[1]; i += 3) for (u32 j = 1; j < 3; j++) up[top(ix[q[0] + i + j])] = top(ix[q[0] + i]);
+        std::unordered_map<u32, End> ends; for (u32 i = 0; i < q[1]; i++) { u32 c = ix[q[0] + i]; auto& e = ends[top(c)]; f32 v = g.v[c].uv[1]; e.n++; e.r = std::max(e.r, g.v[c].rad / 16384.f); if (v < e.v0) e.v0 = v, e.a = c; if (v > e.v1) e.v1 = v, e.b = c; }
+        std::vector<Limb> all; for (u32 i = 0; i < q[1]; i++) { u32 c = ix[q[0] + i]; auto it = ends.find(c); if (it == ends.end() || top(c) != c || !it->second.n) continue; End e = it->second; it->second.n = 0; /* in the order of the shape, not of the table */ if (g.v[e.a].rad < g.v[e.b].rad) std::swap(e.a, e.b); const Corner &A = g.v[e.a], &B = g.v[e.b]; Limb l{axis(A), {}, axis(B), A.rad / 16384.f, B.rad / 16384.f, 0, A.bend / 255.f, B.bend / 255.f, A.rnd / 255.f, A.kind & 15u}; l.len_ = len(l.tip - l.foot); if (l.len_ < .5f || e.r > .09f || l.foot.y < 1.5f) continue; { f32 half = (e.v0 + e.v1) * .5f, best = 1e9f; for (u32 j = 0; j < q[1]; j++) { u32 d = ix[q[0] + j]; if (std::abs(g.v[d].uv[1] - half) < best && top(d) == c) best = std::abs(g.v[d].uv[1] - half), l.mid = axis(g.v[d]); } } /* so it bends where the bough bends */ all.push_back(l); }
+        std::sort(all.begin(), all.end(), [](const Limb& a, const Limb& b) { return a.len_ != b.len_ ? a.len_ > b.len_ : a.foot.y < b.foot.y; });
+        for (u32 l = 1; l < 3; l++) {
+            auto* o = K.lod[l]; if (u64(o[0]) + o[1] > ix.size()) continue; std::vector<V3> there; for (u32 i = 0; i < o[1]; i++) if (ix[o[0] + i] < had) there.push_back(axis(g.v[ix[o[0] + i]]));
+            g.begin(5100 + k * 7 + l); u32 n = 0, room = l == 1 ? 48 : 30; f32 least = l == 1 ? .007f : .013f; for (auto& b : all) { if (n >= room) break; bool in = false; for (auto& t : there) if (len2(t - b.tip) < .01f) { in = true; break; } if (in) continue; V3 p[3] = {b.foot, b.mid, b.tip}; bool bent = l == 1 && b.len_ > 1.9f; if (!bent) p[1] = b.tip; g.tube(p, bent ? 3 : 2, std::max(b.r0, least), std::max(b.r1, least * .6f), 3, std::clamp(b.kind, 1u, 8u), b.bend0, b.bend1, b.rnd); n++; }
+            if (g.wood.empty()) continue; std::vector<u32> old(ix.begin() + o[0], ix.begin() + o[0] + o[1]); u32 a0 = (u32)ix.size(); ix.insert(ix.end(), old.begin(), old.end()); ix.insert(ix.end(), g.wood.begin(), g.wood.end()); o[0] = a0; o[1] = (u32)ix.size() - a0; more[l - 1] += g.wood.size() / 3; most[l - 1] = std::max(most[l - 1], g.wood.size() / 3);
+        }
+    }
+    vs.resize(g.v.size() * 20); memcpy(vs.data(), g.v.data(), vs.size()); LOG("wood: boughs under far leaves: %zu and %zu triangles in all shapes, at most %zu and %zu on a tree", more[0], more[1], most[0], most[1]);
+}
 }

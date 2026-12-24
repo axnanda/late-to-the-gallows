@@ -44,14 +44,15 @@ static size_t evenings() {
     return 0;
 #endif
 }
+static bool stillInVan() { return mission::now().phase == mission::Phase::Van; }   // W.inVan is true at the wheel, too: a save made while he drives must not open the board
 static void begin_() { Hard h = Hard(std::clamp(set().hard, 0, 3)); if (!game::takeHill(h)) game::startMission((u32)(std::time(nullptr) & 0xffffff) | 1, h); open(Screen::Van); }
 static void theHill() { game::showHill((u32)(std::time(nullptr) & 0xffffff) | 1, Hard(std::clamp(set().hard, 0, 3))); open(Screen::Title); }   // an evening that is left is gone; the hill is there again
 void hillCamera() { static const V4 at = [] { V4 v{26, -321, 1.5f, 149}; auto o = plat::option("hillcam"); sscanf(o.c_str(), "%f,%f,%f,%f", &v.x, &v.y, &v.z, &v.w); return v; }(); f32 t = f32(clock_) * .035f; draw::Camera c; V3 p{at.x + std::sin(t) * .35f, 0, at.y + std::cos(t * .8f) * .2f}; p.y = land::height(p.x, p.z) + at.z; c.at = {p, yawPitchRoll((at.w + std::sin(t * .6f) * 1.2f) * PI / 180, .02f)}; c.fovY = 42 * PI / 180; draw::camera(c); }
 #ifndef LF_EVENING
-static void goOn() { std::vector<u8> b; bool ok = (readFile(plat::info().write + "save.bin", b) && game::load(b)) || (readFile(plat::info().write + "suspend.bin", b) && game::load(b)); if (ok) { if (W.inVan) open(Screen::Van); else close(); } else { open(Screen::Title); note("That evening could not be read."); } }
+static void goOn() { std::vector<u8> b; bool ok = (readFile(plat::info().write + "save.bin", b) && game::load(b)) || (readFile(plat::info().write + "suspend.bin", b) && game::load(b)); if (ok) { if (stillInVan()) open(Screen::Van); else close(); } else { open(Screen::Title); note("That evening could not be read."); } }
 #else
-static void goOn() { int k = newestSlot(); std::vector<u8> b; bool ok = suspendNewer(k) && readFile(plat::info().write + "suspend.bin", b) && game::load(b); if (!ok && k >= 0) ok = mission::loadSlot((u32)k); if (!ok) { /* the newest cannot be read: an older one may */ auto& s = mission::slots(); std::vector<u32> by((u32)s.size()); for (u32 i = 0; i < by.size(); i++) by[i] = i; std::sort(by.begin(), by.end(), [&](u32 a, u32 b_) { return s[a].when > s[b_].when; }); for (u32 i : by) if (!ok && (i32)i != k) ok = mission::loadSlot(i); } if (ok) { if (W.inVan) open(Screen::Van); else close(); } else { open(Screen::Title); note("That evening could not be read."); } }
-static u32 wantSlot; static void goThere() { if (!mission::loadSlot(wantSlot)) { open(Screen::Title); note("That evening could not be read."); } else if (W.inVan) open(Screen::Van); else close(); }
+static void goOn() { int k = newestSlot(); std::vector<u8> b; bool ok = suspendNewer(k) && readFile(plat::info().write + "suspend.bin", b) && game::load(b); if (!ok && k >= 0) ok = mission::loadSlot((u32)k); if (!ok) { /* the newest cannot be read: an older one may */ auto& s = mission::slots(); std::vector<u32> by((u32)s.size()); for (u32 i = 0; i < by.size(); i++) by[i] = i; std::sort(by.begin(), by.end(), [&](u32 a, u32 b_) { return s[a].when > s[b_].when; }); for (u32 i : by) if (!ok && (i32)i != k) ok = mission::loadSlot(i); } if (ok) { if (stillInVan()) open(Screen::Van); else close(); } else { open(Screen::Title); note("That evening could not be read."); } }
+static u32 wantSlot; static void goThere() { if (!mission::loadSlot(wantSlot)) { open(Screen::Title); note("That evening could not be read."); } else if (stillInVan()) open(Screen::Van); else close(); }
 static std::vector<u32> slotsByAge() { auto& s = mission::slots(); std::vector<u32> o(s.size()); for (u32 i = 0; i < o.size(); i++) o[i] = i; std::sort(o.begin(), o.end(), [&](u32 a, u32 b) { return s[a].when > s[b].when; }); return o; }
 #endif
 void sTitle() {
@@ -72,7 +73,7 @@ static void toTitle() { later(theHill, ""); }
 #ifndef LF_EVENING
 static void lastSave() { goOn(); }
 #else
-static void lastSave() { mission::restart(false); if (W.inVan) open(Screen::Van); else close(); }
+static void lastSave() { mission::restart(false); if (stillInVan()) open(Screen::Van); else close(); }
 #endif
 void sPause() {
     Rect f = full(); f32 in = smooth(0, .16f, since()); rect(f, {.02f, .022f, .02f, .42f * in}); fade({f.x, f.y, 1000 - f.x, f.h}, {.025f, .027f, .025f, .90f * in}, {.025f, .027f, .025f, 0}, false); auto& m = mission::now(); text({96, 150}, "Paused", 84, INK, Font::Title); std::string l = clockText(W.hour) + (m.aim.empty() ? "" : ".  " + m.aim); text({100, 264}, l.c_str(), 30, DIM, Font::Body, Align::Left, 820);
@@ -116,7 +117,7 @@ void sEnd() {
     drawMap({1090, 130, 734, 734}, {-60, 60}, 1200, false, false); static const std::pair<u32, const char*> legs[] = {{mission::Power, "Power"}, {mission::Line, "Outside line"}, {mission::Wings, "Wings"}, {mission::Chairs, "Chairs"}, {mission::Nerve, "Nerve"}, {mission::Mast, "Mast"}, {mission::Drive, "Drive"}}; f32 y = 310; for (auto& p : legs) { bool d = m.legs & p.first || (p.first == mission::Drive && drive); text({124, y}, p.second, 32, a_(INK, d ? 1.f : .42f), d ? Font::Bold : Font::Body); if (d) { line({460, y + 20}, {470, y + 30}, 3, GOOD); line({470, y + 30}, {488, y + 8}, 3, GOOD); } y += 46; }
     y += 20; char t[96]; snprintf(t, sizeof t, "Lies told: %u.  Time: %d minutes.", hack::lies(), int(W.time / 60)); text({124, y}, t, 30, DIM); y = 780; const char* n[3]; int id[3], c = 0; if (won) { n[c] = "Another evening", id[c++] = 0; } else { n[c] = "Next night", id[c++] = 1; n[c] = "Try this evening again", id[c++] = 0; } n[c] = "Title", id[c++] = 2; walk(eAt, c); for (int i = 0; i < c; i++) if (row(i, eAt, {124, y + i * 62.f}, 640, n[i], 40)) { sound("ui.ok"); if (id[i] == 0) later(again, "Up the hill"); if (id[i] == 1) later(nextNight, "The next night"); if (id[i] == 2) toTitle(); break; } hints({{Btn::A, "Choose"}});
 #else
-static void again() { mission::restart(false); W.over = false; if (W.inVan) open(Screen::Van); else close(); } static void nextNight() { mission::restart(true); W.over = false; open(Screen::Van); } static void anew() { game::startMission(W.seed + 1, W.hard); open(Screen::Van); }
+static void again() { mission::restart(false); W.over = false; if (stillInVan()) open(Screen::Van); else close(); } static void nextNight() { mission::restart(true); W.over = false; open(Screen::Van); } static void anew() { game::startMission(W.seed + 1, W.hard); open(Screen::Van); }
 void sEnd() { // what happened, drawn: where you went, where you were seen and why, each lie. Then what now
     Rect f = full(); rect(f, {.03f, .032f, .03f, .93f * smooth(0, .8f, since())}); auto& m = mission::now(); auto& c = mission::card(); bool won = m.phase == mission::Phase::Won; bool mast = m.legs & mission::Mast, drive = m.hasDrive || (m.legs & mission::Drive); std::string head = !c.head.empty() ? c.head : won ? (mast && drive ? "Mast silent, drive out" : mast ? "The mast is silent" : "The drive is out") : player::me().dead ? "You did not come back" : "They have you";
     text({96, 84}, head.c_str(), 74, INK, Font::Title); std::string l = clockText(W.hour) + ".  " + HARD[(int)W.hard] + (m.night > 1 ? ".  Night " + std::to_string(m.night) : "") + (c.line.empty() ? "" : ".  " + c.line); text({100, 186}, l.c_str(), 29, DIM, Font::Body, Align::Left, 900);

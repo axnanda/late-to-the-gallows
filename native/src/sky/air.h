@@ -12,6 +12,7 @@ Bodies bodies(f32 hour);                                              // local d
 void makeTables(); const std::vector<V3>& transTable(); const std::vector<V3>& manyTable();
 V3 through(f32 r, f32 mu);                                            // share of light that comes down to height r (km from the middle of the earth) from a direction with cosine mu; 0 behind the earth
 V3 skyLight(V3 dir, V3 light, u32 steps = 16);                        // brightness of the clear sky per unit of light outside the air
+V3 trueColor(V3 light);                                              // three wavelengths stand for the whole rainbow, and that makes low sun khaki and the strip over the evening horizon yellow-green: green is pulled back to where daylight and glowing things lie (black body, + .04 stops; blue sky is left as it is). Brightness stays. The same in shaders/sky_air.hlsli
 struct Sh { V3 c[9]; };                                               // light from the upper half, nine numbers per colour
 V3 irradiance(const Sh& s, V3 n);
 }

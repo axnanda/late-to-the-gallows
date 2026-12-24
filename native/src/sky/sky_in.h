@@ -8,6 +8,7 @@ constexpr u32 COVER = 512; constexpr f32 COVER_M = 14000;              // the cl
 constexpr f32 CLOUD_LOW = 1400, CLOUD_HIGH = 2800;                    // metres above the valley
 constexpr u32 ICE = 1024; constexpr f32 ICE_M = 44000;
 constexpr u32 LOW = 256; constexpr f32 LOW_M = 8, LAND_CORNER = -1024; // the coarse ground: height and how much mist gathers
+constexpr f32 MOON_CLOUDS = .13f;                                     // clouds in the moon are shown darker than counted, as the sky by night is: brighter than the ground they drew the eye, and the ground went black
 constexpr f32 MOON_SOFT = .6f;                                        // share of the moon's straight light that the picture shows: shadows of the moon are seen, but dim ones
 struct State {
     Weather goal; f32 rate = 0;                                       // per second towards the goal

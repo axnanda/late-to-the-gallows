@@ -23,6 +23,10 @@ bool has(const char* key) { auto* s = guns::find(key); for (int k = 0; k < 3; k+
 void stand(V3 p, V3 at) { V3 d = at - p; player::teleport(p, std::atan2(-d.x, -d.z)); player::write().pitch = -.5f; step(4); }
 void toVan() { auto* v = cars::find(cars::van()); V3 p = v->at * V3{0, 0, 3.35f}; p.y = land::height(p.x, p.z); stand(p, v->at.p); }
 }
+TEST("arms: beside the van's closed side nobody is offered what hangs behind it") {
+    hill(); game::startMission(3, Hard::Fair); auto& l = mission::loadout(); l = mission::ready()[2]; l.truck = {"burner", "pipe"}; step(5); mission::leaveVan(); step(10); auto* v = cars::find(cars::van()); EXPECT(v); if (!v) return; cars::door(cars::van(), 2, true); step(120); toVan(); step(2); bool has = false; for (auto& o : player::offers()) has |= o.verb == "Take"; EXPECT(has);
+    for (f32 side : {-1.5f, 1.5f}) { V3 p = v->at * V3{side, 0, 1.7f}; p.y = land::height(p.x, p.z); stand(p, v->at * V3{0, 1.2f, 1.7f}); step(2); for (auto& o : player::offers()) EXPECT(o.verb != "Take" && o.verb != "Lay down"); }
+}
 TEST("arms: every heavy gun of the rack is taken out of the van, by X") {
     hill(); std::vector<std::string> heavy; for (auto& s : guns::all()) if (s.place == 4) heavy.push_back(s.key);
     for (size_t at = 0; at < heavy.size(); at += 2) {

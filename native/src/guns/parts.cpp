@@ -21,9 +21,11 @@ static const Move moves[] = {
     {"pipe", "trigger", {1, 0, 0}, -.2f, {0, 0, 0}, 0, 0}, {"pipe", "hammer", {1, 0, 0}, .6f, {0, 0, 0}, 0, 0},
     {"oneshot", "trigger", {0, 0, 0}, 0, {0, -.003f, 0}, 0, 0},
     {"six", "trigger", {1, 0, 0}, -.2f, {0, 0, 0}, 0, 0}, {"six", "drum", {0, 0, 1}, 1.0472f, {0, 0, 0}, 0, 0},
-    {"belt", "trigger", {1, 0, 0}, -.2f, {0, 0, 0}, 0, 0}, {"belt", "bipodL", {1, 0, 0}, -1.45f, {0, 0, 0}, 0, 0}, {"belt", "bipodR", {1, 0, 0}, -1.45f, {0, 0, 0}, 0, 0}, {"belt", "mag", {0, 0, 0}, 0, {-.02f, -.2f, .01f}, 0, 0},
-    {"fifty", "trigger", {1, 0, 0}, -.2f, {0, 0, 0}, 0, 0}, {"fifty", "bipodL", {1, 0, 0}, -1.5f, {0, 0, 0}, 0, 0}, {"fifty", "bipodR", {1, 0, 0}, -1.5f, {0, 0, 0}, 0, 0}, {"fifty", "mag", {0, 0, 0}, 0, {0, -.22f, .02f}, 0, 0},
-    {"auto12", "trigger", {1, 0, 0}, -.2f, {0, 0, 0}, 0, 0}, {"auto12", "mag", {0, 0, 0}, 0, {0, -.24f, 0}, 0, 0},
+    {"belt", "trigger", {1, 0, 0}, -.2f, {0, 0, 0}, 0, 0}, {"belt", "bipodL", {1, 0, 0}, -1.45f, {0, 0, 0}, 0, 0}, {"belt", "bipodR", {1, 0, 0}, -1.45f, {0, 0, 0}, 0, 0}, {"belt", "mag", {0, 0, 0}, 0, {-.02f, -.2f, .01f}, 0, 0}, {"belt", "carrier", {0, 0, 0}, 0, {0, 0, .058f}, 0, 0}, {"belt", "charge", {0, 0, 0}, 0, {0, 0, .060f}, 0, 0},
+    {"fifty", "trigger", {1, 0, 0}, -.2f, {0, 0, 0}, 0, 0}, {"fifty", "carrier", {0, 0, 0}, 0, {0, 0, .105f}, 0, 0}, {"fifty", "bipodL", {1, 0, 0}, -1.5f, {0, 0, 0}, 0, 0}, {"fifty", "bipodR", {1, 0, 0}, -1.5f, {0, 0, 0}, 0, 0}, {"fifty", "mag", {0, 0, 0}, 0, {0, -.22f, .02f}, 0, 0},
+    {"auto12", "trigger", {1, 0, 0}, -.2f, {0, 0, 0}, 0, 0}, {"auto12", "mag", {0, 0, 0}, 0, {0, -.24f, 0}, 0, 0}, {"auto12", "carrier", {0, 0, 0}, 0, {0, 0, .066f}, 0, 0}, {"auto12", "charge", {0, 0, 0}, 0, {0, 0, .060f}, 0, 0},
+    {"torch", "trigger", {1, 0, 0}, -.07f, {0, 0, 0}, 0, 0}, {"burner", "trigger", {1, 0, 0}, -.2f, {0, 0, 0}, 0, 0},
+    {"chainsaw", "trigger", {1, 0, 0}, .22f, {0, 0, 0}, 0, 0}, {"chainsaw", "chainT", {0, 0, 0}, 0, {0, 0, -.0356f}, 0, 0}, {"chainsaw", "chainB", {0, 0, 0}, 0, {0, 0, .0356f}, 0, 0}, {"chainsaw", "chainN", {1, 0, 0}, -1.0471f, {0, 0, 0}, 0, 0},   // one step of its pattern: upper run, lower run, round the nose
 };
 static const Work works[] = {
     {"mag", "mag", 6, {{.17f, 0}, {.25f, 1}, {.36f, 2}, {.42f, 2}, {.55f, 1}, {.635f, 0}}}, {"mag_empty", "mag", 6, {{.17f, 0}, {.25f, 1}, {.36f, 2}, {.42f, 2}, {.55f, 1}, {.635f, 0}}}, {"bigmag", "mag", 6, {{.19f, 0}, {.28f, 1}, {.385f, 2}, {.435f, 2}, {.56f, 1}, {.655f, 0}}},
@@ -50,20 +52,31 @@ static const Work works[] = {
     {"six", "drum", 3, {{.78f, 0}, {.9f, 1}, {.96f, 1}}},
 };
 static f32 track(const Work& w, f32 u) { if (u <= w.key[0].x) return w.key[0].y; for (int i = 0; i + 1 < w.n; i++) if (u < w.key[i + 1].x) return mix(w.key[i].y, w.key[i + 1].y, smooth(0, 1, (u - w.key[i].x) / std::max(1e-4f, w.key[i + 1].x - w.key[i].x))); return w.key[w.n - 1].y; }
-static u32 spec_ = NONE, from_, to_, turned; static res::ModelId model_; static f32 legs, spin, cock; static bool wasEmpty;
-void partsStart() { spec_ = NONE; legs = spin = cock = 0; turned = 0; wasEmpty = false; }
+static u32 spec_ = NONE, from_, to_, turned; static res::ModelId model_; static f32 legs, spin, cock, chain; static bool wasEmpty;
+void partsStart() { spec_ = NONE; legs = spin = cock = chain = 0; turned = 0; wasEmpty = false; }
 static void put(const char* part, f32 k) {
     for (u32 i = from_; i < to_; i++) { auto& m = moves[i]; if (strcmp(m.part, part)) continue; auto& md = res::get(model_); i32 q = md.piece(part); if (q < 0) return; Quat rest = md.pieces[(size_t)q].rest.q, back = conj(rest), turn = m.turn ? axisAngle(m.axis, m.turn * (m.early > 0 ? std::min(1.f, k * m.early) : k)) : Quat{}; f32 way = m.after > 0 ? std::max(0.f, (k - m.after) / (1 - m.after)) : k; piece_(part, {rot(back, m.way * way), back * turn * rest}); return; }
 }
-static bool on(const char* work, f32 u) { bool any = false; for (auto& w : works) if (!strcmp(w.name, work)) { put(w.part, track(w, u)); any = true; } return any; }
+static const char* now_ = ""; const char* work() { return now_; }
+static bool on(const char* work, f32 u) { now_ = work;  bool any = false; for (auto& w : works) if (!strcmp(w.name, work)) { put(w.part, track(w, u)); any = true; } return any; }
+// a piece that is not there now: the arrow that flew, the round of another kind, the string in its other shape
+static void there(const char* part, bool yes) { piece_(part, yes ? Pose{} : Pose{{0, -600, 0}, {}}); }
+static void loaded(const Spec& s, const Carried& c, f32 u /* of the reload, < 0: none */) {
+    const bool full = c.inMag > 0, re = u >= 0;
+    if (s.key == "xbow") { bool back = re ? u > .5f : full; there("string0", !back); there("string1", back); there("round", re ? u > .87f : full); }
+    else if (s.key == "pipe") { static const char* kinds[] = {"round_wall", "round_hard", "round_fog"}; for (u32 i = 0; i < 3; i++) there(kinds[i], i == std::min<u32>(c.load, 2) && (re ? u > .60f : full)); }
+    else if (s.key == "gl") there("round", re ? u < .32f || u > .60f : true);
+}
 void partsStep(f32 dt, f32 sinceShot) {
-    const Spec* s = held(); if (!s || rig.raise <= .02f) return; if (s->id != spec_) { spec_ = s->id; from_ = to_ = 0; model_ = res::model(s->model); for (u32 i = 0; i < std::size(moves); i++) if (s->key == moves[i].gun) { if (to_ == 0) from_ = i; to_ = i + 1; } spin = f32(turned = rig.shots); } if (to_ == from_ || !model_) return;
+    now_ = ""; const Spec* s = held(); if (!s || rig.raise <= .02f) return; if (s->id != spec_) { spec_ = s->id; from_ = to_ = 0; model_ = res::model(s->model); for (u32 i = 0; i < std::size(moves); i++) if (s->key == moves[i].gun) { if (to_ == 0) from_ = i; to_ = i + 1; } spin = f32(turned = rig.shots); } if (to_ == from_ || !model_) return;
     auto& c = rig.slot[rig.now]; bool self = s->cycle == Cycle::Self, empty = self && !rig.chambered && !c.inMag; if (rig.doing == Doing::Nothing) wasEmpty = !rig.chambered;
-    legs = ease(legs, rig.rested && (player::me().stance > 1.5f || rig.aim > .4f) ? 1.f : 0.f, 9, dt); put("bipodL", 1 - legs); put("bipodR", 1 - legs); put("trigger", clampf(C.fire)); cock = ease(cock, rig.chambered && sinceShot > .1f ? 1.f : 0.f, 16, dt); put("hammer", cock); spin = ease(spin, f32(rig.shots), 22, dt); put("cylinder", spin - std::floor(spin / 6) * 6);
-    f32 back = sinceShot < .085f ? std::sin(sinceShot / .085f * PI) : 0; if (empty && sinceShot > .04f) back = std::max(back, .92f); if (rig.jammed) back = .35f; if (self) { put("carrier", back); put("slide", back); }
+    legs = ease(legs, rig.rested && (player::me().stance > 1.5f || rig.aim > .4f) ? 1.f : 0.f, 9, dt); put("bipodL", 1 - legs); put("bipodR", 1 - legs); put("trigger", clampf(C.fire)); cock = ease(cock, rig.chambered && sinceShot > .1f ? 1.f : 0.f, 16, dt); put("hammer", cock); spin = ease(spin, f32(rig.shots), s->key == "six" ? 9.f : 22.f, dt); /* the big drum is heavy: one sees it turn */ put("cylinder", spin - std::floor(spin / 6) * 6); put("drum", spin - std::floor(spin / 6) * 6);
+    if (s->tool == Tool::Saw) { chain += rig.tool * dt * 23.3f; /* steps a second; at full speed every picture catches it elsewhere */ chain -= std::floor(chain + .5f); put("chainT", chain); put("chainB", chain); put("chainN", chain); }
+    f32 goes = s->key == "fifty" ? .20f : .085f, t0 = sinceShot / goes, back = t0 < 1 ? std::sin((t0 < .3f ? t0 / .6f : .5f + (t0 - .3f) / 1.4f) * PI) : 0; /* back in a third of the time, home in the rest: that of the fifty is as long as a hand and can be seen to go */ if (empty && sinceShot > .04f) back = std::max(back, .92f); if (rig.jammed) back = .35f; if (self) { put("carrier", back); put("slide", back); }
+    loaded(*s, c, rig.doing == Doing::Reload ? rig.done : -1.f);
     f32 u = rig.done; switch (rig.doing) {
         case Doing::Cycle: on(s->cycle == Cycle::Bolt ? s->kg > 12 ? "big_cycle" : "bolt_cycle" : s->cycle == Cycle::Lever ? "lever_cycle" : "pump_cycle", u); break; case Doing::Clear: on("clear", u); break;
         case Doing::Reload: { std::string_view k = s->key; if (k == "at20") on("bigmag", u); else if (k == "pistol") on(wasEmpty ? "pistol_empty" : "pistol", u); else if (k == "revolver") on("cylinder", u); else if (s->feed == Feed::Clip) on("clip", u); else if (s->feed == Feed::Crank) on("crank", u); else if (s->feed == Feed::Break) on("break", u); else on(wasEmpty ? "mag_empty" : "mag", u); break; }
-        case Doing::One: if (s->feed == Feed::Clip) put("bolt", smooth(0, .25f, u) * (1 - smooth(.8f, 1, u))); else on("six", u); break; default: break; }
+        case Doing::One: if (s->feed == Feed::Clip) put("bolt", smooth(0, .25f, u) * (1 - smooth(.8f, 1, u))); else on("six", u); now_ = "one"; break; default: break; }
 }
 }
