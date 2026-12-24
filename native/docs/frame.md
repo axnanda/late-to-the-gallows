@@ -23,7 +23,7 @@ In the shaders: `fineness()` (frame.hlsli), 3 to 0. Below that `frame.cpp` leave
 |---|---|---|
 | mirrors (`light_mirror.cs`, half size, rougher than .12; `mirror.hlsli`): up to 18 reads of the depth and a ray of up to 41 steps through the box model | about 100 where something mirrors | about 25 + 4 |
 | light grid inside the light (one look for both sides and the mirror) | up to 15 | 2 to 5 |
-| clouds over the sky (`sky_apply`), closed sky of rain | 12 per pixel of sky | 2 (10 under an open sky) |
+| clouds over the sky (`sky_apply`) | 12 per pixel of sky | as SKY draws them (up to 16); 2 from step 7 on |
 | the drops (9,000) | 12 roofs + 3 to 7 reads each | the same for those before the eye; the others stop early |
 
 What is rough never mirrors, wet or not (`filmRough` in light.hlsli: water fills the pores of earth, boards and leaves and lies as a film only on what is smooth), so in rain most of the ground asks for no mirror at all. Rays by hardware use the same line.
@@ -39,6 +39,8 @@ With `--places` or `tools/live.sh` every place also writes a table NAME.tsv: cor
 | floor: grass, litter, ferns | 332,000 / 193,000 | 400,000 / 292,000 |
 | far trees | 181,000 / 3,000 | 92,000 / 46,000 |
 | together | 1.39 M / 1.8 pixels drawn per pixel seen | 1.49 M / 1.4 |
+
+In the driver's seat of the van on the road (16 h, Ultra's trees with shrubs, no sun maps of the wood): things 440,000 triangles / 847,000 pixels (the cab, 1.6 layers), land 789,000 / 88,000, bark and leaves 475,000 / 165,000, floor 136,000 / 4,000, far trees 257,000 / 22,000, panes 228,000 pixels; 2.6 M triangles in all with two sun maps. 789,000 triangles of land for 88,000 pixels is the worst exchange in any of these pictures, so that is the first place to look if the console ever asks for room. With shrubs the beech wood draws 26,000 triangles more in bark and leaves than in the table. Falling trees are not counted yet.
 
 So a pixel is drawn less than twice. What the covered ground costs is mostly corners (300,000 to 690,000) and small triangles, which do not grow with the lines.
 

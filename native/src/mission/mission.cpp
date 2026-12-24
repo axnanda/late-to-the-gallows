@@ -27,7 +27,7 @@ static void voice(bool on) { // the mast speaks, or not
 static void current(bool on) { if (S.power == on) return; S.power = on; for (auto& n : mind::nodes()) if ((n.kind == mind::NodeKind::Eye || n.kind == mind::NodeKind::Lamp || n.kind == mind::NodeKind::Gate) && flatDist(n.at, FARM) < 150) n.power = on; if (X.dim > 0) return; if (!on) leg(Power, "Their lights went out"); else if (S.legs & Power) { S.legs &= ~u32(Power); say("power.back"); } }
 void flicker(f32 s) { if (S.grid && S.power && !S.generator && s > 0) { X.dim = std::min(s, 40.f); current(false); } }
 static void report(V3 at, f32 sure) { if (auto* n = relay(); n && S.mast) mind::tell({n->id, mind::Says::Fault, at, 8, sure, W.time, {}, 0, false}); }   // something of theirs stopped: a man with a tool box comes, no hunt
-void leg(u32 which, const char* how) { if (S.legs & which) return; S.legs |= which; if (which & (Power | Line | Wings)) { static const f32 grace[] = {600, 330, 120, 40}; X.techWait = std::max(X.techWait, grace[(int)W.hard & 3]); } /* he looks for his boots first: time to use what you broke */ ev::send(::Leg{which}); mark(Mark::Leg, player::me().p, how); X.how = how; if (S.phase != Phase::Van) game::askSave("leg"); LOG("leg %u: %s", which, how); }
+void leg(u32 which, const char* how) { if (S.legs & which) return; S.legs |= which; if (which & (Power | Line | Wings)) { static const f32 grace[] = {3600, 900, 180, 60}; X.techWait = std::max(X.techWait, grace[(int)W.hard & 3]); } /* he looks for his boots first: time to use what you broke */ ev::send(::Leg{which}); mark(Mark::Leg, player::me().p, how); X.how = how; if (S.phase != Phase::Van) game::askSave("leg"); LOG("leg %u: %s", which, how); }
 
 // ---- how things of theirs end
 static void fell(u32 t, bool wreck, const char* how) {
@@ -201,7 +201,7 @@ void park() {
     if (S.phase != Phase::Van) return; auto& w = ways(); u32 i = 0; while (i < w.size() && w[i].key != loadout().way) i++; bool near_ = i < w.size() && w[i].near_(); u32 k = near_ ? i : NONE; if (k == parkedAt) return; parkedAt = k;
     V2 want = near_ ? w[i].van : V2{20, -315.4f}; V3 a = ground(want.x, want.y), d{0, 0, -1}; f32 bd = 400; for (auto& r : land::roads()) for (size_t j = 0; j + 3 < r.line.size(); j++) if (f32 q = dist2(flat(r.line[j]), {want.x, 0, want.y}); q < bd) { bd = q; a = r.line[j]; d = flat(r.line[j + 3] - r.line[j]); } if (dot(d, flat(FARM - a)) < 0) d = -d; d = norm(d, {0, 0, -1}); V3 r_{-d.z, 0, d.x};
     f32 yaw = std::atan2(-d.x, -d.z); a += r_ * (near_ ? 1.25f : 0.f); cars::place(cars::van(), a, yaw); V3 p = a - d * 6.4f - r_ * 2.1f; p.y = land::height(p.x, p.z); player::teleport(p, yaw - .10f); X.lastPath = p;   // behind his van, its back doors before him on the right, the road on the left
-    if (near_) cars::door(cars::van(), 2, true);
+    if (near_) cars::door(cars::van(), 2, true); LOG("mission: the van waits at (%.0f, %.0f), way in: %s", a.x, a.z, loadout().way.c_str());
 }
 void leaveVan() { if (S.phase != Phase::Van) return; park(); W.inVan = false; W.worldSpeed = 4; W.hour = std::max(W.hour, loadout().when); S.charges = 1 + (loadout().gun[3] == "charge" ? 3 : 0); auto& c = robots::chairs(); if (!c.empty()) X.chairsStart = std::max(1u, riders()); countStart(); S.phase = Phase::Down; armsOut(); mods(); mark(Mark::Path, player::me().p, "You left the van"); game::askSave("van"); say("van.first"); }
 void step() {

@@ -54,7 +54,7 @@ Game side: `near` = squares of 8 m, `cover` = trunks exactly plus a veil of brus
 - **Lying**: a body that does not move, cover for rays and for `cover`, a barrier for way finding where it is higher than .36 m. The stump stays, solid.
 - **Picture**: the plant that stood there draws only what is below the cut; a second plant of the same model draws the rest, moved by a row of 112 bytes. What lies beyond the cut is pressed flat into its plane and gets rings, or long splinters where it broke.
 - **Cost, counted**: 112 bytes per felled tree per picture (27 KB at most), 6 KB of bites and one draw for each bitten trunk in view, one pipeline, 7.7 KB more plants, one more test per lying trunk in `cover`, at most 6 moving bodies. Not measured on a console.
-- **Pictures**: `--fell=x,z,dx,dz,n` fells the n nearest trees over 8 m, -n lays them down at once (test machines only); `--bite=x,z,NAME,n` gives the nearest one n hits of a gun, `axe` or `saw`. Tests: `fell:`.
+- **Pictures**: `--fell=x,z,dx,dz,n` fells the n nearest trees over 8 m, -n lays them down at once (test machines only); `--bite=x,z,NAME,n` gives the nearest one n hits of a gun, `axe` or `saw`; `log` breaks the trunk that lies there. Tests: `fell:`.
 
 ### What grows here since the owner's second round (`forest_grown.cpp`, `forest_small.cpp`, `forest_trod.cpp`)
 

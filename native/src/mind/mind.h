@@ -29,7 +29,8 @@ enum class Arm : u8 { None, Carbine, Shotgun, Marksman, Pistol };        // what
 struct Man { Id id; V3 p; f32 yaw; bool alive = true, down = false, tied = false, inside = false; f32 nerve = 80, sure = 0; u8 job /* Job */; const char* name; Alarm knows = Alarm::Calm; u32 friendOf; V3 goal; i32 seat = -1; Id car;
     V3 v; Do doing = Do::Routine; f32 stance = 0 /* 0 stands, 1 crouched, 2 lies */, aim = 0 /* 0..1 gun up */, pitch = 0, head = 0 /* yaw of the head against the body */, blood = 100, hurtLeg = 0, hurtArm = 0; bool lamp = false, armed = true, phone = false; u32 node = NONE; Id carries, heldBy; f32 calling = 0 /* 0..1 of his call */; u32 who = 0 /* people::Who of his drawn body */; V3 seen /* where he last saw you */; f64 seenAt = -99; Arm arm = Arm::Carbine; };
 const char* weaponOf(Id man) /* key of guns::Spec, "" = none */;
-const std::vector<Man>& men(); Man* man(Id i); u32 standing();
+const std::vector<Man>& men(); Man* man(Id i); u32 standing(); bool liesThere();   // he is down and does not shoot
+
 void start(); void step(); void show(f32 part); void save(Out&); void load(In&);
 void hurt(Id man, i32 bone, f32 joule, V3 at, V3 dir, Id by); void grab(Id man, Id by) /* from behind: he is yours, his call dies with it */; void letGo(Id man, bool tied); void frighten(V3 at, f32 how, f32 radius);
 // ---- answers.cpp: what they do differently once one of his small tools has been seen through (gear::seenThrough)

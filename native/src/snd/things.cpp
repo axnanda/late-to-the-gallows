@@ -48,7 +48,7 @@ static void echo(V3 from, f32 power, bool big, bool small) {
 // The tail: what wood, slope and yard give back of a shot, recorded out of doors. One at a time: the next shot takes the place of the last, so a burst ends in one long tail and not in a heap of them
 static Voice rolls; static const char* tailOf(const Gun& g, int q) { std::string_view f = g.far_; return q ? "tail_quiet" : f == "at20" ? "tail_big" : f == "rifle" ? "tail_rifle" : f == "shotgun" ? "tail_shotgun" : f == "pistol" ? "tail_pistol" : "tail_carbine"; }
 static void roll(const char* name, f32 gain, f32 late, f32 pitch) {
-    f32 wood = clampf(forest::roof(E.at.p) * 1.2f), k = gain * (1 - .85f * E.closed); stop(rolls, .14f); rolls = {}; if (k < .02f) return; Play t; t.inHead = true; t.gain = k * (1 - .15f * wood); t.delay = late; t.vary = .03f; t.pitch = pitch * R.range(.97f, 1.03f); t.cut = E.closed > .3f ? 1400 : mix(9000, 4200, wood); t.wet = .25f; t.pri = -1; rolls = play(name, t);
+    f32 wood = clampf(forest::roof(E.at.p) * 1.2f), k = gain * (1 - .85f * E.closed); stop(rolls, .14f); rolls = {}; if (k < .02f) return; Play t; t.inHead = true; t.gain = k * (1 - .15f * wood); t.delay = late; t.fade = .11f; /* it grows out of the shot: from the start on it would fill the very hollow behind the edge */ t.vary = .03f; t.pitch = pitch * R.range(.97f, 1.03f); t.cut = E.closed > .3f ? 1400 : mix(9000, 4200, wood); t.wet = .25f; t.pri = -1; rolls = play(name, t);
 }
 static f32 burstHeat = 0; static std::string key;
 static void shot(const Shot& s) {
