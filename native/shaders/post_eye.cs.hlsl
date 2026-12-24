@@ -1,7 +1,7 @@
 // How the eye, or the camera, gets used to the light: reads the counters, remembers, and says what the picture must be multiplied with. Into the light in .4 s; into the dark the pupil gives 1.2 stops in a second and a half, the rest takes ten seconds.
 // A dark place stays darker in the picture than a bright one (curve below), as one sees it. The brightest parts pull it down, so windows and sky are not blown without reason.
 #include "post.hlsli"
-cbuffer K : register(b0) { uint oBuf; };
+cbuffer K : register(b0) { uint oBuf, src; float2 sunUv; float2 sunR; float sunIn; };
 float wishPlain(float s) { // stops below middle grey at which a place of mean light 2^s nits is shown: a third of a stop by day (a print, not a screen turned up), 1.2 stops less in the evening, 2.7 less by moonlight: a night must look like one
     return s > 8 ? -.3 : s > 0 ? -.3 - .9 * pow((8 - s) / 8, 1.6) : -1.2 - 1.5 * smoothstep(0, 1, -s / 6.5); }
 float wish(float s) { return wishPlain(s); }
@@ -14,4 +14,10 @@ float wish(float s) { return wishPlain(s); }
     else if (eye.y > .5) { float off = goal - now; bool on = hunt > 1.5 ? !(abs(off) < .06 && abs(v) < .2) : abs(off) > .35; if (on) v += (46 * off - 7 * v) * dt; else v *= exp(-9 * dt); v = clamp(v, -3.4, 3.4); now += v * dt; slow = now; hunt = on ? 2 : 1; }   // a camera waits until it is a third of a stop wrong, then runs there and a little too far
     else { float fast = now - slow; slow += (goal - slow) * (1 - exp(-dt * (goal < slow ? 2.5 : .10 * eye.z))); float g = clamp(goal - slow, 0, 1.2); fast += (g - fast) * (1 - exp(-dt * (g < fast ? 2.5 : .67))); now = slow + fast; }
     B.Store<float>(EYE_NOW, now); B.Store<float>(EYE_SLOW, slow); B.Store<float>(EYE_MEAN, mean); B.Store<float>(EYE_WIDE, wide); B.Store<float>(EYE_SPEED, v); B.Store<float>(EYE_HUNT, hunt); B.Store<float>(EYE_HIGH, high); B.Store(EYE_OK, cut_ ? 1 : min(seen + 1, 9));
+    // The colour of the light. From warm to blue (the way of lamps, sun and sky) the eye follows half: an evening stays warm, shade cool. Across that way, to green, no light in nature goes, only meadow and leaves throw it back: there it follows nearly all the way, as the tint of every camera does. By moonlight not at all.
+    { float n = B.Load(EYE_WHITE_N); float2 r = float2(asfloat(B.Load(EYE_USED_R)), asfloat(B.Load(EYE_USED_B))), t = n > 40 ? float2(B.Load(EYE_WHITE_R), B.Load(EYE_WHITE_B)) / n / 64 - 4 : r; if (!(abs(r.x) < 9) || !(abs(r.y) < 9)) r = 0; r = fresh ? t : r + (t - r) * (1 - exp(-expo.z * .7));
+        const float2 warm = float2(.555, -.832), green = float2(-.832, -.555); float day = smoothstep(-3, 2, mean); float2 back = -(warm * clamp(dot(r, warm), -1.6, 2) * .5 + green * clamp(dot(r, green), -1, 1) * .95) * day; float3 g = exp2(float3(back.x, 0, back.y)); g /= dot(g, float3(.2126, .7152, .0722));
+        B.Store2(EYE_USED_R, asuint(r)); B.Store3(EYE_TINT, asuint(g)); B.Store3(EYE_WHITE_N, uint3(0, 0, 0)); }
+    // How much of the sun is seen: twelve looks at its disc, evened out over a twentieth of a second, so that twigs in front of it do not make the lens flash.
+    { float seen_ = 0; if (sunIn > 0) { for (i = 0; i < 12; i++) { float a = i * 2.39996, q = sqrt((i + .5) / 12) * .85; float2 u = sunUv + float2(cos(a), sin(a)) * q * sunR; if (all(abs(u - .5) < .5)) seen_ += saturate(max3(unsquash(T2[src].SampleLevel(sPoint, u, 0).rgb)) / 300); } seen_ *= sunIn / 12; } float was = asfloat(B.Load(EYE_SUN)); if (!(was >= 0 && was <= 1)) was = 0; B.Store<float>(EYE_SUN, cut_ ? seen_ : was + (seen_ - was) * (1 - exp(-expo.z * 20))); }
     B.Store(EYE_LAST_BLEACH, B.Load(EYE_BLEACH)); B.Store(EYE_LAST_SMOKE, B.Load(EYE_SMOKE)); B.Store(EYE_BLEACH, 0); B.Store(EYE_SMOKE, 0); for (i = 0; i < BINS; i += 4) B.Store4(HISTO + i * 4, 0); }

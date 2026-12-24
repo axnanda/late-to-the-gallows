@@ -13,6 +13,7 @@
 #include "../photo/photo.h"
 #include "../player/player.h"
 #include "../render/rows.h"
+#include "../sky/sky.h"
 #include "../render/passes.h"
 #include "../robots/robots.h"
 #include "../snd/snd.h"
@@ -23,10 +24,11 @@
 #include "bot.h"
 #include "game.h"
 #include "monkey.h"
+#include "pace.h"
 #include "sheet.h"
 #include <ctime>
 namespace app {
-static f64 owed, pictures; static bool loaded; static jobs::Group load; static bool blind() { static bool b = !plat::option("nogpu").empty(); return b; }   // --nogpu: the whole game without a picture (bots, measuring)
+static game::Pace pace; static f64 pictures; static bool loaded; static jobs::Group load; static bool blind() { static bool b = !plat::option("nogpu").empty(); return b; }   // --nogpu: the whole game without a picture (bots, measuring)
 // --by=man|robot|deer|crow|owl|hen,NUMBER,METRES,DEGREES ROUND HIM,HEIGHT,FOV: a camera that stands before somebody and looks at him (0 degrees = into his face). --meet=man|robot,NUMBER,METRES,DEGREES: the player himself stands there. For pictures and tests.
 static bool who(const char* opt, f32* v, int n, V3& p, f32& yaw) {
     auto o = plat::option(opt); if (o.empty()) return false; bool man = !o.rfind("man", 0); auto c = o.find(','); f32 i = 0; if (c != o.npos) sscanf(o.c_str() + c + 1, "%f,%f,%f,%f,%f", &i, &v[0], n > 1 ? &v[1] : &i, n > 2 ? &v[2] : &i, n > 3 ? &v[3] : &i); u32 k = (u32)atoi(c != o.npos ? o.c_str() + c + 1 : "0");
@@ -45,7 +47,7 @@ static void posed(const Input& in) {
 }
 bool ready() { return loaded; }
 void start() {
-    res::start(); if (!blind()) render::start(); load.run([] { land::load(); forest::load(); farm::load(); }); load.run([] { phys::load(); snd::load(); });
+    res::start(); if (!blind()) render::start(); load.run([] { land::load(); forest::load(); farm::load(); sky::ahead(); }); load.run([] { phys::load(); snd::load(); });
 }
 // --screen=Map opens that page; --screen=all turns them over, a new one every eight pictures (tools/check.sh: every page draws)
 static void pages() { static const char* names[] = {"Loading", "Title", "Van", "None", "Pause", "Map", "Notebook", "Ask", "Options", "End", "Credits", "Phone"}; static const std::string want = plat::option("screen"); static u32 at, wait; if (want.empty() || at >= countOf(names)) return; if (want != "all") { for (; at < countOf(names); at++) if (want == names[at]) ui::open(ui::Screen(at)); return; } if (wait++ % 8 == 0) { if (++at < countOf(names)) { LOG("page %s", names[at]); ui::open(ui::Screen(at)); } else ui::close(); } }
@@ -55,18 +57,18 @@ static Input trigger(const Input& real) { static const bool on = plat::option("f
 void frame(const Input& real, f64 dt) {
     const Input in = loaded && monkey::on() ? monkey::hands(real, dt) : trigger(real);
     if (!loaded && blind()) load.wait();
-    static u32 calm; if (!loaded && load.done() && (blind() || (res::ready() && gpu::pipelinesReady() == gpu::pipelinesWanted() && ++calm > 3))) /* three pictures say that everything is there, before the first heavy one */ { loaded = true; plat::status("playing", 1); jobs::laterAtMost(2); if (blind()) LOG("loaded after %.2f s, no picture", clk::now()); else LOG("loaded after %.2f s: %u pipelines, %.0f MB on the chip", clk::now(), gpu::pipelinesWanted(), gpu::bytesUsed() / 1048576.); if (bot::wanted()) { bot::begin(); ui::close(); } else if (auto now = plat::option("start"); now == "game" || now == "play" || monkey::on()) { game::startMission((u32)atoi(plat::option("seed", "1").c_str()), Hard::Hard); ui::close(); if (now == "play") mission::leaveVan(); auto at = plat::option("at"); f32 x, z, yaw; if (sscanf(at.c_str(), "%f,%f,%f", &x, &z, &yaw) == 3) player::teleport({x, land::height(x, z), z}, yaw); auto h = plat::option("hour"); if (!h.empty()) W.hour = (f32)atof(h.c_str()); { f32 v[2] = {40, 0}, y; V3 p; if (who("meet", v, 2, p, y)) { f32 a = y + v[1] * PI / 180; V3 q = p + V3{-std::sin(a), 0, -std::cos(a)} * v[0]; q.y = land::height(q.x, q.z); player::teleport(q, a + PI); } } } else { if (!blind() || plat::option("start") == "title") { u32 seed = (u32)atoi(plat::option("seed", "0").c_str()); game::showHill(seed ? seed : (u32)(std::time(nullptr) & 0xffffff) | 1, Hard(std::clamp(ui::settings().hard, 0, 3))); } ui::open(ui::Screen::Title); } }
+    static u32 calm; if (!loaded && load.done() && (blind() || (res::ready() && gpu::pipelinesReady() == gpu::pipelinesWanted() && ++calm > 3))) /* three pictures say that everything is there, before the first heavy one */ { loaded = true; plat::status("playing", 1); jobs::laterAtMost(2); if (blind()) LOG("loaded after %.2f s, no picture", clk::now()); else LOG("loaded after %.2f s: %u pipelines, %.0f MB on the chip", clk::now(), gpu::pipelinesWanted(), gpu::bytesUsed() / 1048576.); if (bot::wanted()) { bot::begin(); ui::close(); } else if (auto now = plat::option("start"); now == "game" || now == "play" || monkey::on()) { game::startMission((u32)atoi(plat::option("seed", "1").c_str()), Hard::Hard); ui::close(); if (now == "play") { auto way = plat::option("way", "park"); if (mission::way(way)) mission::loadout().way = way; mission::leaveVan(); } auto at = plat::option("at"); f32 x, z, yaw; if (sscanf(at.c_str(), "%f,%f,%f", &x, &z, &yaw) == 3) player::teleport({x, land::height(x, z), z}, yaw); auto h = plat::option("hour"); if (!h.empty()) W.hour = (f32)atof(h.c_str()); { f32 v[2] = {40, 0}, y; V3 p; if (who("meet", v, 2, p, y)) { f32 a = y + v[1] * PI / 180; V3 q = p + V3{-std::sin(a), 0, -std::cos(a)} * v[0]; q.y = land::height(q.x, q.z); player::teleport(q, a + PI); } } } else { if (!blind() || plat::option("start") == "title") { u32 seed = (u32)atoi(plat::option("seed", "0").c_str()); game::showHill(seed ? seed : (u32)(std::time(nullptr) & 0xffffff) | 1, Hard(std::clamp(ui::settings().hard, 0, 3))); } ui::open(ui::Screen::Title); } }
     if (!loaded) plat::status("loading", res::progress());
     if (loaded) {
         if (!in.focused && game::running() && !bot::wanted() && ui::screen() == ui::Screen::None) ui::open(ui::Screen::Pause);   // back from the console's own menu, or from sleep
-        { static f32 both; static bool done; both = (in.pad.buttons & (PadL3 | PadR3)) == (PadL3 | PadR3) ? both + (f32)dt : 0; if (both == 0) done = false; if (both > 1.5f && !done) { done = true; auto& o = render::options(); o.showTimes = !o.showTimes; } } /* both sticks pressed for a second and a half: the times on the screen */ if (game::running()) posed(in); pages(); bool still = photo::step(in, dt); ui::step(still ? Input{} : in, dt); owed = std::min(owed + dt * (game::running() ? guns::pace() : 1.f), 4. / 60); int n = 0; while (owed >= 1. / 60 - 1e-6 && n++ < 4) { owed -= 1. / 60; if (game::running() && !still && (bot::wanted() || !ui::blocks())) { auto& o = ui::settings(); auto& mine = ui::rest(in); game::readControls(mine, 1.f / 60, 2.6f * o.padSpeed, .0022f * o.mouseSpeed, o.invert); if (bot::wanted()) bot::steer(); game::step(mine); if (bot::wanted()) bot::after(); } else if (game::hill() && ui::blocks()) game::hillStep(); }
-        static const bool shows = plat::option("shows") != ""; /* --nogpu --shows=1: without pictures too, so that the checkers see this half */ if (game::running() && (!blind() || shows)) { f32 part = clampf(f32(owed * 60)); phys::show(part); farm::show(part); cars::show(part); mission::show(part); matter::show(part); robots::show(part); wild::show(part); mind::show(part); guns::show(part); people::show(part); player::show(part); hack::show(part); photo::show(); picturesOf(); } else if (game::hill() && !blind()) { f32 part = clampf(f32(owed * 60)); farm::show(part); cars::show(part); matter::show(part); ui::hillCamera(); }
+        { static f32 both; static bool done; both = (in.pad.buttons & (PadL3 | PadR3)) == (PadL3 | PadR3) ? both + (f32)dt : 0; if (both == 0) done = false; if (both > 1.5f && !done) { done = true; auto& o = render::options(); o.showTimes = !o.showTimes; } } /* both sticks pressed for a second and a half: the times on the screen */ if (game::running()) posed(in); pages(); bool still = photo::step(in, dt); ui::step(still ? Input{} : in, dt); pace.steps(dt * (game::running() ? guns::pace() : 1.f), [&] { if (game::running() && !still && (bot::wanted() || !ui::blocks())) { auto& o = ui::settings(); auto& mine = ui::rest(in); game::readControls(mine, 1.f / 60, 3.f * o.padSpeed, .0022f * o.mouseSpeed, o.invert); if (bot::wanted()) bot::steer(); game::step(mine); if (bot::wanted()) bot::after(); } else if (game::hill() && ui::blocks()) game::hillStep(); });
+        static const bool shows = plat::option("shows") != ""; /* --nogpu --shows=1: without pictures too, so that the checkers see this half */ if (game::running() && (!blind() || shows)) { f32 part = pace.part(); phys::show(part); farm::show(part); cars::show(part); mission::show(part); matter::show(part); robots::show(part); wild::show(part); mind::show(part); guns::show(part); people::show(part); player::show(part); hack::show(part); photo::show(); picturesOf(); } else if (game::hill() && !blind()) { f32 part = pace.part(); farm::show(part); cars::show(part); matter::show(part); ui::hillCamera(); }
     }
     if (loaded && game::running()) sheet::show(); if (loaded && monkey::on()) monkey::after();
     if (!blind()) render::frame(dt); else rows::frameDone(); /* made models are given back here too */ pictures++;
 }
 void sound(f32* s, u32 n) { jobs::quickFloats(); snd::mix(s, n); }
 void suspend() { if (game::running()) { auto b = game::save(); writeFile(plat::info().write + "suspend.bin", b); } snd::pause(true); lg::flush(); }
-void resume() { snd::pause(false); owed = 0; }
+void resume() { snd::pause(false); pace = {}; }
 void stop() { load.wait(); if (plat::option("times") != "") { for (auto& x : gpu::times()) LOG("%*s%-14s %7.3f ms  worst %7.3f  processor %6.3f  draws %4u  thousand points %6u  runs %3u  stops %3u  changes %3u", int(x.depth * 2), "", x.name, x.avg, x.worst, x.cpu, x.work.draws, x.work.points / 1000, x.work.runs, x.work.stops, x.work.changes); for (auto& c : game::costs()) LOG("step %-14s %7.3f ms  worst %7.3f", c.name, c.ms, c.worst); if (game::running()) LOG("step %-14s %7.3f ms  worst %7.3f", "WHOLE", game::stepMs(), game::worstStepMs()); for (auto& p : gpu::slowestPipelines(8)) LOG("pipeline %s %.1f ms", p.name, p.ms); for (auto& b : gpu::biggest(12)) LOG("%7.1f MB %s", b.bytes / 1048576., b.name); } }
 }

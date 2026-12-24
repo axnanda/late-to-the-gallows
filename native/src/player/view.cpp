@@ -21,7 +21,7 @@ void viewStep(f32 dt) {
     // which way his body looks: with the camera when he aims, crawls or is held; otherwise the camera goes round him as it likes
     bool loose = S.third && Vw.up < .3f && !S.held && !S.down && !S.inCar && L.mode != Mode::Climb && L.mode != Mode::Over && !hack::deck().hand; if (loose && !Vw.loose) Vw.bodyYaw = S.yaw; Vw.loose = loose;
     Pose e = eyes(), look{e.p, yawPitchRoll(S.yaw + H.yaw, clampf(S.pitch + H.pitch, -1.55f, 1.55f), S.roll)}; V3 f = rot(look.q, {0, 0, -1}); f32 kk = smooth(0, 1, Vw.k), base = fovUp(); const auto& r = guns::mine(); const guns::Spec* s = r.now < 4 && r.slot[r.now].spec < guns::all().size() ? &guns::all()[r.slot[r.now].spec] : nullptr;
-    f32 closer = !s ? 1.5f : s->zoom > 1.5f ? s->zoom : 1.33f; zoom = mix(1.f, closer, gunOut() || !s ? smooth(.25f, 1, S.aiming) * (Vw.k < .5f || !s ? 1.f : .15f) : 0); if (W_.breathHeld > 0 && closer < 2) zoom *= 1.12f;
+    f32 closer = !s ? 1.5f : s->zoom > 1.5f ? s->zoom : 1.33f; zoom = mix(1.f, closer, gunOut() || !s ? clampf((S.aiming - .06f) / .94f) * (Vw.k < .5f || !s ? 1.f : .15f) : 0); if (W_.breathHeld > 0 && closer < 2) zoom *= 1.12f;
     f32 fov = 2 * std::atan(std::tan(base * .5f) / zoom) + H.fov * (1 - S.aiming); Pose cam = look; if (f32 g = throughGlass(); g > 0) cam.q = cam.q * slerp(Quat{}, fromTo({0, 0, -1}, W_.bore), g);
     if (S.inCar) { cam = Vw.eyeWas; f = rot(cam.q, {0, 0, -1}); }
     if (Vw.k > 0) {
@@ -36,7 +36,12 @@ void viewStep(f32 dt) {
     Vw.cam = cam; Vw.fov = fov; Moment m; auto* c = S.inCar ? cars::find(S.inCar) : nullptr; Pose base_ = c ? inverse(c->at) : Pose{}; m.car = c ? S.inCar : Id{}; m.cam = base_ * cam; m.eye = base_ * e; m.in = W_.in; m.lamp = inverse(e) * hand(!who.left); m.fov = fov;
     { f32 y = bodyYaw(), low = clampf(L.stance < 1 ? L.stance : 2 - L.stance); m.feet = {L.p + V3{0, H.gap, 0}, axisAngle({0, 1, 0}, y)}; if (Vw.k < .5f) m.feet.p += ahead(y) * -(.10f + .10f * low); } Vw.was = Vw.cut || m.car != Vw.now.car ? m : Vw.now; Vw.now = m;
 }
-void seatEye() { auto* c = cars::find(S.inCar); if (!c) return; auto e = cars::eye(S.inCar, S.seat, S.yaw, S.pitch, L.lean, &c->at); Vw.eyeWas = {e.at.p + rot(e.at.q, H.p), e.at.q * yawPitchRoll(H.yaw, H.pitch, H.roll)}; }
+void seatEye() { auto* c = cars::find(S.inCar); if (!c) return; auto e = cars::eye(S.inCar, S.seat, S.yaw, S.pitch, L.lean, &c->at); 
+    // His eyes hold the horizon: the quick nodding and rolling of the car on its springs stays in the car, which moves round him; hills and long bends come through. And he looks a little into the bend he drives
+    static f32 nod, nodV, bank, bankV, into; static Id of; auto still = cars::eye(S.inCar, S.seat, 0, 0, L.lean, &c->at); V3 f = rot(still.at.q, {0, 0, -1}), r = rot(still.at.q, {1, 0, 0}), u = rot(still.at.q, {0, 1, 0}); if (u.y > .5f && !still.busy) {
+        f32 p = std::asin(clampf(f.y, -1, 1)), b = std::atan2(r.y, u.y), y = std::atan2(-f.x, -f.z), dt = W.dt; if (!(of == S.inCar) || std::abs(p - nod) > .35f || std::abs(b - bank) > .35f) { of = S.inCar; nod = p; bank = b; nodV = bankV = into = 0; } for (int i = 0; i < 2; i++) { f32 h = dt / 2, w = 11; nodV += (w * w * (p - nod) - 2 * w * nodV) * h; nod += nodV * h; bankV += (w * w * (b * .8f - bank) - 2 * w * bankV) * h; bank += bankV * h; }
+        into = ease(into, S.seat == 0 && !C.aimA.down ? clampf(c->steer, -1, 1) * .16f * smooth(2, 9, len(S.v)) : 0.f, 2.6f, dt); e.at.q = yawPitchRoll(y, nod, bank) * yawPitchRoll(into, 0, 0) * (conj(still.at.q) * e.at.q); } else of = {};
+    Vw.eyeWas = {e.at.p + rot(e.at.q, H.p), e.at.q * yawPitchRoll(H.yaw, H.pitch, H.roll)}; }
 void viewShow(f32 part) {
     const Moment &a = Vw.was, &b = Vw.now; const bool rides = S.inCar && b.car == S.inCar && cars::find(S.inCar); Pose base; if (rides) base = cars::seatPose(S.inCar, 0) * inverse(Pose{cars::seats(cars::find(S.inCar)->type)[0].at, {}});   // the car as it is drawn in this very picture
     draw::Camera c; c.at = base * mix(a.cam, b.cam, part); c.fovY = mix(a.fov, b.fov, part); c.near_ = .04f; c.cut = Vw.cut; Vw.cut = false; bool first = Vw.k < .5f; Pose eye = Vw.k <= 0 ? c.at : base * mix(a.eye, b.eye, part); holdShow(first || rides ? eye * mix(a.in, b.in, part) : mix(W_.was, W_.at, part)); draw::camera(c);

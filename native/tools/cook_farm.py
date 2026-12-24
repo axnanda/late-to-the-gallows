@@ -104,16 +104,20 @@ def smooth_normals(P, I):
     t = I.reshape(-1, 3); n = np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]]); N = np.zeros_like(P)
     for k in range(3): np.add.at(N, t[:, k], n)
     return N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
-def cube_uv(P, N, off):
-    a = np.abs(N).argmax(1); return np.where((a == 0)[:, None], P[:, [2, 1]], np.where((a == 1)[:, None], P[:, [0, 2]], P[:, [0, 1]])) + off
+def cubed(P, N, I, off):
+    """the picture from the side each triangle looks to; a corner between two sides is there twice. Chosen for every corner alone, whole triangles were pulled into streaks"""
+    t = I.reshape(-1, 3); a = np.abs(np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]])).argmax(1); key = (t * 3 + a[:, None]).ravel(); u, back = np.unique(key, return_inverse=True); v, side = u // 3, u % 3; Q = P[v]; uv = np.where((side == 0)[:, None], Q[:, [2, 1]], np.where((side == 1)[:, None], Q[:, [0, 2]], Q[:, [0, 1]])) + off + side[:, None] * .37
+    return Q, N[v], uv, back.ravel()
 def rock(s, lod, seed, off, bag=False):
     D, I = ico(max(0, 2 - lod)); r = np.random.default_rng(seed); s = np.array(s, float)
     if bag:
         a = np.abs(D); k = (a[:, 0] ** 4 + a[:, 1] ** 3.2 + a[:, 2] ** 4) ** -.27 * .5; w = np.sin(D @ [12, 5, 9] + seed) * .03 + np.sin(D @ [23, 31, 17] + seed * 2) * .02; P = D * (k * (1 + w))[:, None] * s; P[:, 1] -= np.maximum(0, -P[:, 1]) * .1
     else:
         q = np.concatenate([np.array([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], float) + (r.random((6, 3)) - .5) * .7, r.random((7, 3)) * 2 - 1]); q /= np.linalg.norm(q, axis=1, keepdims=True); e = np.concatenate([np.full(6, .5), .47 + .15 * r.random(7)]); c = D @ q.T
-        k = np.where(c > .02, e / np.maximum(c, .02), 9).min(1); k = np.minimum(k, .74) * .72 + .5 * .28; P = D * k[:, None] * s; P *= 1 + .03 * np.sin(D @ [7.1, 5.3, 6.7] * 1.9 + seed)[:, None]
-    N = smooth_normals(P, I); return P, N, cube_uv(P, N, off), I.copy(), np.zeros(len(P))
+        k = np.where(c > .02, e / np.maximum(c, .02), 9); face = q[k.argmin(1)] / s; k = np.minimum(k.min(1), .74) * .84 + .5 * .16; P = D * k[:, None] * s; P *= 1 + .03 * np.sin(D @ [7.1, 5.3, 6.7] * 1.9 + seed)[:, None]
+    N = smooth_normals(P, I)
+    if not bag: N = N + 1.1 * face / np.linalg.norm(face, axis=1, keepdims=True); N /= np.linalg.norm(N, axis=1, keepdims=True)      # broken stone has flat faces with worn edges, it is no cushion
+    P, N, uv, I = cubed(P, N, I, off); return P, N, uv, I, np.zeros(len(P))
 def wedge(s, off):
     x, y, z = np.array(s) / 2; k = math.hypot(s[1], s[2]); ny, nz = s[2] / k, s[1] / k; Q = [([(-x, -y, -z), (x, -y, -z), (x, -y, z), (-x, -y, z)], (0, -1, 0)), ([(-x, -y, -z), (-x, y, -z), (x, y, -z), (x, -y, -z)], (0, 0, -1)), ([(-x, y, -z), (-x, -y, z), (x, -y, z), (x, y, -z)], (0, ny, nz)), ([(-x, -y, -z), (-x, -y, z), (-x, y, -z)], (-1, 0, 0)), ([(x, -y, -z), (x, y, -z), (x, -y, z)], (1, 0, 0))]
     P, N, I = [], [], []
@@ -134,6 +138,7 @@ def ribbed(s, lod, off):
     P = np.concatenate(P); return P, np.concatenate(N), np.concatenate(UV) + off, np.concatenate(I).ravel(), np.zeros(len(P))
 CAN = [(0, -.485), (.93, -.485), (.93, -.5), (1, -.5), (1, -.19), (1.0, -.167 - .012), (1.03, -.167), (1.0, -.167 + .012), (1, .155), (1.03, .167), (1, .179), (1, .5), (.93, .5), (.93, .485), (0, .485)]
 TYRE = [(0, -.12), (.5, -.12), (.56, -.3), (.60, -.40), (.62, -.46), (.72, -.5), (.90, -.46), (.97, -.34), (1, -.18), (1, .18), (.97, .34), (.90, .46), (.72, .5), (.62, .46), (.60, .40), (.56, .30), (.50, .14), (.20, .10), (.17, .26), (0, .26)]
+TYRE_V = [0, .08, .11, .14, .16, .21, .30, .36, .42, .58, .64, .70, .79, .84, .86, .89, .92, .955, .975, 1.]      # where each point of TYRE lies in the picture of a tyre
 BOTTLE = [(0, -.47), (.8, -.5), (.98, -.48), (1, -.44), (1, .1), (.95, .18), (.6, .27), (.36, .33), (.32, .4), (.32, .455), (.38, .46), (.38, .49), (.3, .5), (0, .5)]
 BUCKET = [(0, -.49), (.7, -.5), (.73, -.48), (.97, .47), (1, .5), (.96, .5), (.94, .46), (.7, -.45), (0, -.46)]
 def bevel(p, seed): b = {'wood': .003, 'pine': .002, 'plywood': .0012, 'stone': .012, 'brick': .006, 'concrete': .008, 'hay': .03, 'sheetmetal': .0008}.get(p[1], .0015); return min(b * (.6 + .8 * h01(seed)), min(p[6:9]) * .28)
@@ -151,10 +156,12 @@ def shape_of(p, tags, lod, seed):
         return box(s, bevel(p, seed) if big > .05 else 0, off=off, edges=lod == 0)
     if fam == 'wedge': return wedge(s, off)
     if fam in ('rock', 'bag'): return rock(s, (0 if big > .75 and fam == 'rock' or big > .3 and fam == 'bag' else 1) + lod, int(h01(seed, 3) * 1e6), off, fam == 'bag')
-    if fam == 'ball': D, I = ico(max(0, (2 if big > .06 else 1) - lod)); P = D * np.array(s) / 2; return P, D.copy(), cube_uv(P, D, off), I.copy(), np.zeros(len(P))
+    if fam == 'ball': D, I = ico(max(0, (2 if big > .06 else 1) - lod)); P, D, uv, I = cubed(D * np.array(s) / 2, D, I, off); return P, D, uv, I, np.zeros(len(P))
     c = along(ax, s); r, h = (c[0] + c[2]) / 4, c[1]; seg = [12 if r < .05 else 18 if r < .2 else 28, 7 if r < .05 else 12, 5 if r < .1 else 8, 4 if r < .1 else 6][lod]; seg = max(3, min(seg, 6)) if r < .008 else seg
     if fam == 'can': g = lathe(CAN if lod < 2 else [(0, -.5), (1, -.5), (1, .5), (0, .5)], seg, h, r, off)
-    elif fam == 'wheel': g = lathe(TYRE if lod < 2 else [(0, -.4), (.6, -.4), (1, -.4), (1, .4), (.6, .4), (0, .4)], seg, h, r, off)
+    elif fam == 'wheel':
+        q = lod < 2; g = lathe(TYRE if q else [(0, -.4), (.6, -.4), (1, -.4), (1, .4), (.6, .4), (0, .4)], seg, h, r, off)
+        if mat == 'rubber': v = TYRE_V if q else [0, .16, .36, .64, .86, 1]; g = (g[0], g[1], np.stack([np.tile(np.arange(seg + 1) / seg * 12 + int(off[0] * 9) / 9, 2 * (len(v) - 1)), np.repeat([w for a, b in zip(v, v[1:]) for w in (a, b)], seg + 1)], 1), *g[3:])      # u: twelve pictures round the wheel, v: from hub to hub over the tread
     elif fam == 'bottle': g = lathe(BOTTLE if lod < 2 else [(0, -.5), (1, -.5), (1, .15), (.35, .3), (.35, .5), (0, .5)], min(seg, 14), h, r, off)
     elif fam == 'bucket': g = lathe(BUCKET, seg, h, r, off)
     elif fam == 'cone': g = lathe([(0, -.5), (1, -.5), (.03, .5), (0, .5)], seg, h, r, off)
@@ -193,6 +200,7 @@ GRAIN = {'oldwood': ('g_oldwood', 3.9), 'pine': ('g_oldwood', 5.), 'plywood': ('
 def material(name, color, normal, surf, tint=(1, 1, 1), rough=1., metal=1., flags=0, glow='', power=0., bump=1., scale=1., spec=1., cut=.5, detail='', kind=0):
     grain = 8.; l = color[5:-2]
     if l in HAVE:                                                      # fresh: spec = metres per tile (the shader wants true metres); paint, rust: detail = what lies on top, glow (without power) = the grain
+        if l in BORDER: bump *= .55                                    # in low sun along the wall the full relief of the scan looked like cast plaster
         fine, m = FINE[l]; spec, grain = FRESH[l], FRESH[l] / m; skin = 'farm/paint_d' if kind == 1 else 'farm/rustskin' if kind in (3, 4, 8, 9) and 'rustskin' in HAVE else ''
         if skin: detail, glow = skin, 'detail/g_' + fine
         else: detail = 'detail/g_' + fine
@@ -223,6 +231,7 @@ def surface(p, look, end, lod=0):
     """-> name of the material, metres per tile, lightness"""
     mat, col, tags, rust = p[1], lin(look[0]), look[1], look[2]; l, tile, rough, metal = LOOK[mat]; a = 1.; seed = p[-2]; far = 'ribbed' in tags and lod > 0 and FAMILY[p[0]] == 'sheet'   # far: a flat sheet, the shader draws its ribs
     vary = .84 + .12 * field(p[3:6], 2.2) + .04 * h01(seed, 7)
+    if FAMILY[p[0]] == 'rock' and mat == 'stone': vary *= .60 + .40 * h01(seed, 23)            # field stones are of many kinds: pale granite beside dark schist
     if 'mesh' in tags: return material('chainlink', 'farm/chainlink_c', 'farm/chainlink_n', '', rough=.5, metal=.8, flags=F_CUT | F_TWO, cut=.35), .3, 1.
     if 'screen' in tags: return material('screen', 'farm/screen_c', '', '', (.02, .02, .02), .12, 0, F_GLOW, 'farm/screen_c', 3.), 1, 1.   # set low for the night: at 90 nits they were two white holes in a dark barn
     if 'bulb' in tags or 'flood' in tags: return material('bulb' if 'flood' not in tags else 'floodglass', 'farm/smooth_c', '', '', (1, .95, .85), .3, 0, F_GLOW, 'farm/warm', 9000. if 'flood' not in tags else 60000.), 1, 1.
@@ -240,7 +249,7 @@ def surface(p, look, end, lod=0):
     if mat in ('pine', 'plywood') and mat in HAVE: l = mat if mat == 'plywood' or boxy else 'oldwood'; tile = FRESH[l]
     if mat in ('wood', 'pine', 'plywood') and col is not None:
         q, a = quant(col); w = l if l in HAVE else 'oldwood'; return material('paintwood-%s%02x%02x%02x' % (w[:2], *(int(v * 255) for v in q)), *T(w), q, rough=1, metal=0, detail='farm/paint_d', kind=1), tile if mat == 'wood' or l in HAVE else .62, a * (.86 + .11 * field(p[3:6], 2.2) + .03 * h01(seed, 7))
-    if mat == 'concrete' and (rust or 0) > .5 and col is not None: q, a = quant(np.minimum(col, 1.)); w = 'plaster' if 'plaster' in HAVE else 'smooth'; return material('plaster-%02x%02x%02x' % tuple(int(v * 255) for v in q), *T(w), np.minimum(1, q / (.6 if w == 'plaster' else .80)), rough=1 if w == 'plaster' else 1.7, metal=0), FRESH.get(w, 1.4), a * vary   # inside walls
+    if mat == 'concrete' and (rust or 0) > .5 and col is not None: q, a = quant(np.minimum(col, 1.)); w = 'plaster' if 'plaster' in HAVE else 'smooth'; return material('plaster-%02x%02x%02x' % tuple(int(v * 255) for v in q), *T(w), np.minimum(1, q / (.6 if w == 'plaster' else .80)), rough=1 if w == 'plaster' else 1.7, metal=0, bump=.35 if w == 'plaster' else 1.), FRESH.get(w, 1.4), a * vary   # inside walls
     if mat == 'iron' and (rust or 0) > .55 and col is None: return material('rust', *T('rust'), rough=1, metal=0), FRESH['rust'] if 'rust' in HAVE else tile, vary
     if mat in ('sheetmetal', 'iron') and (col is None or mat == 'sheetmetal' and max(col) > .3): return material(('zinc' if mat == 'sheetmetal' else 'iron') + ('-far' if far else ''), *T('galv'), (.6, .6, .6) if mat == 'sheetmetal' else (.35, .34, .33), rough=1, metal=.55, kind=8 if far else 3), FRESH['galv'] if 'galv' in HAVE else tile, vary
     if l in ('oldwood', 'pine', 'plywood', 'bark', 'galv', 'rust', 'brick', 'granite', 'concrete', 'soil', 'burlap', 'hay', 'leaves') and mat not in ('sheetmetal', 'iron'):
@@ -250,7 +259,8 @@ def surface(p, look, end, lod=0):
         if col is None: return material((l if mat != 'tar' else 'tar') + sx, *T(l), {'tar': (.8, .85, .95) if l != 'shingle' else (1, 1, 1), 'hay': (.68, .68, .68), 'plywood': (.7, .7, .7), 'pine': (.76, .92, 1) if l in HAVE else (1, 1, 1)}.get(mat, (1, 1, 1)), rough=1, metal=1 if l in ('galv',) else 0, kind=kk), tile, vary
         own = {'rust': .16, 'granite': .23, 'concrete': .30, 'soil': .115, 'galv': .41, 'burlap': .278, 'brick': .267, 'hay': .417, 'bark': .12, 'shingle': .102}.get(l, .3)
         if mat in ('stone', 'concrete'): l, own = 'concrete' if mat == 'concrete' or max(col) > .3 else 'granite', .30 if mat == 'concrete' or max(col) > .3 else .23
-        q, a = quant(col); return material('%s-%02x%02x%02x' % ((l,) + tuple(int(v * 255) for v in q)) + sx, *T(l), np.minimum(1, q / own), rough=1, metal=0, kind=kk), tile, a * vary
+        q, a = quant(col); return material('%s-%02x%02x%02x' % ((l,) + tuple(int(v * 255) for v in q)) + sx, *T(l), np.minimum(1, q / own), rough=1, metal=0, kind=kk, bump=.7 if l == 'concrete' else 1.), tile, a * vary
+    if mat == 'rubber' and FAMILY[p[0]] == 'wheel': return material('tyre', *T('tyre'), rough=1, metal=1), 1., vary
     own = {'steel': .615, 'steelpaint': .615, 'smooth': .80, 'cloth': .62, 'leather': .60}.get(l, .615)
     if col is None: col = {'steel': [.36, .35, .34], 'rubber': [.03, .03, .032], 'plastic': [.075, .08, .08], 'leather': [.12, .065, .04], 'cloth': [.26, .25, .22], 'painted': [.3, .3, .28], 'aluminium': [.5, .5, .5], 'copper': [.6, .3, .18], 'canvas': [.36, .35, .28], 'wire': [.03, .03, .03], 'paper': [.6, .52, .38], 'battery': [.05, .05, .06], 'electronics': [.1, .11, .1]}.get(mat, [.3, .3, .3])
     elif not isinstance(look[0], str) and mat in ('plastic', 'electronics', 'battery'): col = col * {'plastic': .078, 'electronics': .2, 'battery': .12}[mat]   # these lists are shares of the stuff's own colour
@@ -478,6 +488,19 @@ def cook(out, assets, data, only=None, tex=True, log=print):
 NONE = 0xffffffff; START = {'barnfront': .9, 'kitchendoor': .75, 'parlordoor': .6, 'pantrydoor': 1., 'shopdoor': .5, 'shopside': .8, 'bed1door': .8, 'cellardoor': 0., 'milkdoor': 0.}
 def qmul(a, b): return (a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2])
 # ---------------------------------------------------------------- pictures
+def tyre(out):
+    """an old winter tyre: v from hub to hub (TYRE_V), u a twelfth of the way round. Rusty wheel, side with its rings and fine cracks, ribs and blocks with worn edges, dry earth between them"""
+    from scipy import ndimage as nd
+    W, H = 512, 1024; r = np.random.default_rng(77); v, u = (np.mgrid[0:H, 0:W] + .5) / np.array([H, W])[:, None, None]; S = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+    def cloud(y, x): n = nd.gaussian_filter(r.standard_normal((H, W)), (y, x), mode='wrap'); return np.clip(n / n.std() * .25 + .5, 0, 1)
+    c1, c2, fine = cloud(26, 26), cloud(6, 6), cloud(1.1, 1.1); m = np.abs(v - .5) * 2; tread = S(.30, .275, m); t = (v - .36) / .28; zig = .012 * np.abs((u * 4) % 2 - 1)
+    ring = np.minimum.reduce([np.abs(t - q - zig) for q in (.24, .5, .76)]); rib = np.floor(np.clip(t * 4, 0, 3.99)); lug = np.abs(((u * 4 + rib * .37 + (t * 4 % 1 - .5) * .35) % 1) - .5); sipe = np.abs(((u * 12 + rib * .3 + np.sin(t * 60) * .05) % 1) - .5)
+    top = S(.022, .038, ring) * S(.055, .085, lug) * (1 - .35 * S(.05, .02, sipe)); side = S(.30, .33, m) * S(.72, .69, m); cuts = S(.09, .05, np.abs(((u * 8) % 1) - .5)) * S(.30, .31, m) * S(.40, .38, m); rings = .5 + .5 * np.cos(m * 420); wheel = S(.70, .73, m); crack = S(.62, .70, cloud(1.2, 14)) * side
+    h = tread * top * 1. + side * (.62 + .07 * rings * S(.44, .46, m) * S(.60, .58, m) + .10 * S(.012, .006, np.abs(m - .43)) + .10 * S(.012, .006, np.abs(m - .62)) - .3 * cuts - .10 * crack) + wheel * (.35 + .04 * c2) + .035 * fine
+    low = nd.gaussian_filter(h, 7, mode='wrap') - h; earth = np.clip(S(.0, .22, low) * .75 + S(.35, 1.05, c1) * .5 * (.6 + .8 * c2), 0, 1) * (1 - .55 * tread * top) * (1 - .4 * wheel); rust = np.array([.115, .058, .032]) * (.6 + .8 * c2[..., None]); rub = np.array([.021, .021, .022]) * (.75 + .45 * c1 + .5 * tread * top * c2)[..., None]
+    col = rub * (1 - wheel[..., None]) + rust * wheel[..., None]; col = col * (1 - .7 * earth[..., None]) + np.array([.085, .068, .047]) * .7 * earth[..., None]; gy, gx = np.gradient(nd.gaussian_filter(h, .8, mode='wrap')); n = np.dstack([-gx * 5, gy * 5, np.ones_like(h)]); n /= np.linalg.norm(n, axis=2, keepdims=True)
+    enc = np.where(col <= .0031308, col * 12.92, 1.055 * np.clip(col, 0, 1) ** (1 / 2.4) - .055); rough = np.clip(.80 + .10 * c1 - .10 * tread * top + .1 * earth, 0, 1); occ = 1 - np.clip(low * 1.5, 0, .6)
+    save(out, 'farm/tyre_c', enc, 'color'); save(out, 'farm/tyre_n', n * .5 + .5, 'normal'); save(out, 'farm/tyre_s', np.dstack([occ, rough, .25 * wheel * (1 - earth), h * .8 + .1]), 'surf', bumps=n * .5 + .5)
 def textures(out, assets):
     from PIL import Image; os.makedirs(f'{out}/tex/farm', exist_ok=True); A = os.path.join(assets, 'matter'); im = {n: Image.open(f'{A}/{n}.webp').convert('RGB') for n in ('colour0', 'colour1', 'normal', 'surface')}
     f = lambda i: np.asarray(i, np.float32) / 255
@@ -485,6 +508,7 @@ def textures(out, assets):
         if k == 'rustskin': save(out, 'farm/rustskin', np.asarray(Image.open(f'{assets}/surface/{k}.webp').convert('RGBA'), np.float32) / 255, 'skin'); continue
         c, n, s = (np.asarray(Image.open(f'{assets}/surface/{k}_{q}.webp').convert('RGB'), np.float32) / 255 for q in 'cns'); b = n[..., :2] * 2 - 1; h = n[..., 2]; h = half(h) if len(h) > len(s) else h
         save(out, f'farm/{k}_c', c, 'color'); save(out, f'farm/{k}_n', np.dstack([n[..., :2], np.sqrt(np.clip(1 - (b ** 2).sum(2), .05, 1)) * .5 + .5]), 'normal'); save(out, f'farm/{k}_s', np.dstack([s[..., 0], s[..., 1], np.ones_like(h), h]), 'surf', bumps=n)
+    tyre(out)
     for i, k in enumerate(LAYERS):
         if k in HAVE: continue
         c = f(im['colour0' if i < 10 else 'colour1'].crop((0, i % 10 * 1024, 1024, i % 10 * 1024 + 1024))); n = f(im['normal'].crop((0, i * 512, 512, i * 512 + 512))); s = f(im['surface'].crop((0, i * 512, 512, i * 512 + 512)))

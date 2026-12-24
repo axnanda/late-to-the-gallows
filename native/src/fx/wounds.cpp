@@ -3,6 +3,7 @@
 #include "../cars/full.h"
 #include "../farm/farm.h"
 #include "../matter/inner.h"
+#include "../robots/robots.h"
 #include "../matter/frame.h"
 #include <cstring>
 namespace fx {
@@ -28,6 +29,7 @@ u32 drawnBy(const Host& h, draw::Obj* out, Pose& at, Pose& in, bool& turned) { /
     case Host::Node: return matter::partDrawn(h.n, out, at, in, turned);
     case Host::Thing: if (auto* t = matter::find(h.id); t && t->obj) { out[0] = t->obj; at = t->at; return 1; } return 0;
     case Host::Car: { u32 i = 0; auto* f = cars::fullOf(h.id, &i); if (f && f->obj && !f->gone) { out[0] = f->obj; at = f->S.pose(); return 1; } return 0; }
+    case Host::Robot: { bool skinned = false; if (draw::Obj o{h.n ? robots::drawnAs(h.id, h.n - 1, at, skinned) : 0}; o) { out[0] = o; return 1; } return 0; }
     default: return 0; }
 }
 u16 some[2048]; u32 bin(const Host& h) { return mix(u32(h.of) * 0x9e3779b9u ^ h.n * 31 ^ h.id.v) & 2047; }                                // how many hosts fall into this bin: a falling house asks for thousands of boards that have no hole
@@ -40,7 +42,7 @@ void addRow(const Kept& k, const OnHost& h) {
     for (u32 o = 0; o < h.objs; o++) {
         auto one = [&](u32 piece, const Pose& in, bool turned) { if (nRows >= ROWS) return; Row& r = rows[nRows]; r = {turned ? in * k.at : k.at, k.r, turned ? rot(in.q, k.dir) : k.dir, k.thick, turned ? rot(in.q, k.line) : k.line, k.reach, u32(k.in) | u32(k.flags) << 4 | u32(k.seed) << 16, (h.obj[o].id & 0xffff) - 1, {}}; V3 a = lo, b = hi; if (turned) { V3 m = in * ((lo + hi) * .5f); f32 e = len(hi - lo) * .5f; a = m - V3{e, e, e}; b = m + V3{e, e, e}; }
             V3 g = {q + std::abs(r.d.x) * half, q + std::abs(r.d.y) * half, q + std::abs(r.d.z) * half}; a = (a - g) / CELL; b = (b + g) / CELL; i32 x0 = (i32)std::floor(a.x), y0 = (i32)std::floor(a.y), z0 = (i32)std::floor(a.z), x1 = std::min((i32)std::floor(b.x), x0 + 5), y1 = std::min((i32)std::floor(b.y), y0 + 5), z1 = std::min((i32)std::floor(b.z), z0 + 5); u32 owner = r.owner | ((piece + 1) & 255) << 16; for (i32 z = z0; z <= z1; z++) for (i32 y = y0; y <= y1; y++) for (i32 x = x0; x <= x1; x++) put(owner, x, y, z, nRows); nRows++; };
-        if (k.on.of != Host::Car) { one(NONE, h.in, h.turned); continue; }
+        if (k.on.of == Host::Robot) { Pose f; bool skinned = false; if (robots::drawnAs(k.on.id, k.on.n - 1, f, skinned)) one(skinned ? NONE : k.on.n - 1, {}, false); continue; } if (k.on.of != Host::Car) { one(NONE, h.in, h.turned); continue; }
         u32 i = 0; auto* f = cars::fullOf(k.on.id, &i); if (!f || !f->model) continue; auto& m = res::get(f->model); if (m.pieces.empty()) { one(NONE, {}, false); continue; }
         for (u32 p = 0; p < m.pieces.size() && p < 250; p++) { auto& name = m.pieces[p].name; if (name.starts_with("needle") || name.starts_with("steer") || name.starts_with("hub")) continue; Pose in = inverse(draw::pieceAt(h.obj[o], p)); V3 a = in * k.at; auto& b = m.pieces[p].box; f32 g = .04f; if (a.x > b.lo.x - g && a.x < b.hi.x + g && a.y > b.lo.y - g && a.y < b.hi.y + g && a.z > b.lo.z - g && a.z < b.hi.z + g) one(p, in, true); }
     }
@@ -52,11 +54,14 @@ void keep(const Kept& k) { Kept& to = kept[head]; if (count == MostWounds) forge
 }
 bool wound(const Host& on, const Cut& c) {
     draw::Obj o[4]{}; Pose at, in_; bool turned; if ((!drawnBy(on, o, at, in_, turned) && !(on.of == Host::Farm && !farm::gone(on.n)) /* a part that stands is there, drawn or not */) || !(c.r > 0) || !isPlace(c.at) || !isPlace(c.dir) || !isPlace(c.normal)) return false; Pose in = inverse(at); static u32 no; u16 seed = u16(mix(++no) & 0xffff); Kept k{on, in * c.at, rot(in.q, norm(c.dir)), {}, c.r, std::min(c.thick, .6f), 0, c.in, u8(c.through ? 1 : 0), seed};
-    static constexpr f32 reach[] = {4.2f, 3.2f, 2.4f, 3.6f, 3, 6}; k.reach = std::min(c.r * reach[(int)c.in], .24f); if (c.in == Into::Wood) { V3 g = rot(in.q, len2(c.grain) > .5f ? c.grain : V3{0, 1, 0}); g = g - k.dir * dot(g, k.dir); k.line = norm(g, {0, 1, 0}); }
+    static constexpr f32 reach[] = {8.0f, 5.0f, 2.4f, 3.6f, 3, 6}; k.reach = std::min(c.r * reach[(int)c.in], .24f); if (c.in == Into::Wood) { V3 g = rot(in.q, len2(c.grain) > .5f ? c.grain : V3{0, 1, 0}); g = g - k.dir * dot(g, k.dir); k.line = norm(g, {0, 1, 0}); }
     f32 best[2] = {1e9f, 1e9f}; V3 to[2]; if (c.in == Into::Sheet && c.through) for (u32 i = 0; i < count; i++) { auto& q = kept[(head + MostWounds - 1 - i) % MostWounds]; if (!(q.on == on) || q.in != Into::Sheet || q.flags != 1) continue; V3 d = q.at - k.at; d = d - k.dir * dot(d, k.dir); f32 l = len(d), most = (q.r + k.r) * 4.2f + .012f; if (l > most || l < (q.r + k.r) * .9f) continue; if (l < best[0]) { best[1] = best[0]; to[1] = to[0]; best[0] = l; to[0] = d; } else if (l < best[1]) { best[1] = l; to[1] = d; } }
     keep(k); auto* h = hostOf(on, false); if (h) { f32 a = PI * sq(c.r * 1.3f) * (c.through ? 1.f : .15f); h->area += a; h->sum += k.at * a; }
     for (int i = 0; i < 2; i++) if (best[i] < 1e8f) { Kept t = k; t.line = to[i]; t.flags = 3; t.r = std::min(k.r * .55f, .02f); t.reach = std::min(t.r * 4, .2f); t.seed = u16(mix(++no) & 0xffff); keep(t); if (h) { h->tears++; f32 a = best[i] * t.r * 2; h->area += a; h->sum += (k.at + to[i] * .5f) * a; } }
     return true;
+}
+bool woundRobot(::Id who, Cut c) {
+    u32 k = robots::limbAt(who, c.at); return k != NONE && wound({Host::Robot, k + 1, who}, c);
 }
 u32 woundsOn(const Host& h) { auto* q = hostOf(h, false); return q ? q->count : 0; }
 f32 torn(const Host& on, V3& mid) { auto* h = hostOf(on, false); if (!h || h->area <= 0) return 0; draw::Obj o[4]{}; Pose at, in; bool turned; drawnBy(on, o, at, in, turned); mid = at * (h->sum / h->area); return h->area; }

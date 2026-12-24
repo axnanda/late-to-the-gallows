@@ -14,12 +14,16 @@ def parts(p, seen):
         for d in (os.path.dirname(p), src):
             q = os.path.join(d, m.group(1))
             if os.path.exists(q): parts(q, seen); break
+def doubles(to):                                                          # numbers of 64 bits slip in by themselves (select or ? : between two plain literals): this console's driver or the test one may refuse the whole shader
+    b = open(to, 'rb').read(); i = b.find(b'SFI0'); return b[:4] == b'DXBC' and i > 0 and b[i + 8] & 1
 def one(f):
     name = f[:-5]; root = f == 'root.hlsl'; stage = name.rsplit('.', 1)[-1]; to = os.path.join(out, 'root.sig' if root else name.replace(os.sep, '/')); os.makedirs(os.path.dirname(to), exist_ok=True)
-    cmd = [dxc, '-nologo', '-I', src, '-HV', '2021', '-Zpc', '-WX', '-Wno-conversion', '-O3', '-validator-version', '1.8'] + (['-T', 'rootsig_1_1', '-E', 'ROOT'] if root else ['-T', stage + '_6_4', '-E', 'main']) + (['-Zi', '-Qembed_debug'] if 'debug' in opt and not root else []) + [os.path.join(src, f), '-Fo', to]
+    new = re.match(r'// shader model (\d_\d)', open(os.path.join(src, f), encoding='utf-8').read(40)); model = '_' + (new.group(1) if new else '6_4')   # only for what is made after asking the machine (rhi/accel.cpp)
+    cmd = [dxc, '-nologo', '-I', src, '-HV', '2021', '-Zpc', '-WX', '-Wno-conversion', '-O3', '-validator-version', '1.8'] + (['-T', 'rootsig_1_1', '-E', 'ROOT'] if root else ['-T', stage + model, '-E', 'main']) + (['-Zi', '-Qembed_debug'] if 'debug' in opt and not root else []) + [os.path.join(src, f), '-Fo', to]
     seen = {}; parts(os.path.join(src, f), seen); key = hashlib.sha1((' '.join(cmd[1:]) + ''.join(k + v for k, v in sorted(seen.items()))).encode()).hexdigest(); stamp = os.path.join(args[0], 'stamps', name.replace(os.sep, '_'))
     if os.path.exists(to) and os.path.exists(stamp) and open(stamp).read() == key: return f, 0, ''
     r = subprocess.run(cmd, capture_output=True, text=True, env=env)
+    if r.returncode == 0 and not root and doubles(to): os.remove(to); return f, 2, 'uses numbers of 64 bits: write 1.0f instead of 1.0 where select or ? : chooses between literals'
     if r.returncode == 0: os.makedirs(os.path.dirname(stamp), exist_ok=True); open(stamp, 'w').write(key)
     elif os.path.exists(stamp): os.remove(stamp)
     return f, 1 if r.returncode == 0 else 2, (r.stderr or r.stdout).strip()

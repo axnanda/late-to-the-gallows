@@ -88,7 +88,7 @@ void load() {
 }
 void solidsNear(V3 p, f32 r, std::vector<u32>& out) { if (soAt.empty()) return; auto c = [](f32 v) { return u32(clampf((v + HALF) / 8, 0, 255)); }; for (u32 j = c(p.z - r - 4); j <= c(p.z + r + 4); j++) for (u32 i = c(p.x - r - 4); i <= c(p.x + r + 4); i++) for (u32 k = soAt[j * 256 + i]; k < soAt[j * 256 + i + 1]; k++) { auto& s = so[soIn[k]]; if (sq(s.x - p.x) + sq(s.z - p.z) < sq(r + s.r)) out.push_back(soIn[k]); } }
 static void putBack() { u32 v = ver; if (!digRec.empty()) { unpack(); if (v) ver = v; auto f = pack::get("data/land.kinds"); std::copy(f.bytes.begin(), f.bytes.end(), K.begin()); } digRec.clear(); dug.clear(); sta.clear(); send = touched; touched.clear(); /* the chip gets back the squares that were dug */ now.clear(); stainN = 0; }
-void start() { putBack(); } void step() {
+void start() { putBack(); } void step() { ringsStep();
     static size_t old = 0; now.erase(now.begin(), now.begin() + (std::ptrdiff_t)std::min(old, now.size())); old = now.size();        // what was dug stays in the list for one whole round of steps: everybody sees it, before and after us
     ev::each<Blast>([](const Blast& b) { f32 h = height(b.at.x, b.at.z), up = b.at.y - h; if (up > 1.2f || up < -1) return; f32 r = .85f * std::cbrt(std::max(b.kg, .01f)) * (1 - .4f * std::max(up, 0.f)); stain({b.at.x, h, b.at.z}, r * 1.6f, 2, b.at.x); if (r > .8f) dig({b.at.x, h, b.at.z}, std::min(r * 1.25f, 3.f), std::min(r * .32f, .8f)); });
     ev::each<Down>([](const Down& d) { if (d.dead) stain(d.at, .42f, 0, d.at.z); });

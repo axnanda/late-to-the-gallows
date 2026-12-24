@@ -5,7 +5,6 @@
 #include "ambient.hlsli"
 float3 airAt(float3 p, float t) { return float3(wind.x, 0, wind.y) * gustAt(p); }   // the same gusts as in leaves, sound and scent
 float3 whirl(float3 p, float t) { float3 a = p + float3(0, -t * .6, t * .2); return float3(sin(a.y * 1.7 + 2.1 * sin(a.z * .9)) - cos(a.z * 1.3 + 1.0), sin(a.z * 1.5 + 1.7 * sin(a.x * 1.1)) - cos(a.x * 1.9 + 2.0), sin(a.x * 1.6 + 1.9 * sin(a.y * .8)) - cos(a.y * 1.4 + 4.0)) * .5; }
-float sunAt(float3 p) { if (tabB.x == 0) return 1; for (uint i = 0; i < 4; i++) { float3 q = mul(sunMat[i], float4(p, 1)).xyz; if (all(abs(q.xy - .5) < .49)) return TA[tabB.x].SampleCmpLevelZero(sShadow, float3(q.xy, i), saturate(q.z)); } return 1; }
 float4 haze_(float3 p, float4 clip) { return tabF.w ? hazeAt(saturate(toUv(clip)), lens.x / max(clip.w, .05)) : float4(0, 0, 0, 1); }   // what the air between does to it (already exposed)
 struct Six { float3 c[6]; };
 void add(inout Six s, float3 dir, float3 R, float3 U, float3 F, float3 e, float through) { float3 d = float3(dot(dir, R), dot(dir, U), dot(dir, F)), w = d * d; s.c[d.x > 0 ? 0 : 3] += e * w.x; s.c[d.y > 0 ? 1 : 4] += e * w.y; s.c[d.z > 0 ? 2 : 5] += e * w.z * (d.z > 0 ? 1 : through); }

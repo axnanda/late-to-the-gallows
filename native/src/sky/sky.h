@@ -4,6 +4,7 @@
 struct FrameCB;
 namespace sky {
 void start(); void step(); void save(Out&); void load(In&);
+void ahead();                                                         // while loading, on a worker, once land and forest are loaded: gathers the trees for the light grid (.2 s). Left out, the first step does it
 f32 lightAt(V3 p);                                                     // lux on somebody standing there: sun or moon through the wood and clouds, sky, indoors less, lamps that reach him (torches, lamps of cars and yard; not flashes)
 f32 fogBetween(V3 a, V3 b);                                           // 0..1 swallowed by haze, mist in hollows and rain (smoke: fx::smokeBetween)
 void setWeather(const Weather& w, f32 seconds);

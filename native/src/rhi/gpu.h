@@ -103,6 +103,8 @@ struct Pass : NoCopy { Cmd& c; Pass(Cmd& c, const char* n) : c(c) { c.begin(n); 
 void noIndirect();                                                     // from now on indirect draws and runs are left out with a warning: no console has shown yet that it can do them (scene, when it culls on the processor)
 struct Work { u32 draws, points /* indices and vertices sent, in thousands when shown */, runs /* of compute shaders */, stops /* places where the chip waits for itself */, changes /* of state, inside these */; };   // the same on every machine: tools/speed.sh compares them
 struct Time { const char* name; u32 depth; f32 ms, avg, worst, cpu = 0 /* ms the main thread took to record it, smoothed */; Work work{}; };    // worst: of the last 120 frames
+struct Counted { const char* name; u32 depth; u64 corners = 0, triangles = 0, shown = 0 /* triangles after clipping */, pixels = 0, threads = 0; };
+void countNext(); std::vector<Counted> counted();                      // test machines, --count=1: counts what each pass of the next picture costs (without its inner passes); ask for it after end() of that picture
 const std::vector<Time>& times(); f32 frameMs();                      // the whole frame on the chip
 // Reads a small buffer or a picture back, a few frames later: tests, exposure, picking. The function is called on the main thread.
 void readBack(Cmd& c, Buf b, u64 at, u32 size, void (*f)(void*, std::span<const u8>), void* who);

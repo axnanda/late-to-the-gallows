@@ -5,6 +5,7 @@
 #include "../src/core/rng.h"
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 // A small, simple LZ4 writer, only to have something to read back
 static std::vector<u8> squeeze(const std::vector<u8>& in) {
     std::vector<u8> o; std::vector<i64> last(1 << 16, -1); size_t n = in.size(), a = 0, i = 0;
@@ -22,3 +23,10 @@ TEST("pack: everything there can be read, from several threads, whole and in par
     jobs::each((u32)names.size(), 1, [&](u32 a, u32 b) { for (; a < b; a++) { auto f = pack::find(names[a]); size_t n = f.bytes.size(); if (!f && pack::size(names[a])) { bad++; continue; } if (n != pack::size(names[a])) bad++; bytes += n; for (size_t k : {size_t(1), size_t(32), size_t(5000), size_t(65536)}) if (k <= n) { std::vector<u8> h(k); if (!pack::into(names[a], 0, h.data(), k) || memcmp(h.data(), f.bytes.data(), k)) bad++; }  if (n > 100) { u8 part[64]; size_t at = (n * 7 / 11) - 32; if (!pack::into(names[a], at, part, 64) || memcmp(part, f.bytes.data() + at, 64)) bad++; } if (pack::into(names[a], n, part_ + 0, 1)) bad++; } });
     t = clk::now() - t; EXPECT(bad == 0); if (names.size()) printf("   %zu files, %.0f MB in %.2f s\n", names.size(), f64(bytes) / 1e6, t);
 }
+#if !defined(_WIN32)
+TEST("pack: no file view is ever used, a file read once stays right after all others were read") {   // a console gives about 1 GiB of views in all: the packs must not need one
+    auto names = pack::list(""); if (names.empty()) return; auto first = pack::find(names[0]); std::vector<u8> was(first.bytes.begin(), first.bytes.end()); u64 before = pack::bytesRead(); size_t n = 0;
+    for (size_t i = 0; i < names.size(); i += std::max<size_t>(1, names.size() / 200)) { auto f = pack::find(names[i]); n += f.bytes.size(); } EXPECT(pack::bytesRead() > before || !n); EXPECT(std::equal(was.begin(), was.end(), first.bytes.begin(), first.bytes.end()));
+    u32 views = 0; if (FILE* m = fopen("/proc/self/maps", "r")) { char line[1024]; while (fgets(line, sizeof line, m)) views += strstr(line, ".pack") != nullptr; fclose(m); } EXPECT(views == 0);
+}
+#endif

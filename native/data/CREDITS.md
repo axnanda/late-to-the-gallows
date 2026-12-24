@@ -348,6 +348,8 @@ The colours of the clear sky are computed (method after Sebastien Hillaire, "A S
 
 ## Sound: where things come from
 
+The shots, their tails, the shots from afar and the bullets going by in data/sound/live.bin were made anew by tools/sound_guns.py from 192 kHz takes of The Free Firearm Sound Library (Ben Jaszczak and contributors, https://github.com/buddingmonkey/FreeFirearmsSFXLibrary, CC0 1.0) and from sounds made by calculation.
+
 Written by tools/audio/credits.py from the build. All sound files (assets/audio/*.bin) are cut, layered, filtered and mixed from the recordings below and from sounds made by calculation for this game.
 Licences were read at the source named in each line: the page or the licence list in the repository.
 

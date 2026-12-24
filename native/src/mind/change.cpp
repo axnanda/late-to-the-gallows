@@ -31,7 +31,7 @@ bool inView(const Man& m, V3 at, f32 range, Id skip) { V3 e = m.p + V3{0, 1.62f,
 const char* whereIs(const Man& m) { static const char* const k[][2] = {{"Dunphy", "where.dunphy"}, {"Amsden", "where.amsden"}, {"Moody", "where.moody"}, {"Fitch", "where.fitch"}, {"Grady", "where.grady"}}; for (auto& q : k) if (!strcmp(q[0], m.name)) return q[1]; return "missing"; }
 
 void see(Man& m, Brain& b) { // one man looks about him, four times a second
-    if (!outside(m) || m.phone || m.carries || (m.doing != Do::Routine && m.doing != Do::Search && m.doing != Do::Look) || b.sees || W.alarm >= Alarm::Hunt || listening()) return; f32 r = sightOf(m);
+    if (!outside(m) || m.phone || m.carries || (m.doing != Do::Routine && m.doing != Do::Search && m.doing != Do::Look && m.doing != Do::Post && m.doing != Do::Sweep) || b.sees || W.alarm >= Alarm::Hunt || listening()) return; f32 r = sightOf(m);
     for (auto& c : S.c) {
         if (c.task == Task::None || c.seen || W.time - c.since < (c.task == Task::Post ? 25 : 1.5) || !close(flat(c.at), flat(m.p), r)) continue; V3 at = c.at + V3{0, c.task == Task::Post ? 1.2f : c.task == Task::Restart ? .5f : 0, 0}; if (!inView(m, at, c.task == Task::Uncover ? std::min(r, 14.f) : r, c.on)) continue;
         Id who = c.on; bool again = false; const char* key = nullptr; f32 sure = .5f, radius = 9; switch (c.task) {

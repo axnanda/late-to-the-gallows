@@ -25,25 +25,42 @@ Change of level: no screen dither. Each leaf card has its own number; while one 
 
 Wind: trunk, bough and leaf swing on top of each other in the vertex shader; the same function runs again with the time and gust of the last picture, so the motion vector is exact. The gust is the same as `sky::wind()`.
 
-Floor: a fixed grid in the world; the number of the square decides what lies there. Rings: leaves to 9 m (.17 m apart) and to 24 m, twigs 17 m, grass 50 m (.42 m apart from 12 m on), ferns 42 m. Nothing pops in: size grows from zero in the outer fifth of a ring.
+Floor: a fixed grid in the world; the number of the square decides what lies there. What grows in a tile of 4 m is worked out when the tile comes into reach and kept (12.6 MB, taken once; `Grow` in forest_small.cpp); a picture only chooses from it by distance and lays down what was trodden: 1.8 to 3.7 ms for the whole circle on one core of our test machine with Ultra, where it took 13 to 27. A tile is planted anew when a ring begins or ends in it, when the ground under it changed, and when somebody dug there. Rings: leaves to 9 m (.17 m apart) and to 24 m, twigs 17 m, grass 50 m (.42 m apart from 12 m on), ferns 42 m. Nothing pops in: size grows from zero in the outer fifth of a ring.
 
 Game side: `near` = squares of 8 m, `cover` = trunks exactly plus a veil of brush in squares of 2 m, `roof` = squares of 4 m. Measured on a busy test machine: 60 m of sight costs 1.3 to 5 microseconds. Leaves hide 20 % at 10 m, 49 % at 30 m, 77 % at 60 m.
 
-## Falling trees (`fell.cpp`)
+## Falling trees (`fell.cpp`, `bite.cpp`)
 `forest::fell(id, push, height, by)` cuts a tree at a height; saw, axe, blast, heavy guns and cars all come through it (`src/matter/things.cpp`). At most 6 fall at once, others wait their turn; 240 may lie, then the oldest places are used again.
 
+- **Hits** (`forest::bite`): every blade, round and bumper takes a share out of the trunk at the height it hits, all tools into one account; at 1 it falls there. A stem of 30 cm is worth 1, others `(r / .15)^1.45`; a round counts by `shotWork` (push times width), a blow by `blowWork`, the saw .05 every tenth of a second. Men's and machines' rounds count .35. Up to 4 bites a tree, 160 in all, not saved. From .45 on the trunk creaks.
+
+  | from the trigger, 3 m away (tests) | 16 cm | 30 cm | 50 cm |
+  |---|---|---|---|
+  | bolt rifle | 2 rounds, 1.4 s | 5 rounds, 5.5 s | |
+  | carbine | | 9 | |
+  | quiet pistol | | 11 | |
+  | shotgun | | 4 | |
+  | axe | | 4 blows | 8 blows, 9 s |
+  | chain saw | | 2.2 s | |
+  | .50 rifle | | | 3 |
+
+- **What one sees of it**: the bark surface stays, its pixel shader follows the ray into a wedge (blades) or a torn hole (rounds, cars) and leaves it on the far side where nothing is left (`forest_bite.hlsli`). Trunks with bites are drawn by a pass and pipeline of their own, so that all others keep their early depth. At most 96 rows of 64 bytes. Shadows do not show the hole.
+- **Broken again**: rounds and blades divide a lying trunk (`breakLog`); the loose piece rolls. Not saved: after loading it lies there whole.
+- **Boughs**: rounds through a crown, falls and cars shake them off (`dropBough`): small trees of the same kind, at most 72 of the 240 places, the oldest goes first.
+- **Cars**: energy against `3e7 r^3` J; a van at 40 km/h fells 24 cm, at 60 km/h more; thick ones stand, get a bite and lose boughs.
 - **Fall**: one body of 8 capsules in the physics, held at the edge of the cut on the side it falls to, slow at first, torn off the stump at about 55 to 70 degrees; the crown brakes in the air. Thin neighbours break where they are hit, thick ones shake and let it slide off. Down when it touches the ground or its upper part rests on something.
 - **What is below** goes through its own hurt function: player, men, machines, cars (blows on the roof).
+- **Men** hear it creak and jump aside, most in time (`comingDown`). `fellOn(at, r)` tells the mission when a trunk has come down across a line or a post.
 - **Lying**: a body that does not move, cover for rays and for `cover`, a barrier for way finding where it is higher than .36 m. The stump stays, solid.
-- **Picture**: the plant that stood there draws only what is below the cut; a second plant of the same model draws the rest, moved by a row of 96 bytes. What lies beyond the cut is pressed flat into its plane and gets rings.
-- **Cost, counted**: 96 bytes per felled tree per picture (23 KB at most), 7.7 KB more plants, one more test per lying trunk in `cover`, at most 6 moving bodies. Not measured on a console.
-- **Pictures**: `--fell=x,z,dx,dz,n` fells the n nearest trees over 8 m (test machines only). Tests: `fell:`.
+- **Picture**: the plant that stood there draws only what is below the cut; a second plant of the same model draws the rest, moved by a row of 112 bytes. What lies beyond the cut is pressed flat into its plane and gets rings, or long splinters where it broke.
+- **Cost, counted**: 112 bytes per felled tree per picture (27 KB at most), 6 KB of bites and one draw for each bitten trunk in view, one pipeline, 7.7 KB more plants, one more test per lying trunk in `cover`, at most 6 moving bodies. Not measured on a console.
+- **Pictures**: `--fell=x,z,dx,dz,n` fells the n nearest trees over 8 m, -n lays them down at once (test machines only); `--bite=x,z,NAME,n` gives the nearest one n hits of a gun, `axe` or `saw`. Tests: `fell:`.
 
 ### What grows here since the owner's second round (`forest_grown.cpp`, `forest_small.cpp`, `forest_trod.cpp`)
 
 16 shapes are made while the wood loads (35 KB, 1,772 triangles over both levels, about 10 ms), nothing in the packs: tall and low hay, turf and goldenrod as three to six bent cards out of one foot (pictures of `forest-ground3`), sedge from single blades, low domes of leaves, needles and moss so that the floor has height, sprouts of beech, maple, oak and hobblebush with sprays of the leaf atlas, two sizes of branches on the ground. Stalks two texels wide would grow together in the small steps of the picture: they use a finer step and are frayed.
 
-They give way: whoever walks, lies or drives there, and a blast, presses them down (`press()`, `trod()`: 256 x 256 cells of 40 cm that wrap around the player, 786 KB, nothing saved). Half pressed they are up again after about three minutes, flat after about six. Leaves lie flat and do not move with it. People who run throw up dry leaves, one small burst every 1.1 m.
+They give way: whoever walks, lies or drives there, and a blast, presses them down (`press()`, `trod()`: 256 x 256 cells of 40 cm that wrap around the player, 786 KB, nothing saved; `--press=x,z,radius,how much[,dx,dz]` presses for pictures). Half pressed they are up again after about three minutes, flat after about six. Leaves lie flat and do not move with it. People who run throw up dry leaves, one small burst every 1.1 m.
 
 Counted by `tests/forest_trod.cpp` (which also keeps the budget: under 1.5 M triangles and 60,000 things), on the console's path, in a view of 95 degrees, reach 1.0 / Ultra 1.25:
 

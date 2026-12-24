@@ -90,8 +90,16 @@ void subtitles() {
         text({x, y}, v.who.c_str(), z, a_({.80f, .77f, .68f, 1}, a), Font::Bold); text({x + n.x, y}, v.text.c_str(), z, a_(INK, a), Font::Body, Align::Left, 1000); }
     spoken = {left, top};
 }
+// What to do now: one line at the top with the way to it and how far. It comes when there is something new, when the map was open, and again after a while without anything happening; then it goes, and the picture is his
+static void goalLine(f32 dt) {
+    static char text_[200] = ""; static f64 from = -1e9, last = -1e9; static f32 a; auto& m = mission::now(); if (W.time < .2) from = last = -1e9, text_[0] = 0, a = 0; if (m.aim.empty()) { a = 0; return; }
+    if (m.aim != text_) { snprintf(text_, sizeof text_, "%s", m.aim.c_str()); from = clock_ + (W.time < 3 ? .2 : 1.2); last = from + 11; } else if (screen() == Screen::None && W.alarm < Alarm::Look && set().hints && clock_ > last + 55) { from = clock_; last = from + 7; }
+    bool on = clock_ > from && clock_ < last && W.alarm < Alarm::Hunt && player::me().aiming < .3f; a = std::clamp(a + (on ? dt * 3 : -dt * 4), 0.f, 1.f); if (a <= .01f) return; f32 z = 33 * set().textSize; V2 q = measure(text_, z, Font::Bold, 1040); f32 x = W_ / 2 - q.x / 2, y = 74 + set().hudSafe * 40; V3 at; bool there = mission::goal(at); f32 d = there ? dist(at, player::me().p) : 0;
+    rect({x - 26, y - 14, q.x + 52, q.y + (there ? 62.f : 26.f)}, {.03f, .032f, .03f, .56f * a}, 8); rect({x - 26, y - 14, 4, q.y + (there ? 62.f : 26.f)}, a_(BLAZE, a)); text({x, y}, text_, z, a_(INK, a), Font::Bold, Align::Left, 1040); if (!there) return;
+    char t[32]; if (d < 995) snprintf(t, sizeof t, "%.0f metres", std::round(d / (d < 50 ? 1 : 5)) * (d < 50 ? 1 : 5)); else snprintf(t, sizeof t, "%.1f km", d / 1000); f32 w = -PI / 2 - around(at); V2 c{x + 14, y + q.y + 24}, e{std::cos(w), std::sin(w)}, s{-e.y, e.x}; line({c.x + e.x * 12, c.y + e.y * 12}, {c.x - e.x * 8 + s.x * 9, c.y - e.y * 8 + s.y * 9}, 3.2f, a_(BLAZE, a)); line({c.x + e.x * 12, c.y + e.y * 12}, {c.x - e.x * 8 - s.x * 9, c.y - e.y * 8 - s.y * 9}, 3.2f, a_(BLAZE, a)); text({x + 38, y + q.y + 8}, t, 28 * set().textSize, a_(INK, .8f * a));
+}
 void hud() {
-    f32 dt = N.dt; auto& me = player::me(); if (hack::deck().hand) { hack::drawLines(); hack::drawWrist(96 + set().hudSafe * 60, H_ - 420, 440, 300); } noticing(dt); if (!me.dead) { hands(dt); weapon(dt); body(dt); glass(); gearHud(dt); if (!guns::wheel().open) coach(dt); leftRow(dt); wheelHud(dt); }
+    f32 dt = N.dt; auto& me = player::me(); if (hack::deck().hand) { hack::drawLines(); hack::drawWrist(96 + set().hudSafe * 60, H_ - 420, 440, 300); } noticing(dt); if (!me.dead) { hands(dt); weapon(dt); body(dt); glass(); goalLine(dt); gearHud(dt); if (!guns::wheel().open) coach(dt); leftRow(dt); wheelHud(dt); }
     for (auto& p : pain) if (p.t > 0) { f32 a = -PI / 2 - p.yaw; arcSoft(MID, RING - 60, a, .26f, 12, a_(meaning(BAD), p.t * p.t * .85f), .24f); }
     if (me.third && me.aiming > .1f) { rect({MID.x - 2.5f, MID.y - 2.5f, 5, 5}, a_(INK, .85f * me.aiming), 2.5f); frame({MID.x - 3.5f, MID.y - 3.5f, 7, 7}, {0, 0, 0, .4f * me.aiming}, 1, 3.5f); }
     if (hitShow > 0) { f32 a = hitShow * .42f, r0 = 9, r1 = 9 + 5 * hitShow; for (int i = 0; i < 2; i++) { f32 s = i ? 1.f : -1.f; line({MID.x + s * r0, MID.y + r0}, {MID.x + s * r1, MID.y + r1}, 2, a_(INK, a)); if (hitHard > 0) line({MID.x + s * r0, MID.y - r0}, {MID.x + s * r1, MID.y - r1}, 2, a_(INK, a)); } }

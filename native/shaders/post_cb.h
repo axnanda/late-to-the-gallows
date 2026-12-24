@@ -31,7 +31,8 @@ cbuffer PostCB : register(b2) {
     float4 time;           // x seconds, y picture number, z sharpening, w levels of the last picture's bits (255 or 1023)
     float4 cur;            // the print: x a, y d, z b, w c of  l^a / (l^(a*d) * b + c)
     float4 col;            // x crosstalk going in, y coming out, z hue kept, w share of colour
-    float4 tint;           // rgb: neutral October print, multiplies before the curve; w spare
+    float4 sunGlare;       // rgb light of the sun that the lens spreads, nits one degree away from its middle; w spare
+    float4 sunAt;          // xy where the sun stands in the picture (uv), z degrees per height of the picture, w 0: not in it or not up
     float4 join;           // putting together: x box round the neighbours when still, y when moving (spreads), z samples remembered in motion, w sharpness of a sample's hill (output pixels)
     float4 join2;          // x at which speed (1 / output pixels) the box is tight, y how much of what does not fit is forgotten, z wide hill when nothing is known, w speed at which few samples are remembered
     float4 join3;          // x least weight of a new picture while things move, where no sample fell near (else edges get teeth), y hill of the smooth picture that is used there, z 1: a flash was lit in this picture or the last

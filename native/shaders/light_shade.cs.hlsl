@@ -6,7 +6,7 @@
 #include "ambient.hlsli"
 #define HAVE_SKY 1
 #endif
-cbuffer K : register(b0) { uint color, normal, misc, depth, glow, ao, mask, dst; uint tiles, tilesAt, tilesX, binsAt; uint lampMaps, lampMats, lampMatsAt, showLight; float binScale; uint nearLit; };
+cbuffer K : register(b0) { uint color, normal, misc, depth, glow, ao, mask, dst; uint tiles, tilesAt, tilesX, binsAt; uint lampMaps, lampMats, lampMatsAt, showLight; float binScale; uint nearLit, mirrors /* half size: what rays saw in smooth surfaces (rays_hw.cs), else light_mirror.cs; 0 = none */, traced /* nearLit holds ALL light from around: rays (rays_gi.cs) */; float sharp /* rougher than this: the mirror of half size from light_mirror.cs. < 0: `mirrors` comes from rays */; };
 // Lamps of this pixel: lamps that touch its tile of 32 x 32 AND its slice of depth (M. Drobot 2017: two small bit masks instead of a grid of lists)
 uint2 lampsHere(uint2 px, float z) { uint2 t = px >> 5; uint2 a = BB[tiles].Load2(tilesAt + (t.y * tilesX + t.x) * 8); uint b = min(uint(max(log2(z * 4) * binScale, 0)), 63); return a & BB[tiles].Load2(binsAt + b * 8); }
 float lampShadow(uint slot, float3 p, float3 n, float3 L, float noise) {
@@ -16,9 +16,14 @@ float lampShadow(uint slot, float3 p, float3 n, float3 L, float noise) {
 }
 // The world as a thermal sight sees it: 0 = as cold as the clear sky, 1 = skin. Ground and walls differ a little: what the sun warms, what looks at the cold sky. post makes grey or colours of it
 float3 warmth(uint2 px, float d, float3 v) { if (d <= 0) return .02; Surf s = unpackG(T2[color][px], T2[normal][px], T2[misc][px]); float base = .2 + .05 * T2[mask][px].x * saturate(dot(s.n, sun.xyz)) * (1 - light.w) - .035 * saturate(s.n.y) * T2[ao][px].x + .05 * (lum(s.color) - .1) - .04 * s.wet - .05 * s.metal; float edge = .85 + .15 * abs(dot(s.n, v)); return lerp(base, .3 + .7 * s.heat, saturate(s.heat * 3)) * edge; }
+// light_near is half as large: the four texels round this pixel, those at its own distance
+float3 nearLight(uint2 px, float z, uint from) { if (z > 240) return 0; float2 h = px * .5 - .25; int2 b = int2(floor(h)); float2 f = h - b; float3 s = 0; float w = 1e-5; for (uint i = 0; i < 4; i++) { int2 o = int2(i & 1, i >> 1); float4 q = T2[from].Load(int3(clamp(b + o, 0, int2(size.xy + 1) / 2 - 1), 0)); float k = (o.x ? f.x : 1 - f.x) * (o.y ? f.y : 1 - f.y) + .02; k /= 1 + 60 * abs(q.a - z) / z; s += q.rgb * k; w += k; } return s / w; }
 // Smooth and wet things only: first what the picture itself shows, then a ray through the box model of the world, then the sky. What is a little rough takes the picture from the quarter one.
 float3 mirrorOf(float3 p, float3 n, float3 d, float rough, uint2 px, float3 sky) {
-    float most = tabG.z & 1 ? .16 : .34; if (rough > most || viewZ(T2[depth][px].x) > 160) return sky; return lerp(sky, mirrorAll(p, n, d, ign(px)), saturate((most - rough) * 10));
+    float most = tabG.z & 1 ? .16f : traced ? .5f : .34f; if (rough > most) return sky; float z = viewZ(T2[depth][px].x), share = saturate((most - rough) * 10); if (z > 160) return sky; if (mirrors && sharp < 0 && z < 150) return lerp(sky, nearLight(px, z, mirrors), share);
+    if (!mirrors || rough < sharp || sharp < 0) return lerp(sky, mirrorAll(p, n, d, ign(px)), share);
+    float2 h = px * .5 - .25; int2 b = int2(floor(h)); float2 f = h - b; float3 s = 0; float w = 0; for (uint i = 0; i < 4; i++) { int2 o = int2(i & 1, i >> 1); float4 q = T2[mirrors].Load(int3(clamp(b + o, 0, int2(size.xy + 1) / 2 - 1), 0)); float k = ((o.x ? f.x : 1 - f.x) * (o.y ? f.y : 1 - f.y) + .02) * (q.a > 0) / (1 + 60 * abs(q.a - z) / z); s += q.rgb * k; w += k; }
+    return w > 1e-4 ? lerp(sky, s / w, share) : sky;
 }
 // Contact: what stands close to the surface towards a lamp, read from the depth picture. For the strongest lamp of a pixel only: 8 reads. Lamps have coarse maps or none, and a cup under a lamp floated without this
 float touching(float3 p, float3 n, float3 L, float z, float noise) {
@@ -26,8 +31,9 @@ float touching(float3 p, float3 n, float3 L, float z, float noise) {
     float3 a = float3(toUv(h0), h0.z / h0.w), b = float3(toUv(h1), h1.z / h1.w); float tol = z * (.0015 + 1.5 * lens.y * size.w / max(dot(n, normalize(eye.xyz - p)), .06));
     for (uint i = 0; i < 8; i++) { float3 s = lerp(a, b, (i + noise) / 8); if (any(s.xy < 0) || any(s.xy >= 1)) return 0; float zs = viewZ(T2[depth][uint2(s.xy * size.xy)].x), zr = viewZ(s.z); if (zs < zr - tol && zs > zr - tol - (.04 + reach * .5)) return (1 - i / 16.) * saturate((30 - z) / 8); }
     return 0; }
-// light_near is half as large: the four texels round this pixel, those at its own distance
-float3 nearLight(uint2 px, float z) { if (z > 240) return 0; float2 h = px * .5 - .25; int2 b = int2(floor(h)); float2 f = h - b; float3 s = 0; float w = 1e-5; for (uint i = 0; i < 4; i++) { int2 o = int2(i & 1, i >> 1); float4 q = T2[nearLit].Load(int3(clamp(b + o, 0, int2(size.xy + 1) / 2 - 1), 0)); float k = (o.x ? f.x : 1 - f.x) * (o.y ? f.y : 1 - f.y) + .02; k /= 1 + 60 * abs(q.a - z) / z; s += q.rgb * k; w += k; } return s / w; }
+#ifdef HAVE_SKY
+float3 aroundFrom(SkyInfo s, Open o, float3 n) { float part = saturate((.5 * o.v + dot(o.m, n)) / (.56 + .5 * n.y)); return (shLight(s, normalize(lerp(n, normalize(o.m + float3(0, .02, 0)), .35))) * part + o.bounce * PI) * (light.x / PI); }   // as ambientDir (ambient.hlsli), nits
+#endif
 [RootSignature(ROOT)][numthreads(8, 8, 1)] void main(uint3 id : SV_DispatchThreadID) {
     if (any(id.xy >= uint2(size.xy))) return; float d = T2[depth][id.xy].x; float2 uv = (id.xy + .5) * size.zw; float3 w = worldAt(uv, max(d, 1e-6)); float3 v = normalize(eye.xyz - w), own = T2[glow][id.xy].rgb;
     if (showLight == 1) { W2[dst][id.xy] = float4(warmth(id.xy, d, v), 0); return; }
@@ -39,10 +45,14 @@ float3 nearLight(uint2 px, float z) { if (z > 240) return 0; float2 h = px * .5 
 #endif
     }
     Surf s = unpackG(T2[color][id.xy], T2[normal][id.xy], T2[misc][id.xy]); if (count.w == 7) { s.color = .18; s.metal = 0; s.wet = 0; }
-    Lit l = ready(s, v); float cut = T2[mask][id.xy].x, corner = T2[ao][id.xy].x * s.occl; float3 mir = reflect(-v, s.n), c; if (nearLit) l.bounce = nearLight(id.xy, viewZ(d)) * s.occl;
+    Lit l = ready(s, v); float cut = T2[mask][id.xy].x, corner = T2[ao][id.xy].x * s.occl; float3 mir = reflect(-v, s.n), c; if (nearLit) l.bounce = nearLight(id.xy, viewZ(d), nearLit) * s.occl;
 #ifdef HAVE_SKY
     if (cut > 0) cut *= cloudShadow(w); c = lightFrom(l, sun.xyz, sunColor.rgb, cut) * light.x;
-    float3 back = 0; if (s.kind == 1) back = ambient(w, -s.n) / PI; c += lightAround(l, corner, ambient(w + s.n * .1, s.n) / PI, back, mirrorOf(w, s.n, mir, l.rough, id.xy, lerp(skyRadiance(mir), skyFrom(mir) * light.x, saturate(s.rough * 1.6)) * skyThrough(w, mir)));
+    // One look into the light grid serves the light from this side, the light from behind (leaves) and the share of sky in the mirror: 2 to 5 reads in place of up to 15. The sky itself is only read where it is seen as a picture (rough under .62)
+    SkyInfo si = skyInfo(); float cell = lerp(1.6, .55, si.gridOn.x * (length(w - eye.xyz) < 26)); Open o = openAt(si, w + s.n * (cell + .1)); float3 around = aroundFrom(si, o, s.n), back = 0; if (s.kind == 1) back = aroundFrom(si, o, -s.n);
+    if (traced && s.kind != 1 && trueDepth(d) == d) { float z = viewZ(d), all_ = 1 - smoothstep(150, 230, z); l.bounce *= all_ * lerp(1, corner, .45); around *= 1 - all_; } else if (traced) l.bounce = -1;   // rays know the corners larger than half a pixel; what is finer still comes from there. Leaves and the hands: the light grid
+    float3 far = skyFrom(mir) * light.x; [branch] if (s.rough < .625) far = lerp(skyRadiance(mir), far, saturate(s.rough * 1.6)); far *= saturate((.5 * o.v + dot(o.m, mir) * 1.5) / max(.5 + .75 * mir.y, .2));
+    c += lightAround(l, corner, around, back, mirrorOf(w, s.n, mir, l.rough, id.xy, far));
 #else
     c = (lightFrom(l, sun.xyz, sunColor.rgb, cut) + lightAround(l, corner, skyFrom(s.n), skyFrom(-s.n), mirrorOf(w, s.n, mir, l.rough, id.xy, skyFrom(mir) * light.x) / light.x)) * light.x;
 #endif

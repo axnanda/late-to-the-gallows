@@ -19,7 +19,7 @@ float2 domeUv(float3 d) { float2 q = d.xz / (abs(d.x) + abs(d.z) + max(d.y, 0));
 float3 domeDir(float2 uv) { uv = uv * 2 - 1; float2 q = float2(uv.x + uv.y, uv.x - uv.y) * .5; return normalize(float3(q.x, 1 - abs(q.x) - abs(q.y), q.y)); }
 float cloudMap(SkyInfo s, float2 xz, float lod) { return T2[s.tab.z].SampleLevel(sWrapSoft, (xz - s.drift.xy) / s.cloud.w, lod).x; }
 float cloudThick(SkyInfo s, float m) { return saturate((m - (1 - s.cloud.x) * .92 + .35 * saturate((s.cloud.x - .85) * 6.7)) * 3.2); }
-float cloudShadow(float3 p) { SkyInfo s = skyInfo(); float2 q = p.xz + sun.xz * ((s.cloud.y + 150 - p.y) / max(sun.y, .05)); return lerp(exp(-3.6 * cloudThick(s, cloudMap(s, q, 1))), 0, smoothstep(.8, 1, s.cloud.x) * .9); }
+float cloudShadow(float3 p) { SkyInfo s = skyInfo(); float2 q = p.xz + sun.xz * ((s.cloud.y + 150 - p.y) / max(sun.y, .05)); return lerp(1, .55, s.high.y) * lerp(exp(-3.6 * cloudThick(s, cloudMap(s, q, 1))), 0, smoothstep(.8, 1, s.cloud.x) * .9); }
 // clouds over a direction: rgb light (exposed), a = share of the sky behind that is seen
 float4 cloudsIn(SkyInfo s, float3 d) {
     float4 a = float4(0, 0, 0, 1), b = a; if (d.y < .004) return a; float h = s.cloud.y;
@@ -28,13 +28,14 @@ float4 cloudsIn(SkyInfo s, float3 d) {
     return lerp(a, b, s.drift.w);
 }
 float3 skyRadiance(float3 d) { SkyInfo s = skyInfo(); float3 c = T2[tabC.x].SampleLevel(sWrapSoft, skyUv(d), 0).rgb; float4 k = cloudsIn(s, d); c = c * k.a + k.rgb; return d.y < 0 ? lerp(c, skyDown.rgb * light.x, saturate(-d.y * 12)) : c; }
+float skyGives() { return lerp(1, 4.5, light.w); }   // the night sky is painted darker than the light it gives (NIGHT_SKY = .22 in sky_draw.cpp): for rays that gather light, not for mirrors
 float2 lowLand(SkyInfo s, float2 xz) { return T2[s.tab.w].SampleLevel(sClamp, (xz + 1024) / 2048, 0).xy; }   // height of the ground, how much mist gathers
 // ---- the light grid (shaders/sky_grid.cs.hlsl): m = where the seen sky lies, v = how much of it, bounce = nits, pass = share of the sun that comes through
 struct Open { float3 m; float v; float3 bounce; float pass; };
 Open openAt(SkyInfo s, float3 p) {
     Open o; o.m = float3(0, .5, 0); o.v = 1; o.bounce = skyDown.rgb * .5; o.pass = 1; float near = 0;
-    if (s.gridOn.x > 0) { float3 q = (p - s.nearAt.xyz) / float3(64, 16, 64), e = min(q, 1 - q) * float3(64, 16, 64); near = saturate(min(e.x, min(e.y * 2, e.z)) / 4) * s.gridOn.x; if (near > 0) { float4 a = T3[s.tab3.x].SampleLevel(sClamp, q, 0), b = T3[s.tab3.y].SampleLevel(sClamp, q, 0); o.m = a.xyz; o.v = a.w; o.bounce = b.rgb; o.pass = b.w; if (near >= 1) return o; } }
-    if (s.gridOn.y > 0) { float3 q = float3((p.x + 1024) / 2048, (p.y - lowLand(s, p.xz).x) / 64, (p.z + 1024) / 2048); float far = 1 - saturate(max(q.y * 4 - 3, max(abs(q.x - .5), abs(q.z - .5)) * 32 - 15)); if (far > 0) { float4 a = T3[s.tab3.z].SampleLevel(sClamp, q, 0), b = T3[s.tab3.w].SampleLevel(sClamp, q, 0); Open f; f.m = lerp(float3(0, .5, 0), a.xyz, far); f.v = lerp(1, a.w, far); f.bounce = lerp(skyDown.rgb * .5, b.rgb, far); f.pass = lerp(1, b.w, far); o.m = lerp(f.m, o.m, near); o.v = lerp(f.v, o.v, near); o.bounce = lerp(f.bounce, o.bounce, near); o.pass = lerp(f.pass, o.pass, near); } }
+    if (s.gridOn.x > 0) { float3 q = (p - s.nearAt.xyz) / float3(64, 16, 64), e = min(q, 1 - q) * float3(64, 16, 64); near = saturate(min(e.x, min(e.y * 2, e.z)) / 4) * s.gridOn.x; if (near > 0) { float4 a = T3[s.tab3.x].SampleLevel(sClamp, q, 0), b = T3[s.tab3.y].SampleLevel(sClamp, q, 0); o.m = a.xyz; o.v = a.w; o.bounce = b.rgb * s.nearScale.rgb; o.pass = b.w; if (near >= 1) return o; } }
+    if (s.gridOn.y > 0) { float3 q = float3((p.x + 1024) / 2048, (p.y - lowLand(s, p.xz).x) / 64, (p.z + 1024) / 2048); float far = 1 - saturate(max(q.y * 4 - 3, max(abs(q.x - .5), abs(q.z - .5)) * 32 - 15)); if (far > 0) { float4 a = T3[s.tab3.z].SampleLevel(sClamp, q, 0), b = T3[s.tab3.w].SampleLevel(sClamp, q, 0); Open f; f.m = lerp(float3(0, .5, 0), a.xyz, far); f.v = lerp(1, a.w, far); f.bounce = lerp(skyDown.rgb * .5, b.rgb * (q.z < .5 ? q.z < .25 ? s.farScale[0].rgb : s.farScale[1].rgb : q.z < .75 ? s.farScale[2].rgb : s.farScale[3].rgb), far); f.pass = lerp(1, b.w, far); o.m = lerp(f.m, o.m, near); o.v = lerp(f.v, o.v, near); o.bounce = lerp(f.bounce, o.bounce, near); o.pass = lerp(f.pass, o.pass, near); } }
     return o;
 }
 float3 ambientDir(float3 p, float3 n, out float3 dir, out float open) {
@@ -45,17 +46,40 @@ float3 ambientDir(float3 p, float3 n, out float3 dir, out float open) {
 float3 ambient(float3 p, float3 n) { float3 d; float o; return ambientDir(p, n, d, o); }
 float3 ambientAir(float3 p) { SkyInfo s = skyInfo(); Open o = openAt(s, p); return (skyUp.rgb * .5 * o.v + o.bounce) * light.x; }
 float skyThrough(float3 p, float3 d) { Open o = openAt(skyInfo(), p); return saturate((.5 * o.v + dot(o.m, d) * 1.5) / max(.5 + .75 * d.y, .2)); }
-// ---- a ray through the box model that the light grid is made from (src/sky/sky_grid.cpp): half a metre fine round the player, 8 x 4 x 8 m elsewhere, hills from the coarse ground. At most 12 + 9 steps of 1 to 2 reads, and 4 reads of light at 6 of them.
-float4 lumpAt(SkyInfo s, float3 p) {                                     // rgb colour, a = swallowed per metre
-    if (s.tab4.x) { float3 q = (p - float3(s.gridOn.zw, s.nearAt.w)) / float3(64, 16, 64); if (all(q > .004) && all(q < .996)) { float4 m = T3[s.tab4.x].SampleLevel(sClamp, q, 0); return float4(m.rgb * m.rgb, m.a >= .8 ? 8 : m.a * m.a * 2); } }
-    float h = p.y - lowLand(s, p.xz).x; if (h < 0) return float4(.135, .108, .075, 8); if (!s.tab4.y || h > 64) return 0; float4 m = T3[s.tab4.y].SampleLevel(sClamp, float3((p.x + 1024) / 2048, h / 64, (p.z + 1024) / 2048), 0); return float4(m.rgb * m.rgb, m.a * m.a * 2);
+// ---- the box model that the light grid is made from (src/sky/sky_grid.cpp): half a metre fine round the player, 8 x 4 x 8 m elsewhere, hills from the coarse ground
+// ---- the same box model walked cell by cell, for single rays (rays_gi.cs), mirrors and the light grid. Three things make it better than a cloud of grey boxes:
+//   the distance to the next thing that stands (sky_grid.cpp: tab hazeN.w) lets a ray jump over empty air, so 5 to 15 steps do for 60 m;
+//   the PAINT (tabG.w; light_paint.cs): the true colour of every side of every cell that was ever seen, so the red barn gives red light;
+//   the sun maps say whether the sun shines where the ray arrives. The bounce at that place comes out of the light grid, so light goes round many corners.
+uint paintTag(int3 c) { int3 k = c >> int3(7, 5, 7); return uint(k.x & 7) | uint(k.z & 7) << 3 | uint(k.y & 3) << 6; }          // the buffer is a ring: this says whether the colour belongs to here or to a place 64 m away
+uint paintPlace(int3 c, uint face) { uint3 i = uint3(c & int3(127, 31, 127)); return (((i.z * 32 + i.y) * 128 + i.x) * 6 + face) * 4; } // face: axis * 2, + 1 when the side looks towards minus
+float3 paintOf(float3 world, uint face, float3 other) { if (!tabG.w) return other; int3 c = int3(floor(world * 2)); uint v = BB[tabG.w].Load(paintPlace(c, face)); return v && v >> 24 == paintTag(c) ? toLin(rgba8(v).rgb) : other; }
+float sunMapAt(float3 p) { if (!tabB.x) return 1; for (uint i = 0; i < 4; i++) { float3 q = mul(sunMat[i], float4(p, 1)).xyz; if (all(abs(q.xy - .5) < .485) && q.z > 0) return TA[tabB.x].SampleCmpLevelZero(sShadow, float3(q.xy, i), q.z + .0003); } return 1; }   // one read: hard edges, fine where many rays are averaged
+// nits that leave a thing at p towards the ray; n = 0: leaves and twigs, they stand at all angles
+float3 glowOf(SkyInfo s, float3 p, float3 n, float3 color) {
+    Open o = openAt(s, p + n * .25); bool leaf = dot(n, n) < .5; float nl = leaf ? .3 : saturate(dot(n, sun.xyz)); float3 e = shLight(s, leaf ? float3(0, 1, 0) : n) * (leaf ? .5 * o.v : saturate((.5 * o.v + dot(o.m, n)) / (.56 + .5 * n.y)));
+    if (nl > 0 && sun.y > -.06) e += sunColor.rgb * (sunColor.w * nl * sunMapAt(p + n * .06)); return color * (e / PI + o.bounce);
 }
-float3 mirrorFar(float3 p, float3 d, float noise) {
-    SkyInfo s = skyInfo(); float3 sky = skyRadiance(d); if (!s.tab4.y || s.gridOn.y <= 0) return lerp(skyDown.rgb * light.x * .5, sky, skyThrough(p, d));
-    float T = 1, t = .35 + noise * .4, dt = .5; float3 L = 0, up = shLight(s, float3(0, 1, 0)); uint lit = 0; float3 on = 0;
-    for (uint i = 0; i < 21 && T > .03; i++) { if (i == 12) dt = max(dt, 3); float3 q = p + d * (t + dt * noise); if (q.y > 600 || any(abs(q.xz) > 1020)) break; float4 a = lumpAt(s, q); if (a.a > .01) { if (lit < 6) { Open o = openAt(s, q); on = o.bounce + (sunColor.rgb * sunColor.w * saturate(sun.y + .25) * o.pass * .5 + up * o.v * .5) / PI; lit++; } float st = exp(-a.a * dt); L += T * (1 - st) * a.rgb * on; T *= st; } t += dt; dt *= i < 12 ? 1.13 : 1.42; }
-    return L * light.x + sky * T;
+float3 noNull(float3 d) { return select(abs(d) < 1e-5, select(d < 0, (float3)-1e-5f, (float3)1e-5f), d); }
+// What a ray from p in direction d brings, nits exposed; far = metres to what it met (1e4: the sky). r: three numbers by chance; the ray starts a little beside p, so the edges of the cells melt in the mean. steps: at most this many cells
+// upTo: no farther than this many metres (then far = -1); walls: false when somebody else looks for what is solid near by (rays_hw.cs), then only leaves and twigs, and the far world, stop the ray
+float3 tracePart(float3 p, float3 d, float3 r, uint steps, float upTo, bool walls, out float far) {
+    SkyInfo s = skyInfo(); float3 corner = float3(s.gridOn.zw, s.nearAt.w), inv = 1 / noNull(d), q = (p - corner) * 2 + (r - .5) * .7; float t = 0, left = -log(max(1 - frac(r.x * 7 + r.y), 1e-3)); bool free = false; float3 N = 0; far = 1e4; Texture3D<float4> gap = T3[s.hazeN.w], box = T3[s.tab4.x]; float most = max(abs(d.x), max(abs(d.y), abs(d.z)));
+    if (s.hazeN.w && s.tab4.x) for (uint i = 0; i < steps; i++) {
+        if (t * .5 > upTo) { far = -1; return 0; } float3 x = q + d * t; int3 c = int3(floor(x)); if (any(c < 0) || any(c >= int3(128, 32, 128))) break;
+        float3 b = max((select(d > 0, float3(c + 1), float3(c)) - x) * inv, 0); uint ax = b.x < b.y ? (b.x < b.z ? 0 : 2) : (b.y < b.z ? 1 : 2); float go = b[ax], D = round(gap.Load(int4(c, 0)).x * 255);
+        if (D < .5) { float4 m = box.Load(int4(c, 0)); if (m.a >= .9) { if (walls && (free || t > 3)) { float3 at = corner + x * .5; if (!any(N)) N[ax] = -sign(d[ax]); uint a = abs(N.x) > .5 ? 0 : abs(N.y) > .5 ? 1 : 2; far = t * .5; return glowOf(s, at, N, paintOf(corner + (c + .5) * .5, a * 2 + (N[a] < 0), m.rgb * m.rgb)) * light.x; } }
+            else { free = true; if (t > 1.6) left -= m.a * m.a * go; /* not the trunk or twig the ray starts from */ if (left < 0) { far = t * .5; return glowOf(s, corner + x * .5, 0, m.rgb * m.rgb) * light.x; } } }
+        else free = true;
+        if (D > 1.5) go = max(go, (D - 1) / most); t += go + 2e-3; N = 0; N[ax] = -sign(d[ax]);
+    }
+    p = corner + q * .5; t *= .5; float dt = 2.5; if (!walls && t < 24) { if (upTo < 1e4) { far = -1; return 0; } }   // real shapes near by: the coarse boxes of 8 m only where the fine ones end
+    if (s.tab4.y && s.gridOn.y > 0) for (uint k = 0; k < 9; k++) { if (t + dt * r.z > upTo) { far = -1; return 0; } float3 x = p + d * (t + dt * r.z); if (x.y > 600 || any(abs(x.xz) > 1020)) break; float h = x.y - lowLand(s, x.xz).x; if (h < 0 && (walls || t > 45)) { far = t; return glowOf(s, x + float3(0, .5 - h, 0), float3(0, 1, 0), float3(.135, .108, .075)) * light.x; }
+        if (h < 64) { float4 m = T3[s.tab4.y].SampleLevel(sClamp, float3((x.x + 1024) / 2048, h / 64, (x.z + 1024) / 2048), 0); left -= m.a * m.a * 2 * dt; if (left < 0) { far = t; return glowOf(s, x, 0, m.rgb * m.rgb) * light.x; } } t += dt; dt *= 1.5; }
+    if (upTo < 1e4) { far = -1; return 0; } return skyRadiance(d);
 }
+float3 traceWorld(float3 p, float3 d, float3 r, uint steps, out float far) { return tracePart(p, d, r, steps, 1e6, true, far); }
+float3 mirrorFar(float3 p, float3 d, float noise) { float3 sky = skyRadiance(d); SkyInfo s = skyInfo(); if (!s.tab4.y || s.gridOn.y <= 0) return lerp(skyDown.rgb * light.x * .5, sky, skyThrough(p, d)); float far; return traceWorld(p, d, frac(noise + float3(0, .381966, .618034)), tabG.z & 1 ? 16 : 32, far); }
 // ---- haze
 float hazeSlice(SkyInfo s, float z) { return saturate(log(max(z, s.haze.z) / s.haze.z) / s.haze.w); }
 float airDensity(SkyInfo s, float3 p) { float2 l = lowLand(s, p.xz); float h = max(p.y - l.x, 0); return fog.x * exp(-h * fog.y) + s.haze.x * l.y * exp(-h / s.haze.y); }

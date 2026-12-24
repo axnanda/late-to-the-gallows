@@ -30,8 +30,9 @@ const std::vector<Door>& doors(); i32 door(std::string_view name); i32 doorNear(
 
 // ---- light and power
 enum class Feed : u8 { None, Line /* the pole line from the west: fuse pole */, Generator, Battery };
-struct Light { std::string name; V3 at, dir; V3 candela; f32 cosIn, cosOut, range; u32 structure, part; Feed feed; bool dusk /* only when it is dark */, on = true /* switch */, flood = false, dead = false; f32 lit = 0 /* 0..1 now */; draw::Lamp lamp; };
-const std::vector<Light>& lights(); void lightSwitch(u32 l, bool on); void lightDead(u32 l); void power(Feed f, bool on); bool power(Feed f); bool powered(std::string_view structure);
+struct Light { std::string name; V3 at, dir; V3 candela; f32 cosIn, cosOut, range; u32 structure, part; Feed feed; bool dusk /* only when it is dark */, on = true /* switch */, flood = false, dead = false; f32 lit = 0 /* 0..1 now */; V3 sway{} /* off its place now */; draw::Lamp lamp; };
+const std::vector<Light>& lights(); void lightSwitch(u32 l, bool on); void lightDead(u32 l); void jolt(V3 at, V3 push /* m/s a bulb gets that hangs right there */, f32 reach); u32 swinging();   // lamps on a cord swing, and their light with them (at most 12)
+ void power(Feed f, bool on); bool power(Feed f); bool powered(std::string_view structure);
 struct Cable { u32 id; V3 a, b; f32 sag, r; bool data /* fibre or copper line; else power */, alive = true; u32 from, to /* structures */; draw::Obj obj; };
 const std::vector<Cable>& cables(); i32 cableNear(V3 p, f32 r); void cutCable(u32 c, V3 at, Id by); V3 cableAt(const Cable& c, f32 t);
 

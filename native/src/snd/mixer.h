@@ -3,7 +3,7 @@
 #include "../core/types.h"
 namespace snd::mixer {
 constexpr u32 SLOTS = 128, VOICES = 96;                               // at most VOICES sound at a time; the others are fading out
-enum Bus : u8 { World, Ui, Music, Voice_, Body, Air, Buses };          // Body: yourself. Air: wind, rain: steps back after a bang
+enum Bus : u8 { World, Ui, Music, Voice_, Body, Air, Bang, Buses };    // Body: yourself. Air: wind, rain: steps back after a bang. Bang: shots, blasts, crashes and what the hills give back of them: never lifted, and while it sounds everything else steps back
 enum Synth : u32 { SynthEngine = 0x80000000u /* a rpm, b load 0..1, c which: enum Make */, SynthRotor /* a turns a second, b load */, SynthMotor /* a Hz, b load */ };   // instead of a recording: made while it sounds, from a, b, c. All come out at -12 dB (rms)
 enum Make { MakeV8, MakeAtv, MakeTractor, MakeTruck, MakeSaw, Makes };
 struct Where { f32 left = 1, right = 1 /* loudness at each ear */, cut = 20000 /* Hz: air, leaves, walls */, sideL = 1, sideR = 1 /* head shadow above 1 kHz: 2 = near ear, .1 = far ear, 1 = none */, lateL = 0, lateR = 0 /* samples, up to 40 */, back = 0 /* 0..1 behind you */, notch = 0 /* Hz: the outer ear, 0 = off */, thin = 0 /* Hz: nothing below it (radio, horn), 0 = off */, wet = 0, pitch = 1, a = 0, b = 0, c = 0 /* synths: rpm, load, ... */; };
@@ -15,7 +15,7 @@ bool post(const Cmd& c);                                              // any thr
 bool post(const All& a);
 bool over(u32 slot, u32 gen);                                         // this voice has ended (or never began)
 void run(f32* stereo, u32 frames);                                    // the sound thread
-struct Meter { f32 ms = 0 /* for one block of 480, smoothed */, worst = 0, peak = 0, squeeze = 1 /* what the limiter does */, lift = 1 /* what the loudness curve does */; u32 voices = 0; }; const Meter& meter();
+struct Meter { f32 ms = 0 /* for one block of 480, smoothed */, worst = 0, peak = 0, squeeze = 1 /* what the limiter does */, lift = 1 /* what the loudness curve does */, duck = 1 /* how far everything else has stepped back behind a bang */; u32 voices = 0; }; const Meter& meter();
 void hush(f32 k);                                                     // sound thread only: the world down to k, interface and music stay (menus)
 void reset();                                                         // tests: everything silent at once
 }

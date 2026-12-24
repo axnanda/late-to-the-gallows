@@ -31,7 +31,14 @@ float3 fair16(float3 c, uint3 pick) { return asfloat((asuint(c) + pick) & 0xffff
 #define EYE_OK 36
 #define EYE_LAST_BLEACH 40 /* the two counters of the last picture, for the processor */
 #define EYE_LAST_SMOKE 44
-#define HISTO 64       /* 128 counters */
+#define EYE_WHITE_N 48 /* counters: how much light was asked for its colour, and the sum of its log2 (red / green), log2 (blue / green) */
+#define EYE_WHITE_R 52
+#define EYE_WHITE_B 56
+#define EYE_USED_R 60  /* the colour of the light the eye is used to: log2 red / green, blue / green */
+#define EYE_USED_B 64
+#define EYE_TINT 68    /* three numbers the picture is multiplied with for it */
+#define EYE_SUN 80     /* share of the sun's disc that is seen in the picture */
+#define HISTO 96       /* 128 counters */
 #define BINS 128
 static const float LOW = -14, STOPS = 32;        // the counters run from 2^-14 to 2^18 nits
 static const float3 CELLS = float3(64, 36, 32);  // light grid: over the picture and one stop each

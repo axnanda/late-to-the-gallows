@@ -22,7 +22,8 @@ void tap() { if (hack::deck().hand) { hack::raise(false); if (wanted() == 3 && h
 }
 const Wheel& wheel() { return w; } f32 pace() { return w.open ? .4f : 1.f; }
 void wheelStart() { w = {}; cur = 0; other = NONE; spent = letB = false; point = {}; }
-void input() {   // the buttons stay as they are in C: what is wiped there would count as pressed anew in the next step
+void input() {
+    scripted();   // the buttons stay as they are in C: what is wiped there would count as pressed anew in the next step
     if (letB) { letB = C.crouch.down; C.crouch = {}; }
     if (wanted() != cur) { if (cur < 3) other = cur; cur = wanted(); w.changed = W.time; } auto& me = player::me(); bool ride = me.inCar && !cars::shooting(me.inCar, W.player);
     if (me.dead || me.down || me.held || W.over || W.inVan || hack::deck().seat || hack::flying() || ride) { w.open = false; spent = C.swap.down; return; }

@@ -29,6 +29,7 @@ void dent(u32 i, V3 at, V3 dir, f32 depth, f32 r) { // own frame; dir: which way
 }
 // 196 kJ (2 t at 50 km/h) are half a metre round a tree; more energy never less, and never past the engine
 f32 crush(f32 joule) { return .8f * (1 - std::exp(-.07f * std::sqrt(std::max(joule, 0.f) / 1000))); }
+f32 rebound(f32 v) { return v <= 0 ? 0 : v * .32f / (1 + v * .32f); }
 f32 trunkJoule(f32 r) { return 3e7f /* the same number stands in matter::chop */ * r * r * r; }
 // Own frame. at: on the skin, dir: level, into the car. What lies before the trunk is pushed back as far as the trunk comes in, beside it the metal trails in a curve; behind it everything is folded into what is left of the zone
 void wrap(u32 i, V3 at, V3 dir, f32 depth, f32 r) {

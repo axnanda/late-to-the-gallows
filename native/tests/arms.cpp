@@ -60,3 +60,13 @@ TEST("wheel: all 27 weapons can be chosen in the van, come along, have a model a
         bool model = !s.model.empty() && pack::has("model/" + s.model + ".lfm"); bool works = s.tool == guns::Tool::Swing ? swing : s.tool != guns::Tool::None ? tool : guns::mine().shots > shots || used > 0; bool ok = held && model && works; if (!ok) printf("   %s: held %d, model %d, works %d (why %u)\n", s.name.c_str(), held, model, works, guns::mine().why); fine += ok; }
     printf("   %u of %u weapons fine\n", fine, n); EXPECT(fine == n);
 }
+TEST("a tree across the fuse pole takes their line down") {
+    hill(); bool down = false; u32 tried = 0; game::startMission(9, Hard::Hard); mission::leaveVan(); player::teleport({-380, land::height(-380, 330), 330}, 0); step(5); V3 q = mission::X.t[mission::TPole].at; EXPECT(mission::now().grid); std::vector<forest::Tree> v; forest::near(q, 24, v);
+    for (auto& t : v) { f32 d = dist(flat(t.p), flat(q)); if (down || tried >= 5 || d > t.height * .75f || d < 4 || t.radius < .07f || !forest::tree(t.id).standing) continue; tried++; forest::fell(t.id, norm(flat(q - t.p)) * 1.5f, .5f); for (int i = 0; i < 60 * 12 && !down; i++) { step(1); down = mission::X.t[mission::TPole].dead; } }
+    EXPECT(down); EXPECT(!mission::now().grid); printf("   %u trees felled at it, the line is %s\n", tried, down ? "down" : "up"); }
+TEST("a whole evening saved in one piece: walls broken, a heavy gun taken, and it goes on") {
+    hill(); game::startMission(5, Hard::Fair); auto& l = mission::loadout(); l = mission::ready()[2]; mission::leaveVan(); W.inVan = false; cars::door(cars::van(), 2, true); step(120); toVan(); std::string gun; for (auto& o : player::offers()) if (o.verb == "Take") { gun = o.what; auto c = o; mission::act(c); break; } EXPECT(!gun.empty()); step(60);
+    for (V3 q : {V3{-101.7f, 300.2f, 384.6f}, V3{-88.3f, 300.2f, 391.4f}}) { ev::send(Blast{W.player, q, 1.3f, .5f}); step(90); } u32 parts = 0; for (u32 k = 0; k < farm::parts().size(); k++) parts += farm::gone(k); EXPECT(parts > 0);
+    auto held = guns::held(); u32 lie = total(); f64 time = W.time; V3 at = player::me().p; auto b = game::save(); game::startMission(6, Hard::Fair); step(30); EXPECT(game::load(b)); u32 again = 0; for (u32 k = 0; k < farm::parts().size(); k++) again += farm::gone(k);
+    EXPECT(W.time == time); EXPECT(dist(player::me().p, at) < .01f); EXPECT(again == parts); EXPECT(total() == lie); EXPECT(guns::held() == held); step(600); EXPECT(!player::me().dead); printf("   %u bytes, %u boards gone, %s taken\n", (u32)b.size(), parts, gun.c_str());
+    b[b.size() / 2] ^= 1; EXPECT(!game::load(b)); }

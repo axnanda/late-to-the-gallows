@@ -10,10 +10,16 @@ constexpr Spec SPEC[] = {
     {"Sentry", 410,  .62f, 1.35f, .8f,  2.2f, 1.2f, 2.0f, {26, 34, 60}, {20, 26, 34}, 0, .4f, 0, 4.0f, .30f, 45, 0, 40},
     {"Hunter", 2.1f, .27f, .20f,  6.0f, 15,   3.0f, 7.0f, {22, 30, 34}, {52, 52, 52}, 26, 0, 0, .27f, .25f, 480, 13, 120},
     {"Thread", 3.4f, .27f, .20f,  5.0f, 12,   2.6f, 6.0f, {0, 0, 40},   {0, 0, 52},   30, 0, 0, .33f, .20f, 480, 9, 120},
-    {"Bird",   14,   1.2f, .40f,  22,   26,   .3f,  3.0f, {160, 160, 160}, {60, 60, 60}, 160, 0, 0, 12, .1f, 60, 110, 300}};
+    {"Bird",   14,   1.2f, .40f,  22,   26,   .3f,  3.0f, {160, 160, 160}, {60, 60, 60}, 160, 0, 0, 12, .1f, 60, 110, 300},
+    {"Hornet", 1.6f, .17f, .14f, 8, 17,  4.0f, 16,   {0, 42, 42},  {0, 62, 62},  16, 0, 0, .045f, 0, 60, 10, 160}};
 inline const Spec& specOf(Type t) { return SPEC[(u32)t]; } inline bool flies(Type t) { return t >= Type::Hunter; } inline bool wheels(Type t) { return t == Type::Mule || t == Type::Sentry; }
-struct Level { u8 count[7]; u8 riders, pictures, armed; f32 stay, warn; };
-constexpr Level LEVELS[] = {{{9, 4, 3, 2, 3, 0, 1}, 2, 2, 0, .85f, 6.5f}, {{16, 10, 4, 5, 6, 2, 1}, 3, 4, 2, 1, 5}, {{17, 11, 4, 5, 7, 2, 1}, 4, 5, 4, 1.1f, 4}, {{17, 11, 4, 5, 7, 2, 1}, 5, 6, 5, 1.1f, 3.5f}};
+struct Level { u8 count[8]; u8 riders, pictures, hands, pods, tubes /* how many of the hands, hunters and dogs are armed; sentries all are */, air /* hornets up at once */; f32 stay, warn /* s a sentry speaks first */, tell /* s of red lamp before anybody else fires or leaps */, free /* s of Hunt until weapons are free */, pause /* x the time between bursts */, ring /* m: how near they push */; };
+constexpr Level LEVELS[] = {{{9, 4, 3, 2, 3, 0, 1, 2}, 2, 2, 3, 1, 1, 1, .85f, 5, 1.7f, 7, 1.5f, 13}, {{16, 10, 4, 5, 6, 2, 1, 4}, 3, 4, 7, 3, 3, 1, 1, 4, 1.1f, 4, 1.15f, 10}, {{17, 11, 4, 5, 7, 2, 1, 6}, 4, 5, 10, 4, 4, 2, 1.1f, 3, .8f, 2, 1, 8}, {{17, 11, 4, 5, 7, 2, 1, 8}, 5, 6, 12, 5, 5, 2, 1.1f, 2.5f, .6f, 1, .85f, 7}};
+// The attack drone: how long it hovers and screams before it comes, how fast, how hard it can turn (m/s2: a step to the side beats it), how old its picture is, how often it tries, how big the blast, s between two of them
+struct Stinger { f32 warn, speed, turn, late; u8 tries; f32 kg, gap; };
+constexpr Stinger STING[] = {{2.6f, 11, 13, .28f, 1, .035f, 70}, {1.9f, 13, 17, .22f, 2, .06f, 45}, {1.5f, 15, 21, .16f, 2, .09f, 30}, {1.2f, 16.5f, 24, .12f, 3, .12f, 24}};
+struct Arm { const char* spec; u8 mag, spare, burst; f32 gap, pause, reload, reach; };   // by Kit. spare 0: back to the rack when it is empty
+constexpr Arm ARMS[] = {{"", 0, 0, 0, 0, 0, 0, 0}, {"guard", 30, 3, 3, .10f, 1.3f, 2.8f, 90}, {"guard", 40, 0, 4, .09f, 2.6f, 0, 45}, {"", 2, 0, 1, 0, 24, 0, 34}, {"machine", 200, 0, 7, .10f, 1.2f, 0, 160}, {"", 1, 0, 1, 0, 0, 0, 0}};
 // The people in the chairs. What a rider's own hands do shows in the body.
 struct Person { const char* name; f32 jump, stay, eyes /* how well he looks */, behind /* how often he looks behind things */, slow /* s before he fires */, sip /* every so many seconds: coffee that is not there */, phone; u32 likes; };
 constexpr Person PEOPLE[] = {{"Dale", 5.0f, 14, 1.15f, .9f, 1.5f, 240, 0, 1 | 4}, {"Kay", 2.5f, 8, .85f, .3f, .6f, 0, 300, 2 | 16}, {"Micah", 3.0f, 9, .9f, .4f, 2.5f, 0, 0, 32 | 16}, {"Reese", 3.5f, 10, 1.0f, .5f, 1, 0, 0, 8}, {"Thib", 4.0f, 11, 1.0f, .6f, 3.5f, 0, 0, 1}};

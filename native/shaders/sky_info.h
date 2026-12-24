@@ -21,7 +21,12 @@ struct SkyInfo {
     uint4 tab4;                  // x density near (T3), y density far (T3), z haze volume before summing, w picture number of the haze
     float4 gridOn;               // x near grid is good 0..1, y far grid is good 0..1, zw corner x and y of the near box model
     float4 nearAt;               // corner of the near grid that is shown, w corner z of the near box model
-    uint4 hazeN;                 // cells of the haze volume
+    float4 high;                 // x threads of ice at 8.5 km, y small heaps at 4 km (0..1), zw free
+    float4 cloudSun[3];          // rgb lux that sun or moon sends to clouds at 1.9, 4 and 8.5 km: they are lit when the ground is not any more, and red
+    float4 cloudWay;             // towards the light that shines on the clouds, w 1 = the moon
+    uint4 tab5;                  // x threads of ice (r) and where they lie (g), 44 km; y small heaps, 14 km
+    uint4 hazeN;                 // xyz cells of the haze volume, w how many cells away the next thing stands in the near box model (T3, R8; 0 = not there)
+    float4 nearScale, farScale[4]; // rgb: light of now / light of the hour in which the near grid and each quarter (in z) of the far one were made: 1 but for the pictures after a jump of the clock
 };
 #ifdef __cplusplus
 #undef float4

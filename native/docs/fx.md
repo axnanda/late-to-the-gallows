@@ -52,3 +52,10 @@ Pictures: `play --start=play --fx=blast|ball|fire|screen|smoke|hits|shot|leaves|
 * At night the lamps of a blast are 3 % (flash) and 1.5 % (ball) of the true strength: the eye is wide open and the true light made the whole picture white.
 * `fxHalf.xy` is the half size that is drawn, `fxHalf.zw` one over the size of the TEXTURES, which are made for 1440 lines. `fx_merge.ps` has to use both: before, all smoke was taken from the wrong place as soon as the picture had fewer lines than its targets.
 * A blast blackens walls within 2.3 m times its size (5 rays, once per blast).
+
+## Holes, dents and craters (wounds.cpp, wounds.hlsli, scene_torn.*)
+* A hole is no picture on top: the shader looks down the channel of the round and leaves the pixel out where it comes out at the back. The rim is bent (in at the entry, out in petals at the back), paint jumps off, the sheet gives way far round it. Kinds: sheet, wood, stone, thick steel, soft, glass. Two holes in a sheet that lie close tear into one.
+* They are kept in the rest space of what carries them (part of the farm, board of matter, thing, car, limb of a machine) and go along when it falls. At most 3072; then the oldest goes.
+* Counted cost: one buffer of about 0.65 MB; the table is written again only when something changed. Only objects with holes (at most 256 in view) are drawn with the second pipeline; there a pixel reads at most 8 cells and 20 holes, everywhere else nothing is added. Not measured on the console.
+* Not there: the maps of the sun do not know the holes, so no spots of light fall through them onto the floor.
+* `--shots=gun,x,up,z,tox,up,z,second[,n[,spread]];...` fires for a picture without a player; it works in the lines of `--places`, too.

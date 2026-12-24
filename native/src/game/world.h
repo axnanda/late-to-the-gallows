@@ -7,7 +7,7 @@ enum class Kind : u8 { None, Player, Person, Robot, Drone, Dog, Car, Thing, Stru
 inline Kind kindOf(Id i) { return Kind(i.v >> 28); } inline Id makeId(Kind k, u32 index, u32 life = 0) { return {u32(k) << 28 | (life & 0xfff) << 16 | (index & 0xffff)}; } inline u32 indexOf(Id i) { return i.v & 0xffff; }
 enum class Alarm : u8 { Calm, Ask, Look, Hunt, Loud };
 enum class Hard : u8 { Fair, Hard, Real, LiveFree };
-struct Weather { f32 cloud = .35f, rain = 0, fog = .15f, wetness = .15f, windSpeed = 2.5f, windDir = .8f /* radians, blows towards */, tempC = 6; };   // sky.cpp
+struct Weather { f32 cloud = .35f, rain = 0, fog = .15f, wetness = .15f, windSpeed = 2.5f, windDir = .8f /* radians, blows towards */, tempC = 6, ice = .3f /* threads of ice very high up, 0..1 */, deck = 0 /* share of the sky under small high heaps */; };   // sky.cpp
 struct World {
     f64 time = 0;                  // seconds of play (game.cpp)
     f32 dt = 0;                    // this step: always 1/60, except when time is let pass

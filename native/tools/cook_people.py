@@ -130,6 +130,7 @@ def face_pictures(out, data, name, A, planes):
     q = (L[..., 0] > 1.25 * L[..., 1]) & (L[..., 1] > L[..., 2]) & (L[..., 0] > .08) & face; mid = np.median(L[q], 0); L = L * (1 + f3 * (fair(mid) / mid - 1)); skin = np.clip(1.6 - abs(np.log((lum(L)[..., 0] + 1e-3) / lum(mid))) * 1.6, 0, 1) * face * (1 - np.clip(c[..., 3] * 1.5, 0, 1) * (yy < .5))   # not hair, brows, eyes
     pale = float(np.clip(lum(mid)[0] / .22, .25, 1.2)); cold = np.clip(.50 * M['nose'] + .50 * M['cheek'] * (.4 + blot) + .70 * M['ear'], 0, 1) * skin * (.55 + .9 * blot)                                 # an October evening: nose, ears and cheeks are red
     L = L * (1 + (cold * pale)[..., None] * [.12, -.20, -.15]) * (1 - (M['under'] * skin * .5)[..., None] * [.16, .24, .14]); L = L * (1 + (f3[..., 0] * skin)[..., None] * ((fine[..., None] - .5) * .10 + (blot[..., None] - .5) * [.10, .20, .22]))
+    l1 = lum(L); green = np.clip((L[..., 1] / np.maximum(L[..., 0], 1e-4) - mid[1] / mid[0] - .02) * 7, 0, 1) * M['jaw'] * face * .92; L = L * (1 - green[..., None]) + l1 * (mid / lum(mid)) * [1, .98, 1.0] * green[..., None]   # a fair beard in the photograph is yellow like mould: the jaw keeps its light and takes the hue of the skin
     st = STUBBLE.get(who, 0) * M['jaw'] * skin
     if st.max() > .02: s1 = grow_strokes(h, w, 21, 1.5 * near, .45 * near, .055 / near); k = st * (.18 + .62 * s1); grey = OLD_.get(who, 0) > .6; L = L * (1 - k[..., None]) + (np.array([.16, .155, .15]) if grey else np.minimum(mid * [.13, .16, .19], .05)) * k[..., None]
     if who in OLD_: age = OLD_[who]; sp = np.clip((noise(h, w, 9 * near, 31) - .74) * 7, 0, 1) * np.clip(noise(h, w, 60 * near, 32) * 2 - .7, 0, 1) * skin * (1 - M['lips']); L = L * (1 - (sp * age * .55)[..., None] * [.45, .60, .65]); vein = np.clip(1 - abs(noise(h, w, 7 * near, 33) - .5) * 14, 0, 1) * np.clip(M['cheek'] + M['nose'], 0, 1) * skin; L = L * (1 - (vein * age * .22)[..., None] * [.05, 1, .8])
@@ -181,6 +182,9 @@ def fuller(A, data, name, pic):                                                 
     k = FULL.get(name.replace('you.', '').replace('.hat', ''), 0) * (.3 if '.hat' in name else 1)
     if not k: return A
     from scipy.ndimage import gaussian_filter; c = np.asarray(Image.open(same(Path(data) / 'people', f'{pic}.face_c.webp')).convert('RGBA'), np.float32)[..., 3] / 255; h, w = c.shape; a = ss(.45, .97, gaussian_filter(c, h / 48.)); y = A['part'][:, 1].astype(int); m = (y > 40) & (y < 190); g = a[np.clip((A['uv'][:, 1] * h).astype(int), 0, h - 1), np.clip((A['uv'][:, 0] * w).astype(int), 0, w - 1)]; B = dict(A); B['pos'] = A['pos'] + A['nor'] * (m * g * k * (y - 30) / 150.)[:, None]; return B
+def outward(A, t, y):                                                                             # planes of hair came with a second copy wound the other way: two-sided cloth of hair then fights with itself and half of it turns black. All are wound outwards, doubles go
+    k = y[t].max(1); hair = ((k >= 30) & (k <= 190)) | ((k >= 219) & (k < 230)); P = A['pos']; g = np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]]); turn = hair & ((g * A['nor'][t].sum(1)).sum(1) < 0); t = t.copy(); t[turn] = t[turn][:, [0, 2, 1]]
+    q = np.sort(np.unique(np.round(P * 2e4).astype(np.int64), axis=0, return_inverse=True)[1].reshape(-1)[t], 1); first = np.zeros(len(t), bool); first[np.unique(q, axis=0, return_index=True)[1]] = True; return t[first | ~hair]
 def head_parts(S, data, name, pic, lodMap, planes):
     j, A = get(data, name + '.head'); p = A['part']; y = p[:, 1].astype(int); A = fuller(A, data, name, pic); o = S.add(A, lash_uv(A)); T = f'people/{pic}_face'; kinds = {}; q = A['lods'][next(iter(lodMap.values()))].reshape(-1, 3); q = q[(y[q] == 0).all(1)]; pore = stuff(10, uv_metres(A, q)); lock = stuff(12, uv_metres(A, q))
     def mat(k):
@@ -191,7 +195,7 @@ def head_parts(S, data, name, pic, lodMap, planes):
         if k > 190: return S.mat(name='lashes', color='people/lash', rough=.8, spec=.2, flags=HAIR | CUT | TWO, cut=.35)
         f = (k - 40) / 140.; f = min(max(round(f * 5) / 5, .2), 1.); return S.mat(name=f'hair{int(f * 5)}', color=f'people/{pic}_shell', rough=.58, spec=.3, flags=HAIR | CUT | TWO | (DETAIL if lock[0] else 0), detail=lock[0], detailScale=lock[1], bump=.6, cut=float(min(.95, .06 + .72 * f)), tint=[*([.42 + .75 * f] * 3), 1])
     for lod, src in lodMap.items():
-        t = A['lods'][src].reshape(-1, 3); k = y[t].max(1); m = np.array([kinds.setdefault(int(q), mat(int(q))) for q in np.unique(k)])[np.searchsorted(np.unique(k), k)]; S.put(lod, t + o, m)
+        t = outward(A, A['lods'][src].reshape(-1, 3), y); k = y[t].max(1); m = np.array([kinds.setdefault(int(q), mat(int(q))) for q in np.unique(k)])[np.searchsorted(np.unique(k), k)]; S.put(lod, t + o, m)
     return j
 def person(out, assets, data, name):
     H, _ = shapes(data); j, A = get(data, name + '.body'); jh, Ah = get(data, name + '.head'); S = Shape(j['bones']); look = j['kind']; dressed = bool(j.get('got'))

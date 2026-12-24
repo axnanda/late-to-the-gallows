@@ -5,7 +5,7 @@
 #include "../mind/mind.h"
 #include "../mission/mission.h"
 namespace robots {
-static f32 yawTo(V3 a, V3 b) { return std::atan2(-(b.x - a.x), -(b.z - a.z)); }
+
 constexpr f32 TURN = 1.4f, RAMP = .6f;
 void Loop::close() {
     f32 t = 0; for (u32 i = 0; i < n; i++) { Corner& a = c[i]; const Corner &b = c[(i + 1) % n], &z = c[(i + n - 1) % n]; a.d = len(flat(b.p - a.p)); a.yaw = a.d > .01f ? yawTo(a.p, b.p) : a.face; a.back = len(flat(a.p - z.p)) > .01f ? yawTo(z.p, a.p) : a.face; }
@@ -42,7 +42,7 @@ static V3 placeOr(const char* key, V3 other) { const mission::Place* p = mission
 void layLoops(Rng& R, std::vector<u8>&) {
     static const P3 YARD[] = {{-8, 6, 3}, {-16, 14, 0}, {-16, 34, 4}, {-6.5f, 45.6f, 3}, {8, 45.4f, 0}, {12, 20, 0}, {10, 7, 4}}, ROAD[] = {{40, 5, 5}, {24, 4, 0}, {2, 3, 0}, {-22, 6, 6}, {-44, 11, 5}, {-22, -4, 0}, {4, -5, 0}, {28, -4, 0}}, SOUTH[] = {{-4, -13, 3}, {-10, -31, 5}, {-28, -38, 4}, {-34, -22, 0}, {-22, -13, 0}, {2, -12, 0}}, HOUSE[] = {{21, -12, 3}, {20.9f, -21.5f, 4}, {12, -29.5f, 4}, {1, -29.5f, 3}, {-7.6f, -27.6f, 2}, {-.4f, -29, 0}, {9.8f, -28.6f, 0}, {20.6f, -21, 0}, {8, -12, 0}}, WIRE[] = {{-28, 12.8f, 4}, {-18, 17, 0}, {-17.5f, 39, 0}, {-32, 43, 4}, {-50, 40, 3}, {-50, 20, 0}};
     static const P3 LANE[4][3] = {{{-42, 9, 3}, {-4, 2, 0}, {38, 3, 3}}, {{-20, -8, 3}, {2, -9, 0}, {26, -8, 3}}, {{-18, 18, 3}, {-18, 30, 0}, {-17, 42, 3}}, {{14, 10, 3}, {13, 24, 0}, {11, 40, 3}}};
-    trees.reserve(256); loops.assign(ms.size(), {}); u32 nth[7] = {}, set = W.seed % 3; V3 mast = flat(placeOr("mast", MAST)), barn = flat(placeOr("barn", BARN)), trailer = flat(placeOr("trailer", TRAILER)), landing = flat(placeOr("landing", LANDING));
+    trees.reserve(256); loops.assign(ms.size(), {}); u32 nth[8] = {}, set = W.seed % 3; V3 mast = flat(placeOr("mast", MAST)), barn = flat(placeOr("barn", BARN)), trailer = flat(placeOr("trailer", TRAILER)), landing = flat(placeOr("landing", LANDING));
     for (u32 i = 0; i < ms.size(); i++) {
         Type t = ms[i].type; const Spec& S = specOf(t); Loop& L = loops[i]; u32 k = nth[(u32)t]++; us[i].loop = (u16)i; bool ok = false; f32 r = S.radius;
         if (t == Type::Hand) {   // the important rounds first: Fair has nine

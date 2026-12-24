@@ -23,5 +23,6 @@ struct LampRow { V3 p; f32 range; V3 color /* candela */; f32 radius; V3 dir; f3
 void testScene(const View& v);                                       // --scenetest=N or model/<name>
 std::span<const LampRow> lamps(); void setShadow(u32 lampId, u32 slot); bool wantsShadow(u32 lampId);
 u32 rowsChanged();                                                     // how many Still things came, went or changed since the last call: the cached sun maps must be drawn again
+struct RayThing { u32 object, model; f32 far_, r; bool walks /* moved by bones: people */; M34 at; }; void rayThings(V3 eye, f32 reach, std::vector<RayThing>& out); u32 flagsOf(u32 material) /* res::MatFlag */;   // for rays.cpp: everything that is drawn within reach (not the hands), as of prepare()
 bool hasHands(); i32 indirectWorks();                                 // do indirect DRAWS work on this machine? 1 yes, 0 no: cull on the processor, -1 not known yet (first pictures of a mission): cull on the processor. LAND, FOREST: please ask here instead of testing yourselves
 }

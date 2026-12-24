@@ -33,6 +33,8 @@ u32 nodeOf(Id on, V3 at) /* also for the farm's bodies, which carry many boards 
 void frameStart(); void frameStep(); void frameShow(f32 part); void frameBlast(V3 at, f32 kg, f32 fire, Id by); void hitPart(u32 i, V3 at, V3 dir, f32 joule, Id by, bool bullet); void burnPart(u32 i, f32 share); void partsNearList(V3 p, f32 r, std::vector<u32>& out); f32 partMass(u32 i); Mat partMat(u32 i); bool partThere(u32 i); bool partBurns(u32 i); f32 partArea(u32 i); void partLinks(u32 i, std::vector<u32>& out); void frameSave(Out&); void frameLoad(In&); bool dirtyFrames(); Id partId(u32 i); u32 partOfId(Id i);
 // leaks.cpp: what runs out of holes
 void leaksStart(); void leaksStep(); bool leakAt(Id on, V3 at, V3 normal, f32 r); f32 leakFlow(f32 r, f32 head) /* litres a second */; f32 leakLitres(Id on, V3 at);
+// machines.cpp: what a struck machine loses
+void machinesStart(); void machinesStep(); f32 plateChance(f32 joule);
 // joins.cpp
 void joinStart(); void joinStep(); void joinSave(Out&); void joinLoad(In&); void cordShow();
 // ask*.cpp

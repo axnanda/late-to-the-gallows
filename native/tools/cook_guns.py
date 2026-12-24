@@ -34,12 +34,13 @@ SPECIAL = {'x_lens': dict(tint=(.012, .010, .018, .55), rough=.04, metal=0, spec
 def special(n):
     for k in sorted(SPECIAL, key=len, reverse=True):
         if n.startswith(k): return material(k, **SPECIAL[k])
+PAINTED = {'bolt': (4096, 2048), 'pistol': (2048, 2048)}   # by the hand of a painter, in full size (tools/guns/fine_found.py): colour, the other two; the fine grain that the small pictures of the others need would only lie over it like sand
 def textured(out, g, name, mt, pre='gun/', most=2048):
     """a material with pictures of its own: the glb's colour, normal and occlusion-roughness-metal. Named by what is on them, so what several guns share is there once. 2,600 dots to a metre are enough at 30 cm"""
     p = mt.get('pbrMetallicRoughness', {}); kw = {}; nor = None; mpu = mt.get('extras', {}).get('mpu', .6)
     def put(tex, kind, half=0, **k):
-        im = g.picture(tex['index']); a = load(im); n = pre + 'p' + hashlib.sha1(a.tobytes()).hexdigest()[:10]; s = min(most if kind == 'color' else 1024, power2(max(a.shape[:2]))) >> half
-        if 'mpu' in mt.get('extras', {}): s = min(s, max(256, 1 << int(np.ceil(np.log2(mpu * 2300)))) >> half)
+        im = g.picture(tex['index']); a = load(im); n = pre + 'p' + hashlib.sha1(a.tobytes()).hexdigest()[:10]; fine_ = PAINTED.get(name) if pre == 'gun/' and mpu > .3 else None; s = min(fine_[kind != 'color'] if fine_ else most if kind == 'color' else 1024, power2(max(a.shape[:2]))) >> half
+        if 'mpu' in mt.get('extras', {}) and not fine_: s = min(s, max(256, 1 << int(np.ceil(np.log2(mpu * 2300)))) >> half)
         w, h = (s, max(4, s * power2(a.shape[0]) // power2(a.shape[1]))) if a.shape[1] >= a.shape[0] else (max(4, s * power2(a.shape[1]) // power2(a.shape[0])), s)
         if kind == 'surf': a = a.copy(); a[..., 3] = 255
         if kind == 'color':                                                                          # nothing real is as black as these pictures: polymer and black oxide give back 2 to 4 of 100, worn steel far more; a dark metal in these pictures is anodised or blued: 4 to 7 of 100, else a sight in the sun is pale grey
@@ -49,15 +50,16 @@ def textured(out, g, name, mt, pre='gun/', most=2048):
     if 'baseColorTexture' in p: kw['color'], _ = put(p['baseColorTexture'], 'color')
     metal = p.get('metallicFactor', 1.); rough = p.get('roughnessFactor', 1.); grey = metal
     if 'metallicRoughnessTexture' in p: kw['surf'], o = put(p['metallicRoughnessTexture'], 'surf', 0, normals=nor); grey = float(o[..., 2].mean()) / 255
+    if pre == 'gun/' and name in PAINTED and mpu > .3: return material(f'{pre}{name}{g.materials.index(mt)}', tint=(*p.get('baseColorFactor', (1, 1, 1, 1))[:3], 1), rough=rough, metal=metal, bump=1., **kw)
     d, scale, bump = ('steel', 19., .24) if grey > .5 else ('poly', 29.4, .40)
     return material(f'{pre}{name}{g.materials.index(mt)}', tint=(*p.get('baseColorFactor', (1, 1, 1, 1))[:3], 1), rough=rough, metal=metal, detail='detail/' + d, detailScale=mpu * scale, bump=1., flags=DETAIL, **kw)
 POINTS = {'grip': 'grip.r', 'fore': 'grip.l', 'mag_s': 'mag', 'charge_s': 'charge'}
 def model(out, g, name, nodes, target, inv=None, lods=(1, .45, .16, .05)):
-    m = Model(target); m.piece('body'); inv = np.eye(4) if inv is None else inv; mats = {}; have = set(); byI = {o.i: o for o in g.nodes}
+    m = Model(target); m.piece('body'); inv = np.eye(4) if inv is None else inv; mats = {}; have = set(); byI = {o.i: o for o in g.nodes}; whole = not any(o.mesh is not None and o.name.split(':')[-1] == 'body' for o in nodes)   # a net that is called like the gun is the gun, but only where there is no 'body': the bolt of 'bolt', the lever of 'lever' and the pump of 'pump' are parts that move
     def home(o):                                                                                     # the piece a net belongs to: itself, or what it is fixed to
         while o is not None:
             b = o.name.split(':')[-1]
-            if o.mesh is not None and not (b.startswith(('body', 'x_', 'found', 'gun')) or b.endswith('_o') or b == name): return o
+            if o.mesh is not None and not (b.startswith(('body', 'x_', 'found', 'gun')) or b.endswith('_o') or (b == name and whole)): return o
             if o.parent < 0 or byI[o.parent] not in nodes: return None
             o = byI[o.parent]
         return None

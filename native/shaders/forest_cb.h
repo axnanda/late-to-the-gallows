@@ -24,9 +24,10 @@ cbuffer ForestCB : register(b2) {
     uint firstRow, firstList, least, picturesOnly;   // this view's part of them; coarsest level allowed to be finer than
     float4 rubs[16];       // xyz place, w radius
     float4 rubV[16];       // xyz push, w strength now
-    float4 kinds[96];      // H, crown base, crown radius, stem radius at size 1
+    float4 kinds[128];      // H, crown base, crown radius, stem radius at size 1
     float4 farVar[32], farTile[32], farShape[64];   // far pictures: half width, middle height, half heights; tile; outline
     uint4 fell;            // FELL trees that fall or lie: x table number, y first byte, z number of the first such plant (0 = none), w how many
+    uint4 hurt;            // FELL bites in trunks (forest_bite.hlsli): x table number, y first byte, z how many rows
 };
 #ifdef __cplusplus
 #undef float4x4

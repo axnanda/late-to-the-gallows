@@ -27,3 +27,8 @@ TEST("forest: what lies at your feet stays within its budget") {
     for (auto& a : at) for (f32 far_ : {1.f, 1.25f}) { a.p.y = land::height(a.p.x, a.p.z) + 1.65f; u32 n[forest::SMALL * 2]; f64 cold = 1e9, ms = 1e9; for (int k = 0; k < 4; k++) { W.time += 60; std::clock_t c0 = std::clock(); forest::countSmall(a.p, 1, far_, n); std::clock_t c1 = std::clock(); forest::countSmall(a.p, 1, far_, n); std::clock_t c2 = std::clock(); cold = std::min(cold, (c1 - c0) * 1e3 / CLOCKS_PER_SEC); ms = std::min(ms, (c2 - c1) * 1e3 / CLOCKS_PER_SEC); } u32 things = 0, solid = 0, cut = 0; for (u32 b = 0; b < forest::SMALL * 2; b++) { auto* q = kinds[58 + b / 2].lod[b & 1]; things += n[b]; solid += n[b] * (q[1] / 3); cut += n[b] * (q[3] / 3); }
         f32 share = 95.f / 360; printf("     %-10s reach %.2f: %6u things, %7u triangles solid + %7u cut out in a view of 95 degrees; the whole circle on one core: %.1f ms, the first time %.1f\n", a.name, far_, u32(things * share), u32(solid * share), u32(cut * share), ms, cold); EXPECT((solid + cut) * share < 1500000); EXPECT(things * share < 60000); }
 }
+TEST("land: rings on a puddle live two seconds, and only in the wet") {
+    f64 was = W.time; f32 wet = W.weather.wetness; W.time = 5000; V4 o[8]; auto n = [&] { u32 k = 0; land::ringsFor(o); for (auto& q : o) k += q.w > 0; return k; };
+    W.weather.wetness = .1f; land::ring({1, 0, 2}, 1); EXPECT(n() == 0); W.weather.wetness = .9f; land::ring({1, 0, 2}, 1); land::ring({1.05f, 0, 2}, 1); EXPECT(n() == 1); for (int i = 0; i < 20; i++) land::ring({f32(i), 0, 9}, 1); EXPECT(n() == 8);
+    W.time += 2; EXPECT(n() == 0); W.time = was; W.weather.wetness = wet;
+}

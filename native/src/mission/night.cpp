@@ -67,7 +67,7 @@ static void fillCard() {
     if (cd.killed == 0 && cd.did.size() < 12) cd.did.push_back(cd.down ? "Everybody will wake up again." : "Nobody was touched."); if (cd.lies && cd.did.size() < 12) cd.did.push_back("WARDEN believed " + std::to_string(cd.lies) + (cd.lies == 1 ? " lie." : " lies.")); if (hack::has() == false && cd.did.size() < 12) cd.did.push_back("You sent nothing.");
 }
 void win(bool half) { if (S.phase == Phase::Won || S.phase == Phase::Lost) return; S.phase = Phase::Won; W.over = true; W.worldSpeed = 0; X.overIn = 2.5f; cd = {}; cd.half = half; fillCard(); cd.head = half ? "Half" : "Live free"; cd.line = std::string(half ? S.driveDead ? "The mast is silent. The drive is nobody's. " : S.hasDrive ? "You have the drive. The mast still speaks. " : "The mast is silent. The drive is still theirs. " : "The mast is silent and the drive is gone. ") + minutes(); mark(Mark::Path, player::me().p, "Away"); LOG("mission: won%s, %s", half ? " half" : "", minutes()); }
-void lose(const char* how) { if (S.phase == Phase::Won || S.phase == Phase::Lost) return; S.phase = Phase::Lost; W.over = true; W.worldSpeed = 0; X.overIn = 2.5f; X.how = how; cd = {}; fillCard(); cd.head = std::string_view(how) == "dead" ? "You did not come home" : "They kept you"; cd.line = std::string("Last noticed: ") + (mind::told()[0] ? mind::told() : "nobody can say") + ". " + minutes(); LOG("mission: lost (%s), %s", how, minutes()); }
+void lose(const char* how) { if (S.phase == Phase::Won || S.phase == Phase::Lost) return; S.phase = Phase::Lost; W.over = true; W.worldSpeed = 0; X.overIn = 1.1f /* the next try is what he wants now */; X.how = how; cd = {}; fillCard(); cd.head = std::string_view(how) == "dead" ? "You did not come home" : "They kept you"; cd.line = std::string("Last noticed: ") + (mind::told()[0] ? mind::told() : "nobody can say") + ". " + minutes(); LOG("mission: lost (%s), %s", how, minutes()); }
 
 // ---- "Last quiet moment" and "Next night"
 struct Carry { bool pending = false; u32 night = 1, legs = 0, answers = 0, found = 0, seed = 1; }; static Carry carry;
@@ -87,7 +87,7 @@ void nightStart() {
 }
 void nightStep() {
     if (S.phase == Phase::Won || S.phase == Phase::Lost) { if (X.overIn > 0 && (X.overIn -= W.dt) <= 0) ui::open(ui::Screen::End); return; } const auto& P = player::me();
-    if (P.dead) { if ((X.grab += W.dt) > 2.5f) lose("dead"); return; }
+    if (P.dead) { if ((X.grab += W.dt) > 1.4f) lose("dead"); return; }
     if (S.phase == Phase::Held && dist2(P.p, X.gearAt) < sq(3.4f)) { for (auto& c : mind::men()) if (auto* m = mind::man(c.id)) { m->sure = 0; if (m->knows > Alarm::Ask) m->knows = Alarm::Ask; } if (W.alarm > Alarm::Ask) { W.alarm = Alarm::Ask; W.alarmAge = 0; } }   // who sits where they put him is no news to anybody
     if (S.phase != Phase::Held) { i32 hands = (P.grabbedBy[0] ? 1 : 0) + (P.grabbedBy[1] ? 1 : 0); bool close = false; if (hands == 1 || P.down) for (auto& m : mind::men()) close |= m.alive && !m.down && !m.tied && m.id != P.grabbedBy[0] && dist2(m.p, P.p) < sq(2.2f); if (hands == 2 || (hands == 1 && close) || (P.down && close)) X.grab += W.dt; else X.grab = std::max(0.f, X.grab - W.dt); static const f32 patience[] = {2.6f, 1.6f, 1, 1}; if (X.grab > (hands == 2 ? 1.5f : 3.f) * patience[(int)W.hard & 3]) { held(); return; } }
     // a trace of your way, and who noticed you

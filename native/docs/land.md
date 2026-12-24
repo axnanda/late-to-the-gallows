@@ -26,7 +26,7 @@ What it does: answers for everybody (height, normal, what lies there, water, roa
 
 5. **Wet or dry.** Dry ground is dull: roughness .84 and more (rock .70), never a mirror. Rain does three things, one after the other: the ground drinks and darkens (`wet.x`), water stands in hollows and ruts (`wet.z`), and while `wet.x` is over .55 a thin film lies on it. `ready()` in `light.hlsli` keeps rough things (bark, boards, leaves, earth) from becoming mirrors when wet: roughness .56 at the least; only what is smooth when dry, and puddles, mirror. That also saves the search for mirrors (over .34 none is made).
 
-6. **Heaps and hollows.** Leaves and thatch have light and dark of their own and a slope for the light at 0.8 and 2.7 m, to 70 m: three times two reads of the small noise, only there. **Rings** of rain drops on puddles: two sheets of 18 cm squares, sums only, only in standing water within 24 m while it rains.
+6. **Heaps and hollows.** Leaves and thatch have light and dark of their own and a slope for the light at 0.8 and 2.7 m, to 70 m: three times two reads of the small noise, only there. **Rings** of rain drops on puddles: two sheets of 27 cm squares, sums only, only in standing water within 24 m while it rains.
 
 ## Counted (04:13, camera in the wood, 65 degrees high)
 - Ground 217 tiles = 444,000 triangles in one draw; stones 369 = 166,000 triangles; water 79,786 triangles in 498 pieces over the whole map. 7 pipelines and 1 compute shader.

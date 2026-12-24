@@ -5,6 +5,11 @@
 #include "../src/mission/inside.h"
 #include "../src/land/land.h"
 #include "../src/mind/mind.h"
+#include "../src/cars/cars.h"
+#include "../src/guns/guns.h"
+#include "../src/forest/forest.h"
+#include "../src/phys/phys.h"
+#include "../src/player/player.h"
 #include "../src/sky/sky.h"
 #include <cstdlib>
 using namespace mission;
@@ -46,9 +51,24 @@ TEST("mission: held once is a room, twice is the end, on the fair and the hard n
 TEST("mission: what is saved comes back the same") { if (!have()) return;
     begin_(5); doIt(FUSE); run(20); u32 warm = X.rack; doIt(OPEN, warm); run(3); Out o; mission::save(o); State a = now(); size_t marks = story().size(); std::vector<std::string> kit = loadout().kit; run(30); begin_(5); In i{o.b}; mission::load(i); EXPECT(!i.bad); EXPECT(i.at == o.b.size()); EXPECT(now().phase == a.phase && now().legs == a.legs && now().hasDrive == a.hasDrive && now().generator == a.generator); NEAR(now().hoursSigned, a.hoursSigned, 1e-3); NEAR(now().driveBattery, a.driveBattery, 1e-3); EXPECT(story().size() == marks); EXPECT(loadout().kit == kit); EXPECT(now().aim == a.aim);
 }
-TEST("mission: same seed, same evening; four rumours of seven; difficulty") { if (!have()) return; u32 r[2]; f32 c[2]; for (int k = 0; k < 2; k++) { begin_(9); doIt(OPEN, X.rack); run(70); r[k] = rng.u(); c[k] = now().hoursSigned; } EXPECT(r[0] == r[1]); EXPECT(c[0] == c[1]); u32 n = 0; for (auto* k : {"split", "sugar", "dam", "narrows", "blowdown", "camp", "cellar"}) n += live(k); EXPECT(n == 4); W.hard = Hard::Fair; EXPECT(rules().riders == 2); W.hard = Hard::LiveFree; EXPECT(!rules().arc && rules().pictures == 6); EXPECT(ways().size() == 6 && exits().size() >= 4 && forecast()[0]); }
+TEST("mission: same seed, same evening; four rumours of seven; difficulty") { if (!have()) return; u32 r[2]; f32 c[2]; for (int k = 0; k < 2; k++) { begin_(9); doIt(OPEN, X.rack); run(70); r[k] = rng.u(); c[k] = now().hoursSigned; } EXPECT(r[0] == r[1]); EXPECT(c[0] == c[1]); u32 n = 0; for (auto* k : {"split", "sugar", "dam", "narrows", "blowdown", "camp", "cellar"}) n += live(k); EXPECT(n == 4); W.hard = Hard::Fair; EXPECT(rules().riders == 2); W.hard = Hard::LiveFree; EXPECT(!rules().arc && rules().pictures == 6); EXPECT(ways().size() == 8 && ways()[0].near_() && ways()[1].near_() && !ways()[2].near_() && exits().size() >= 4 && forecast()[0]); }
 TEST("mission: deep water kills the drive; a tin keeps it quiet") { if (!have()) return; begin_(); doIt(OPEN, X.rack); doIt(TIN); EXPECT(now().silent); run(1); EXPECT(now().driveBattery < 600); X.water = 2.99f; S.driveDead = true; S.hasDrive = false; doIt(GUY, 0); doIt(GUY, 1); at(300, 500); run(22); EXPECT(now().phase == Phase::Won && card().half); }
 TEST("mission: the step is cheap") { if (!have()) return; begin_(); run(5); f64 a = clk::now(); run(20); f64 us = (clk::now() - a) * 1e6 / 1200; if (us > 60) testFail(__FILE__, __LINE__, "%.1f us a step", us); }
 TEST("mission: an order lifts the shutter as long as it holds; wedged it stays up") { if (!have()) return; begin_(); W.alarm = Alarm::Look; run(3); EXPECT(now().shutter > .9f); mission::order("shutter", 1); run(5); EXPECT(now().shutter < .1f); run(30); EXPECT(now().shutter > .9f); mission::order("shutter", 1); run(5); doIt(WEDGE); run(40); EXPECT(now().shutter < .1f); W.alarm = Alarm::Calm; }
 TEST("mission: what costs memory in the middle of the evening: nothing") { if (!have()) return; begin_(); at(-397, 363); run(5); const char* a = now().aim.c_str(); size_t n = story().capacity(); run(60); EXPECT(now().aim.c_str() == a); EXPECT(story().capacity() == n); }
 TEST("mission: the kit is counted, and what is used is gone") { Loadout l = ready()[0]; loadout() = l; if (!have()) return; begin_(); loadout() = ready()[0]; mission::start(); u32 n = left("dressings"); EXPECT(n > 0); EXPECT(use("dressings")); EXPECT(left("dressings") == n - 1); give("dressings", 2); EXPECT(left("dressings") == n + 1); EXPECT(!use("trigger", 9)); }
+// The first minute: he stands near something worth doing, words say what, the long drive is only there when it was asked for, and never comes back by itself
+TEST("start: near the farm, with something to do, and no drive before every try") {
+    if (!have()) return; land::load(); forest::load(); phys::load(); auto wayTo = [](const char* way) { mission::loadout().way = way; mission::leaveVan(); C = {}; for (int i = 0; i < 30; i++) game::step({}); };
+    game::startMission(1, Hard::Fair); EXPECT(mission::loadout().way == "park"); wayTo("park"); V3 g, me = player::me().p; EXPECT(mission::goal(g)); f32 d = dist(g, me); auto* v = cars::find(cars::van()); printf("   the first thing to do lies %.0f m away, the farm %.0f m, the van %.1f m; %s\n", d, dist(flat(me), {-80, 0, 400}), dist(v->at.p, me), now().aim.c_str());
+    EXPECT(d > 45 && d < 110); EXPECT(dist(v->at.p, me) < 9); EXPECT(cars::isOpen(v->id, 2)); EXPECT(std::abs(me.y - land::height(me.x, me.z)) < .6f); EXPECT(rot(v->at.q, {0, 1, 0}).y > .97f); EXPECT(!now().aim.empty()); EXPECT(!phys::ray(v->at.p + V3{0, 6, 0}, v->at.p + V3{0, 2.6f, 0}, phys::World)); { V3 a = v->at.p; for (int i = 0; i < 180; i++) game::step({}); EXPECT(dist(a, cars::find(v->id)->at.p) < .3f); /* it stays where it was parked */ }
+    game::startMission(1, Hard::Fair); wayTo("landing"); EXPECT(mission::goal(g)); d = dist(g, player::me().p); printf("   from the landing road %.0f m: %s\n", d, now().aim.c_str()); EXPECT(d > 30 && d < 110);
+    game::startMission(1, Hard::Fair); wayTo("road"); EXPECT(dist(flat(player::me().p), {20, 0, -315}) < 15);   // whoever wants the drive has it
+    mission::restart(false); game::startMission(1, Hard::Fair); EXPECT(mission::loadout().way == "park"); mission::S.legs = Power; mission::restart(true); EXPECT(mission::loadout().way == "landing"); EXPECT(mission::now().phase == Phase::Van);
+}
+TEST("start: the line that says what to do follows what he broke, and a burning charge stays where it is") {
+    if (!have()) return; land::load(); forest::load(); phys::load(); game::startMission(1, Hard::Fair); mission::leaveVan(); V3 g; auto step_ = [](int n) { for (int i = 0; i < n; i++) game::step({}); }; step_(5); EXPECT(mission::goal(g) && dist(g, mission::X.t[mission::TPole].at) < 1);
+    { V3 p = mission::X.t[mission::TPole].at + V3{1.2f, 0, 0}; p.y = land::height(p.x, p.z); player::teleport(p, PI / 2); player::Offer o; o.code = 0x4d0002; o.at = mission::X.t[mission::TSplice].at; mission::act(o); step_(5); EXPECT(now().legs & Line); EXPECT(now().aim.find("fuse pole") != std::string::npos); }
+    mission::X.t[mission::TPole].dead = true; step_(5); EXPECT(mission::goal(g) && dist(g, mission::X.t[mission::TGen].at) < 1);   // the pole is dead, their own generator is what is left of their light
+    V3 me = player::me().p; guns::place(me + V3{.5f, .8f, 0}, {0, 0, 1}, .1f, 40, {}, W.player); step_(3); bool back = false; for (auto& o : player::offers()) back |= o.verb == "Take back"; EXPECT(!back); guns::place(me + V3{-.5f, .8f, 0}, {0, 0, 1}, .1f, -1, {}, W.player); step_(3); for (auto& o : player::offers()) back |= o.verb == "Take back"; EXPECT(back);
+}

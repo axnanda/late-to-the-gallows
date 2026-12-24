@@ -8,7 +8,7 @@ static void roofs(V4* out, V3 eye) {
     for (u32 i = 0; i < 12; i++) { out[i * 2] = n[i].a; out[i * 2 + 1] = n[i].b; }
 }
 struct FxCB { U4 buf, buf2, read, tex; V4 time, cam, up, fwd, half_, lights[32]; U4 at; V4 roofs[24]; };
-static Pso pSpawn, pSim, pSort, pHalf, pSoft, pMerge, pHard, pMark, pRain; static Buf bPool, bSoft, bKeys, bHard, bArgs, bLooks, bIndex; static Tex tBooks, tMarks, tMarksN, tHalf, tSoft; static U2 made; static Tmp cb; static bool anySoft, anyHard, ready; static u32 maySoft, mayHard; static u32 sortN; static u32 nMarksSeen; static u32 warm = 0;   // warm: the first pictures of a program use every pipeline of ours once, with something that nobody sees: the first shot finds nothing that is new to the chip
+static Pso pSpawn, pSim, pSort, pHalf, pSoft, pPlume, pMerge, pHard, pMark, pRain; static Buf bPool, bSoft, bKeys, bHard, bArgs, bLooks, bIndex; static Tex tBooks, tMarks, tMarksN, tHalf, tSoft; static U2 made; static Tmp cb; static bool anySoft, anyHard, ready; static u32 maySoft, mayHard; static u32 sortN; static u32 nMarksSeen; static u32 warm = 0;   // warm: the first pictures of a program use every pipeline of ours once, with something that nobody sees: the first shot finds nothing that is new to the chip
 
 static Tex texFile(const char* name, const char* what, Fmt otherwise, u32 layers) { // our own textures, straight from the pack
     if (auto f = pack::find(std::string("tex/") + name + ".lft"); f && f.bytes.size() > 32 && !memcmp(f.bytes.data(), "LFT1", 4)) { u32 h[7]; memcpy(h, f.bytes.data() + 4, 28); u32 d = h[5] & 4 ? h[3] : 1; Tex t = make(TexDesc{h[1], h[2], d, h[4], Fmt(h[0]), 0, {}, what}); u64 one = h[6] / d; if (32 + u64(h[6]) <= f.bytes.size()) for (u32 i = 0; i < d; i++) fill(t, f.bytes.subspan(32 + i * one, one), i); return t; }
@@ -20,7 +20,7 @@ void startDraw() {
     tBooks = texFile("fx_books", "fx books", Fmt::RGBA8, 6); tMarks = texFile("fx_marks", "fx marks", Fmt::RGBA8s, 1); tMarksN = texFile("fx_marks_n", "fx marks n", Fmt::RGBA8, 1);
     pSpawn = pso("fx_spawn.cs"); pSim = pso("fx_sim.cs"); pSort = pso("fx_sort.cs");
     GfxDesc d; d.vs = "full.vs"; d.ps = "fx_half.ps"; d.ds = Fmt::D32; d.depth = Cmp::Always; d.cull = Cull::None; d.name = "fx half depth"; pHalf = pso(d);
-    GfxDesc s; s.vs = "fx_soft.vs"; s.ps = "fx_soft.ps"; s.rt[0] = Fmt::RGBA16f; s.ds = Fmt::D32; s.depthWrite = false; s.cull = Cull::None; s.blend[0] = Blend::Premul; s.name = "fx smoke"; pSoft = pso(s);
+    GfxDesc s; s.vs = "fx_soft.vs"; s.ps = "fx_soft.ps"; s.rt[0] = Fmt::RGBA16f; s.ds = Fmt::D32; s.depthWrite = false; s.cull = Cull::None; s.blend[0] = Blend::Premul; s.name = "fx smoke"; pSoft = pso(s); GfxDesc pl = s; pl.vs = "fx_plume.vs"; pl.ps = "fx_plume.ps"; pl.name = "fx plume"; pPlume = pso(pl);
     GfxDesc m; m.vs = "full.vs"; m.ps = "fx_merge.ps"; m.rt[0] = Fmt::RGBA16f; m.ds = Fmt::D32; m.depth = Cmp::Off; m.depthWrite = false; m.cull = Cull::None; m.blend[0] = Blend::Premul; m.name = "fx merge"; pMerge = pso(m);
     GfxDesc h = s; h.vs = "fx_hard.vs"; h.ps = "fx_hard.ps"; h.name = "fx hard"; pHard = pso(h); h.vs = "fx_rain.vs"; h.name = "fx rain"; pRain = pso(h);
     GfxDesc k; k.vs = "fx_decal.vs"; k.ps = "fx_decal.ps"; k.rt[0] = Fmt::RGBA8; k.rt[1] = Fmt::RGB10A2; k.rt[2] = Fmt::RGBA8; k.ds = Fmt::D32; k.depth = Cmp::LessEqual; k.depthWrite = false; k.cull = Cull::Front; for (int i = 0; i < 3; i++) k.blend[i] = Blend::Alpha; k.mask = 7; k.name = "fx marks"; pMark = pso(k); ready = true;
@@ -56,8 +56,11 @@ void shine(Cmd& c, const View& v, Shots& s) {
     if (!ready) return; c.pass(cb); auto over = [&] { c.targets({s.hdr}, s.depth, 0, true); c.viewport(0, 0, (f32)v.size.x, (f32)v.size.y); c.scissor(0, 0, (i32)v.size.x, (i32)v.size.y); };
     if (W.weather.rain > .02f) { GPU_PASS(c, "rain"); over(); c.use(pRain); u32 k = 0; c.push(k); u32 drops = u32(9000 * clampf(W.weather.rain)); c.index(bIndex); c.drawIndexed(drops * 6); }
     if (anyHard) { GPU_PASS(c, "sparks, chips"); c.read({bHard, bArgs}); over(); c.index(bIndex); c.use(pHard); c.drawIndexed(mayHard * 6); }
-    if (anySoft) {
-        GPU_PASS(c, "smoke, fire"); c.read({s.depth}); c.read({bSoft, bKeys, bArgs}); c.clear(tHalf); c.targets({}, tHalf); c.viewport(0, 0, (f32)((v.size.x + 1) / 2), (f32)((v.size.y + 1) / 2)); c.scissor(0, 0, (i32)(v.size.x + 1) / 2, (i32)(v.size.y + 1) / 2); c.use(pHalf); struct { u32 src, w, h; } k{srv(s.depth), v.size.x, v.size.y}; c.push(k); c.draw(3);
-        c.targets({tSoft}, tHalf, 0, true); c.clear(tSoft, {0, 0, 0, 0}); c.viewport(0, 0, (f32)((v.size.x + 1) / 2), (f32)((v.size.y + 1) / 2)); c.scissor(0, 0, (i32)(v.size.x + 1) / 2, (i32)(v.size.y + 1) / 2); c.use(pSoft); c.index(bIndex); c.drawIndexed(maySoft * 6);
+    PlumeRow rows[PLUMES_SEEN]; u32 plumes_ = plumeRows(rows, v); if (!plumes_ && warm < 12) { rows[0] = {}; plumes_ = 1; }   // the first pictures use this pipeline too, with a rectangle of no size
+    if (anySoft || plumes_) {
+        GPU_PASS(c, "smoke, fire"); c.read({s.depth}); if (anySoft) c.read({bSoft, bKeys, bArgs}); c.clear(tHalf); c.targets({}, tHalf); c.viewport(0, 0, (f32)((v.size.x + 1) / 2), (f32)((v.size.y + 1) / 2)); c.scissor(0, 0, (i32)(v.size.x + 1) / 2, (i32)(v.size.y + 1) / 2); c.use(pHalf); struct { u32 src, w, h; } k{srv(s.depth), v.size.x, v.size.y}; c.push(k); c.draw(3);
+        c.targets({tSoft}, tHalf, 0, true); c.clear(tSoft, {0, 0, 0, 0}); c.viewport(0, 0, (f32)((v.size.x + 1) / 2), (f32)((v.size.y + 1) / 2)); c.scissor(0, 0, (i32)(v.size.x + 1) / 2, (i32)(v.size.y + 1) / 2); 
+        if (plumes_) { Tmp t = tmp(std::span<const PlumeRow>(rows, plumes_)); c.use(pPlume); struct { u32 rows, from; } q{t.srv, t.at}; c.push(q); c.draw(6, plumes_); }   // behind the flames and sparks
+        if (anySoft) { c.use(pSoft); c.index(bIndex); c.drawIndexed(maySoft * 6); }
         c.read({tSoft, tHalf}); over(); c.use(pMerge); c.draw(3); }
 }

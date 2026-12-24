@@ -5,6 +5,8 @@
 #include "../src/guns/own.h"
 #include "../src/render/draw.h"
 #include "../src/farm/farm.h"
+#include "../src/fx/fx.h"
+#include "../src/fx/looks.h"
 #include <cstdio>
 using namespace guns; using phys::Mat; using phys::RayHit;
 struct Wall { V3 lo, hi; Mat mat; Id on; u32 n; }; static std::vector<Wall> walls; static V3 blow_; static f32 floor_ = -1e9f; static Mat floorMat = Mat::Earth; static std::vector<forest::Tree> wood;
@@ -68,4 +70,7 @@ TEST("guns: the player's round cuts a trip cord and a cable") {
     Stage st; u32 k = matter::trap(matter::Trigger::Cord, O + V3{-2, 0, -10}, O + V3{2, 0, -10}, {}); EXPECT(k != NONE && matter::traps()[k].armed); auto* s = find("guard");
     fireLoad(makeId(Kind::Person, 9), O, {0, 0, -1}, *s, &s->load[0], nullptr, 0, false); tick(4); EXPECT(matter::traps()[k].armed); /* only yours: the men do not clear your cords by chance */ fireLoad(W.player, O, {0, 0, -1}, *s, &s->load[0], nullptr, 0, false); tick(4); EXPECT(!matter::traps()[k].armed);
     if (farm::structures().empty()) farm::load(); int done = 0; for (u32 i = 0; i < farm::cables().size() && done < 3; i += 17) { auto c = farm::cables()[i]; if (!c.alive || dist(c.a, c.b) < 6) continue; V3 at = farm::cableAt(c, .4f), side = norm(cross(c.b - c.a, {0, 1, 0}), {1, 0, 0}); fireLoad(W.player, at + side * 4, -side, *s, &s->load[0], nullptr, 0, false); tick(2); EXPECT(!farm::cables()[i].alive); done++; } if (!farm::cables().empty()) EXPECT(done > 0);
+}
+TEST("guns: the port breathes, a warm barrel smokes and the blow of the shot is there; then all of it ends") {
+    for (const char* k : {"bolt", "pistol", "m4", "pump"}) { Stage st; fx::start(); if (!find(k)) continue; give(k, 0); need(0); tick(60); f32 cold = barrelHeat(); fire(true); tick(); fire(false); EXPECT(cold == 0); EXPECT(barrelHeat() > .1f); tick(100); EXPECT(fx::grains(fx::PortGas) >= 1); EXPECT(fx::grains(fx::Wisp) >= 4); u32 n = fx::grains(fx::Wisp); EXPECT(n < 60); tick(600); n = fx::grains(fx::Wisp); tick(60); EXPECT(fx::grains(fx::Wisp) == n && barrelHeat() < .1f); }
 }

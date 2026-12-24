@@ -7,11 +7,19 @@ float4 smooth4(uint t, float2 uv, float n) {
     float2 p = uv * n - .5, f = frac(p), i = p - f, f2 = f * f, f3 = f2 * f, w0 = (1 - f) * (1 - f) * (1 - f) / 6, w1 = (4 - 6 * f2 + 3 * f3) / 6, w3 = f3 / 6, w2 = 1 - w0 - w1 - w3, a = w0 + w1, b = w2 + w3, u = (i - .5 + w1 / a) / n, v = (i + 1.5 + w3 / b) / n;
     return (T2[t].SampleLevel(sClamp, float2(u.x, u.y), 0) * a.x + T2[t].SampleLevel(sClamp, float2(v.x, u.y), 0) * b.x) * a.y + (T2[t].SampleLevel(sClamp, float2(u.x, v.y), 0) * a.x + T2[t].SampleLevel(sClamp, float2(v.x, v.y), 0) * b.x) * b.y; }
 float2 stirred(SkyInfo s, float2 uv, float n) { float2 o = 0; [unroll] for (uint k = 0; k < 2; k++) o += (T3[s.tab2.z].SampleLevel(sWrapSoft, float3(uv * n / 64 * (k ? 1.9 : .6), .3 + .4 * k), 0).xy - .5) * (k ? .8 : 1.6); return uv + o * 1.6 / n; }
+// between the smooth curve and the plain picture lies a sharp one: crisp edges, and still no squares
+float4 crisp(uint t, float2 uv, float n) { float4 a = smooth4(t, uv, n), b = T2[t].SampleLevel(sClamp, uv, 0); b += (b - a) * .45; return float4(max(b.rgb, a.rgb * .5), saturate(b.a)); }
+// the finest rags of an edge (30 to 3 m) are finer than the clouds' picture: they are eaten out of it here, where it is neither cloud nor sky, and drift with the cloud
+float4 ragged(SkyInfo s, float3 d, float4 k) {
+    float t = s.cloud.y / max(d.y, .02), e = 4 * k.a * (1 - k.a), w = e * .48 * saturate(1.35 - t / 14000) * (1 - .6 * light.w); if (w < .01) return k; float2 p = d.xz * t + eye.xz - s.drift.xy;
+    float n = T3[s.tab2.z].SampleLevel(sWrapSoft, float3(p.x, t * .12, p.y) / 520, 0).y * .6 + T3[s.tab2.z].SampleLevel(sWrapSoft, float3(p.y, t * .2, p.x) / 170, 0).y * .4, a = saturate(k.a + (n - .47) * w * 1.6); return float4(k.rgb * ((1 - a) / max(1 - k.a, .02)), a); }
 float4 cloudsSmooth(SkyInfo s, float3 d) {
     float4 a = float4(0, 0, 0, 1), b = a; if (d.y < .004) return a; float h = s.cloud.y; float3 q = float3(d.x * h / d.y, h, d.z * h / d.y); float w, l; T2[s.domeB.w > 0 ? s.tab2.y : s.tab2.x].GetDimensions(w, l);
-    if (s.domeA.w > 0) { a = smooth4(s.tab2.x, stirred(s, domeUv(normalize(q - float3(s.domeA.x, 0, s.domeA.y))), w), w); a.rgb *= light.x / s.domeA.z; }
-    if (s.domeB.w > 0) { b = smooth4(s.tab2.y, stirred(s, domeUv(normalize(q - float3(s.domeB.x, 0, s.domeB.y))), w), w); b.rgb *= light.x / s.domeB.z; }
-    return lerp(a, b, s.drift.w); }
+    if (fineness() < 2) return cloudsIn(s, d);                              // the chip is short of time: 2 reads in place of 10, no rags
+    float2 stir = stirred(s, domeUv(normalize(q)), w) - domeUv(normalize(q));   // once for both pictures: they lie a few points apart
+    if (s.domeA.w > 0) { a = crisp(s.tab2.x, domeUv(normalize(q - float3(s.domeA.x, 0, s.domeA.y))) + stir, w); a.rgb *= light.x / s.domeA.z; }
+    if (s.domeB.w > 0) { b = crisp(s.tab2.y, domeUv(normalize(q - float3(s.domeB.x, 0, s.domeB.y))) + stir, w); b.rgb *= light.x / s.domeB.z; }
+    return ragged(s, d, lerp(a, b, s.drift.w)); }
 [RootSignature(ROOT)] float4 main(Full i) : SV_Target {
     float z = T2[depthTex].Load(int3(i.pos.xy, 0)).x; float4 h = hazeAt(i.uv, z); if (z > 0) return float4(h.rgb, 1 - h.a);
     SkyInfo s = skyInfo(); float3 d = normalize(worldAt(i.uv, lens.x / 1000) - eye.xyz); float3 L = T2[tabC.x].SampleLevel(sWrapSoft, skyUv(d), 0).rgb;

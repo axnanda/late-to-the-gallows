@@ -29,7 +29,7 @@ struct Full {
 };
 std::vector<Full>& fulls(); Full* fullOf(Id i, u32* index = nullptr); std::vector<Car>& cars_();
 Pose poseNow(const Full& f); Pose poseShown(const Full& f);
-f32 crush(f32 joule) /* metres a front gives way round a post */; void wrap(u32 i, V3 at, V3 dir, f32 depth, f32 r) /* dent.cpp: the front lays itself round a trunk */; void notch(u32 i) /* cars.cpp: the body for physics has the same hollow */; f32 trunkJoule(f32 radius) /* that break a living trunk */;
+f32 rebound(f32 speed) /* m/s it comes back with from something hard: a fifth at a walk, hardly more in a crash */; f32 crush(f32 joule) /* metres a front gives way round a post */; void wrap(u32 i, V3 at, V3 dir, f32 depth, f32 r) /* dent.cpp: the front lays itself round a trunk */; void notch(u32 i) /* cars.cpp: the body for physics has the same hollow */; f32 trunkJoule(f32 radius) /* that break a living trunk */;
 void crash(u32 i, V3 dv, V3 at); void harmStep(u32 i, f32 dt); void strikes(u32 i); void burst(u32 i, u32 wheel, bool fast); void breakPane(u32 i, u32 pane); void takeOff(u32 i, u32 door, V3 v); void breakDown(u32 i, const char* why); void breakLamp(u32 i, u32 which /* 0 left, 1 right, 2 left behind, 3 right behind */); f32 lame(const Full& f) /* 0 whole .. 1 it cannot go on */;
 void cabStep(u32 i, f32 dt); void showStart(u32 i); void showOne(u32 i, f32 part); void showStop(u32 i); void wake(u32 i);
 void shellStart(u32 i); void shellStop(); void dent(u32 i, V3 at, V3 dir, f32 depth, f32 r);

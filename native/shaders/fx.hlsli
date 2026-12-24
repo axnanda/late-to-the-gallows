@@ -33,4 +33,5 @@ struct P { float3 p; float age; float3 v; float life; float rot, spin, size; uin
 float2 h2(uint s) { return float2(h01(s), h01(s ^ 0x9e3779b9u)); }
 float3 onSphere(uint s) { float2 u = h2(s); float z = u.x * 2 - 1, r = sqrt(saturate(1 - z * z)); float a = u.y * 6.2831853; return float3(r * cos(a), z, r * sin(a)); }
 float3 heatColor(float t) { return float3(1, .40 * pow(saturate(t), .75) + .06 * saturate(t - .6), .16 * t * t); }   // glowing soot, 1300 to 2200 K, red = 1
+float sunAt(float3 p) { if (tabB.x == 0) return 1; for (uint i = 0; i < 4; i++) { float3 q = mul(sunMat[i], float4(p, 1)).xyz; if (all(abs(q.xy - .5) < .49)) return TA[tabB.x].SampleCmpLevelZero(sShadow, float3(q.xy, i), saturate(q.z)); } return 1; }
 #endif

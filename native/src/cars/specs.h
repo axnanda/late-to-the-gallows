@@ -13,7 +13,7 @@ struct Bay { V3 lo, hi; f32 stop = 0; bool any() const { return hi.x > lo.x; } }
 struct Spec {
     const char *name, *model; bool open, trailer, electric; f32 mass; V3 com, inertia; f32 axleZ[2]; f32 track[2], radius[2], width[2]; u32 axles; bool pivotF; f32 rider;
     struct { f32 x, z0, z1, top, hood, belt, clear, roof0, roof1; } box; f32 top, grip; bool awd; V3 seat, eye, wheelAt; f32 wheelR, wheelTilt; bool bars;
-    Spring f, r; struct { f32 k, c; Tread tread; f32 Lx, Ly, wall, kr; } tyre; f32 Iw[2]; struct { f32 lock, rate, ratio, calm; } steer; f32 aero; struct { f32 f, r, hand; bool abs, esc; f32 hold; } brakes; Engine drive; f32 tank;
+    Spring f, r; struct { f32 k, c; Tread tread; f32 Lx, Ly, wall, kr; } tyre; f32 Iw[2]; struct { f32 lock, rate, ratio, calm; } steer; f32 aero; struct { f32 f, r, hand; bool abs, esc; f32 hold; } brakes; Engine drive; f32 tank; f32 help = 1 /* how much the hands and feet of the driver put right, see dyn.cpp */;
     Bay radiator, engine, battery, fuel, steering; V3 lampF, lampR; V3 hitch, hitchF, tongue; Seat seats[4]; u32 seatCount; V3 bed, bedSize; bool towable;
 };
 const Spec& spec(Type t);

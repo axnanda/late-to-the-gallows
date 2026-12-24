@@ -21,6 +21,7 @@ float2 texUv(float2 uv) { return min(uv * full.zw, (size.xy - .5) / full.xy); } 
 float2 toUv(float4 clip) { return clip.xy / clip.w * float2(.5, -.5) + .5; }
 float2 motionOf(float3 now, float3 before) { return toUv(mul(prevViewProj, float4(before, 1))) - toUv(mul(viewProjClean, float4(now, 1))); }
 uint hash(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; return x ^ x >> 16; } float h01(uint x) { return (hash(x) >> 8) / 16777216.0; }
+uint fineness() { return tabG.z >> 1 & 3; }   // 3 everything .. 0 the chip is short of time (render::Options.fine)
 float ign(float2 p) { p += 5.588238 * (count.x & 63); return frac(52.9829189 * frac(dot(p, float2(.06711056, .00583715)))); }       // interleaved gradient noise, moves with time
 float4 blue(uint2 p) { uint i = count.x; return T2[tabB.w].Load(int3((p + uint2(i * 47, i * 71)) & 127, 0)); }
 float vnoise(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3 - 2 * f); uint2 k = uint2(int2(i)); float a = h01(k.x * 7919 ^ hash(k.y)), b = h01((k.x + 1) * 7919 ^ hash(k.y)), c = h01(k.x * 7919 ^ hash(k.y + 1)), d = h01((k.x + 1) * 7919 ^ hash(k.y + 1)); return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y); }

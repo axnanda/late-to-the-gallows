@@ -20,3 +20,11 @@ A net thrown at a machine or a man, or hung between two trees, holds what comes 
 
 ## Try it
 `livefree --start=play --blast=x,up,z,kg,second;...` sets off charges for a picture. `lf_tests matter` runs the rules, with farm.pack also the farm. Numbers of the tests are printed by them.
+
+## Sheets, vessels, hinges, machines, lamps
+- Sheets (frame.cpp): a round takes .4 to 2 percent of a sheet by its energy, more on small sheets, and cuts screws next to it. On its last two screws the sheet hangs and swings (at most 24), then it falls, bent, with all its holes.
+- Vessels (leaks.cpp): drums, tanks, cans run out of every hole below the surface, as fast as the head of water presses, and stop at the height of the hole. At most 32 vessels, 96 holes.
+- Hinges (farmlink.cpp): 900 joules at a hinge and it is off. On one hinge the leaf hangs askew, without any it falls.
+- Machines (machines.cpp): craters go with the limb, plates fly off by the energy (a pistol never, a rifle now and then, a heavy gun every second time), a struck joint leaks and sparks for some seconds. At most 16 at once. What fails is decided in robots::hurt().
+- Lamps (farm.cpp, jolt): a bulb indoors that is struck close by, or shaken by a blast or a car in the wall, swings on its cord and its light goes with it. At most 12.
+- Cars (cars/harm.cpp, dent.cpp): the front gives way by `.8 (1 - exp(-.07 sqrt(kJ)))` metres and lies round the trunk or post; the body for physics gets the same hollow, so the car moves into it instead of bouncing off. A trunk breaks at `3e7 r^3` joules; what is left over the car keeps. `--crash=van,x,z,yaw,m/s` for pictures.

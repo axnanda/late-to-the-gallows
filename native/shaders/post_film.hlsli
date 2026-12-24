@@ -54,7 +54,9 @@ float4 main_(Full i) {
     if (body2.x > .001) { float open = 1 - body2.x, e = abs(c0.y + .03) + c0.x * c0.x * .35; c *= lerp(1, smoothstep(open * .62 + .16 * open, open * .62 - .10, e), saturate(body2.x * 6)); }          // lids
     c *= 1 - saturate(smoothstep(.62 - out_ * .5, .82 - out_ * .36, far_ + body2.y * .02) * min(out_ * out_ * 1.5, 1)) * .97;                                                                                   // tunnel
 #endif
-    c *= 1 - dot(c0 * float2(1, .85), c0 * float2(1, .85)) * lens.z; c *= tint.rgb;
+    // The sun in the picture: its light is thousands of times that of the sky, and what glass and dust in a good lens spread of it (about an eighth of what the eye does: 10 lux-degrees squared, CIE 1999) drowns the sky a few degrees round it. The disc in the picture is held far below its true light, so this is worked out, not blurred.
+    if (sunAt.w > 0) { float s_ = BB[tD.z].Load<float>(EYE_SUN); if (s_ > .002) { float2 q = (uv - sunAt.xy) * sunAt.z * asp; float t2 = dot(q, q); c += sunGlare.rgb * s_ * exp2(used) * (1 / (1 + t2) + .003 * exp(-t2 / 900)); } }
+    c *= 1 - dot(c0 * float2(1, .85), c0 * float2(1, .85)) * lens.z; c *= asfloat(BB[tD.z].Load3(EYE_TINT));
 #ifdef FULL
     if (eye.y > .5) { c *= 1.18; c = lerp(c, min(select(c > .7, .7 + .3 * (1 - exp(-(c - .7) / .3)), c), 1), 1); float l = lum(c); c = saturate(l + (c - l) * .86); c = c * c * (3 - 2 * c) * .3 + c * .7; } else c = print_(c);
     { float g = lum(c); c = lerp(c, g, saturate(body.x * .75 + body.y * .35)); c *= lerp(1, float3(.95, .985, 1.04), body2.z * .5); c = lerp(c, c * float3(1.10, .82, .78), body.w * (.10 + .25 * body2.y) * smoothstep(.2, .6, far_)); }

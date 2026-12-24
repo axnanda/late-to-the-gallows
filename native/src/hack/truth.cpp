@@ -35,7 +35,7 @@ void arrived(const mind::Arrived& a) {
 }
 // The mind sends whoever looks back to his routine while all is calm, so we keep the men we called on their way: until they have stood there 5 s, 60 s at most. Any alarm of their own goes first.
 struct Sent { Id man; V3 at; f32 left = 0, there = 0; }; static Sent sent[4]; void sentStart() { for (auto& s : sent) s = {}; }
-static bool willing(const mind::Man& m) { return m.alive && !m.down && !m.tied && !m.heldBy && m.seat < 0 && (m.doing == mind::Do::Routine || m.doing == mind::Do::Look || m.doing == mind::Do::Talk || m.doing == mind::Do::Warm); }
+static bool willing(const mind::Man& m) { return m.alive && !m.down && !m.tied && !m.heldBy && m.seat < 0 && (m.doing == mind::Do::Routine || m.doing == mind::Do::Look || m.doing == mind::Do::Post || m.doing == mind::Do::Sweep || m.doing == mind::Do::Talk || m.doing == mind::Do::Warm); }
 bool send(Id man, V3 at) { auto* m = mind::man(man); if (!m || !willing(*m) || W.alarm >= Alarm::Hunt) return false; Sent* s = &sent[0]; for (auto& x : sent) { if (x.man == man && x.left > 0) { s = &x; break; } if (x.left < s->left) s = &x; } *s = {man, at, 60, 0}; m->goal = at; m->doing = mind::Do::Look; return true; }
 void sentStep() { for (auto& s : sent) { if (s.left <= 0) continue; s.left -= W.dt; auto* m = mind::man(s.man); if (!m || !willing(*m) || W.alarm >= Alarm::Look) { s.left = 0; continue; } if (dist(flat(m->p), flat(s.at)) < 3) s.there += W.dt; if (s.there > 5) { s.left = 0; m->doing = mind::Do::Routine; continue; } m->goal = s.at; m->doing = mind::Do::Look; } }
 static bool tricked(u32 l) { for (auto& p : t.plays) if (p.link == l && p.left > .7f) return true; return d.holding && d.link == l; }

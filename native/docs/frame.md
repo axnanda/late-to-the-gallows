@@ -5,6 +5,43 @@ constants -> sky tables, particles -> culling -> shadow maps (at most 2 sun maps
 
 ## Sizes
 Targets are allocated once for 1440 lines; the inner size (1440, 1332, 1224, 1080, 900 lines; start 1224) only changes the viewport, so a change costs nothing and never makes a texture. The size goes down after 4 pictures over the goal (`Options::targetMs`), up after 150 pictures 2.4 ms under it. The jitter has 8 x (output/inner)^2 places, 8 to 64.
+
+### Lines are not the only lever: the ladder of the size chooser (src/render/size.h)
+| Step | Lines | Quality | What the step takes away |
+|---|---|---|---|
+| 0 to 4 | 1800, 1620, 1440, 1332, 1224 | 3 | the first two only with Ultra; both begin with 1440 (Ultra) or 1224 lines |
+| 5 | 1224 | 2 | every mirror at half size (paint and puddles too); two far trees in three from one direction instead of one in four |
+| 6 | 1080 | 2 | lines |
+| 7 | 1080 | 1 | mirrors in half the steps, clouds over the sky with 2 reads, half the drops |
+| 8 | 900 | 1 | lines |
+| 9 | 900 | 0 | mirrors only on what is smooth (under .16), no contact under lamps, clouds in long steps |
+
+In the shaders: `fineness()` (frame.hlsli), 3 to 0. Below that `frame.cpp` leaves out the near light, then part of the wood, after four seconds each. `--fine=0..3` holds a quality to look at it. Each step changes one thing only, so that the chooser can learn what it is worth. Tried with made-up times (7200 evenings of five minutes, noise of 4 %): at most 6 changes in five minutes.
+
+### What rain costs (counted from the code, not measured), 1224 lines, whole picture of wet ground
+| | Before, reads per pixel | Now |
+|---|---|---|
+| mirrors (`light_mirror.cs`, half size, rougher than .12; `mirror.hlsli`): up to 18 reads of the depth and a ray of up to 41 steps through the box model | about 100 where something mirrors | about 25 + 4 |
+| light grid inside the light (one look for both sides and the mirror) | up to 15 | 2 to 5 |
+| clouds over the sky (`sky_apply`), closed sky of rain | 12 per pixel of sky | 2 (10 under an open sky) |
+| the drops (9,000) | 12 roofs + 3 to 7 reads each | the same for those before the eye; the others stop early |
+
+What is rough never mirrors, wet or not (`filmRough` in light.hlsli: water fills the pores of earth, boards and leaves and lies as a film only on what is smooth), so in rain most of the ground asks for no mirror at all. Rays by hardware use the same line.
+
+### What a picture really costs: `--count=1`
+With `--places` or `tools/live.sh` every place also writes a table NAME.tsv: corners, triangles, triangles after clipping, pixels and compute threads of every pass, asked from the driver (pipeline statistics; inner passes are taken out of the outer ones). These numbers are the game's, not the machine's. With the console's trees (`--fullforest=1`), 960 x 540 = 518,400 pixels, 24 December, no sun maps of the wood:
+
+| Pass | beech wood: triangles / pixels | meadow before the farm: triangles / pixels |
+|---|---|---|
+| things | 7,000 / 0 | 243,000 / 104,000 |
+| land and stones | 486,000 / 592,000 | 737,000 / 272,000 |
+| bark, leaves | 381,000 / 128,000 | 19,000 / 11,000 |
+| floor: grass, litter, ferns | 332,000 / 193,000 | 400,000 / 292,000 |
+| far trees | 181,000 / 3,000 | 92,000 / 46,000 |
+| together | 1.39 M / 1.8 pixels drawn per pixel seen | 1.49 M / 1.4 |
+
+So a pixel is drawn less than twice. What the covered ground costs is mostly corners (300,000 to 690,000) and small triangles, which do not grow with the lines.
+
 Bytes at 1440 lines: colour 14, normal 14, misc 14, motion 14, depth 14, glow 28, two hdr 56, depth pyramid 5, depth in metres 19, corners 7, near light 19, sun mask 3.5, sun maps 32, spare maps for the two far ones 16, lamp maps 16 = **272 MB** (MiB).
 
 **Ultra** (Options, Graphics; what the console starts with; `render::Options.reach` 1.25). Seven sizes, 1800 and 1620 lines above the old ones, chosen by the same measured time; `Full` stops at 1440. Sun maps: four of 4096 (4 x 4 bytes x 16.8 M = 192 MB with the moving copy; 3072 = 108 MB when less than that is free), reaching 14, 56, 240 and 1400 m; 9 reads to seek what stands in the way and 18 to blur (Full 5 and 10), and the width of the blur follows the distance of what throws the shadow. Near light takes 7 steps instead of 4, so it sees twice as far. Haze 240 x 136 x 96 (75 MB instead of 21). Everything that stands about is drawn 1.25 times as far, small things until .55 of a pixel. At 1800 lines the targets take 425 MB instead of 272. **The safeguard:** when the picture has stayed at 1224 lines or less for some 300 pictures, the frame says so in the log and goes to the reaches, maps' reads and haze of Full while playing on. Counted, not measured, for the console: at 1800 lines (5.8 M pixels) every whole-picture pass costs (1800/1224) squared = 2.2 times what the table below says.
@@ -22,13 +59,13 @@ Bytes at 1440 lines: colour 14, normal 14, misc 14, motion 14, depth 14, glow 28
 - Near light (`light_last`, `light_near`, `light_near2`): the last lit picture is carried into this one at a quarter of the size, half-size pixels look 16 times into it (up to 2.4 m, farther off 5 % of the distance) and take the light and colour of what they see; averaged over 12 neighbours and some 16 pictures. A red wall reddens the straw at its foot. Counted at 1224 lines: 166,000 texels x 7 reads + 666,000 x (48 + 27) = 51 M reads, 9 MB written; about .3 ms worked out from Intel's times for XeGTAO, **not measured**. Off: `render::options().near_ = 0`, or by itself when even the smallest inner size is too slow (frame.cpp, chooseSize); the corners then take 2 steps in place of 3. Then the old guess (colour of the surface in its own corners) comes back.
 - Mirrors (`mirror.hlsli`): 14 + 4 reads through the depth, only where roughness is under .34 (wet ground, paint, glass) and nearer than 160 m. What the picture does not show comes from a ray through the box model of trees, walls and hills (`mirrorFar`, at most 21 steps, 6 of them with light), only then from the sky. Panes nearer than 1.4 to 2 m (a windscreen from inside) take only the sky.
 - Contact of lamps: 8 reads towards the strongest lamp of a pixel, within 30 m, only where a lamp reaches.
-- Traced light runs in compute, on depth and on the box model. `caps().rayTier` is only written to the log and to the loading page; no pass asks for hardware rays.
+- Traced light runs in compute, on depth and on the box model. Hardware rays only behind the switch "Ray tracing" and only when the machine says it can: docs/rays.md.
 
 ## Light
 Rough things scatter with EON (keeps energy, looks flatter than Lambert at low sun: right for litter and soil). Mirror part: GGX, height-correlated Smith in Hammon's form, Turquin's factor for many bounces. Leaves let light through (albedo x (.95, .90, .55)). Skin: the edge of the shadow is wider in red. Wet: pores full of water darken the colour, then a film smooths it and lowers f0 to .022; surfaces only give `wet`, the light does the rest.
 
 ## The light grid (src/sky/sky_grid.cpp)
-All trees are gathered in the first step (130,000 in .2 s on one of our busy processors, not measured on the console). Before, it took 128 steps and the wood stood in open light until then: that made short test pictures pale.
+All trees are gathered once, on a worker while the game loads (`sky::ahead`, 130,000 in .2 to .4 s on one of our busy processors, not measured on the console); a new evening copies the result. After a jump of the clock the far grid is new after four pictures and the near one after four more (46 M reads a picture; it was 366 M in one), the cloud picture after eight. Until then what is there is scaled from the light of then to the light of now.
 
 ## Reads per pixel at 1224 lines (2.66 M pixels)
 | Pass | Reads | Writes (bytes) |
@@ -43,7 +80,7 @@ All trees are gathered in the first step (130,000 in .2 s on one of our busy pro
 `shaders/cull.hlsli`: `boxHidden(lo, hi)` projects 8 corners with last picture's matrix, takes the step of the pyramid where the box covers at most 2 x 2 texels, reads 4. Says "not hidden" after a cut, for what crosses the eye's plane and for what lay outside the last picture.
 
 ## Looking
-`--cam=X,METRES_ABOVE_GROUND,Z,YAW,PITCH,FOV`, `--view=color|normal|rough|motion|ao|shadow|light|depth|kind|near|open` (open: red sky seen, green sun let through, blue bounce, all from the light grid), `tools/live.sh` (the game stays loaded, shaders are read again: a picture in seconds), `--plain`, `--lines=N`, `--nojitter`.
+`--cam=X,METRES_ABOVE_GROUND,Z,YAW,PITCH,FOV`, `--view=color|normal|rough|motion|ao|shadow|light|depth|kind|near|open` (open: red sky seen, green sun let through, blue bounce, all from the light grid), `tools/live.sh` (the game stays loaded, shaders are read again: a picture in seconds), `--plain`, `--lines=N`, `--nojitter`, `--fine=0..3`, `--mirrors=full`, `--count=1` (see above).
 
 ## Sources
 - [XeGTAO, Intel, MIT](https://github.com/GameTechDev/XeGTAO): order of passes, weights of the depth chain, times. Jimenez et al. 2016, Practical Real-Time Strategies for Accurate Indirect Occlusion: the arc integral and the colour of corners. Code here is our own.

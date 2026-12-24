@@ -23,4 +23,6 @@ struct Line { u32 kind /* 0 road 1 track 2 trail 3 field wall 4 neat wall */; f3
 struct Solid { f32 x, z, r, top, bottom; i32 stone; }; const std::vector<Solid>& solids();            // boulders, walls, ledges as upright cylinders: cover, paths, a cheap collision
 void solidsNear(V3 p, f32 r, std::vector<u32>& out);                  // numbers in solids()
 struct Stone { u32 shape; V3 p; Quat q; V3 s; f32 r, moss, tone, water, top; }; const std::vector<Stone>& stones();   // 47,785 of them, sorted by nothing
+void ring(V3 p, f32 strength /* 1 = a foot */);                        // rings on a puddle, if one stands there (land_rings.cpp); bullets make theirs by themselves
+void ringsFor(V4 (&out)[8]); void ringsStep();                        // for the drawing and the step of the land
 }

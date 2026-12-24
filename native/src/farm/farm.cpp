@@ -96,6 +96,30 @@ void cutCable(u32 i, V3 at, Id by) {
             V3 lies = norm(pts.back() - top, {0, -1, 0}), was = norm((e ? c.a : c.b) - top, dir), axis = cross(lies, was); f32 high = std::atan2(len(axis), dot(lies, was)); Fallen q{draw::add(m, {mid, {}}), m, {mid, {}}, norm(axis, {1, 0, 0}), high, W.time}; draw::jump(q.o, {mid, axisAngle(q.axis, high)}); fallen.push_back(q); } } }
     if (!c.data) { bool line = c.from < S.size() && S[c.from].name.rfind("line", 0) == 0; if (line && c.to < S.size() && S[c.to].name.rfind("line", 0) == 0) feed[(u32)Feed::Line] = false; }
 }
+// ---- lamps that hang: struck, or the house shakes, and they swing on their cord; the light goes along
+namespace {
+struct Swing { u32 lamp = NONE; draw::Obj cord, bulb; bool lit = false, still = true; V3 pivot, off, v; f32 length = .3f; }; Swing swings[12]; res::ModelId cordModel, litModel, darkModel;
+V3 atMost(V3 v, f32 most) { f32 l = len(v); return l > most ? v * (most / l) : v; }
+void ball(std::vector<res::Vtx>& v, std::vector<u32>& x, f32 r0, f32 r1, f32 y0, f32 y1, int rings, bool round) { // a body of revolution about y
+    u32 base = (u32)v.size(); for (int k = 0; k <= rings; k++) for (int n = 0; n <= 8; n++) { f32 t = f32(k) / rings, a = n * TAU / 8, b = (t - .5f) * PI, r = round ? r0 * std::cos(b) : mix(r0, r1, t), y = round ? (y0 + y1) * .5f + (y1 - y0) * .5f * std::sin(b) : mix(y0, y1, t); V3 m = round ? norm(V3{std::cos(a) * std::cos(b), std::sin(b), std::sin(a) * std::cos(b)}, {0, 1, 0}) : V3{std::cos(a), 0, std::sin(a)}; V2 o = oct(m); res::Vtx q; q.p = {std::cos(a) * r, y, std::sin(a) * r}; q.nrm = pack16(o.x, o.y); o = oct(V3{0, 1, 0}); q.tan = u32(std::lround((o.x * .5f + .5f) * 32767)) | u32(std::lround((o.y * .5f + .5f) * 32767)) << 15; q.uv = 0; q.col = 0xffffffffu; v.push_back(q); }
+    for (int k = 0; k < rings; k++) for (int n = 0; n < 8; n++) { u32 b = base + u32(k * 9 + n); for (u32 z : {b, b + 9, b + 1, b + 1, b + 9, b + 10}) x.push_back(z); }
+}
+void swingModels() {
+    if (cordModel) return; std::vector<res::Vtx> v; std::vector<u32> x; ball(v, x, .004f, .004f, -1, 0, 1, false); cordModel = res::build("farm/lampcord", v, x, res::materialNamed("farm/cable")); v.clear(); x.clear(); ball(v, x, .034f, 0, -.045f, .035f, 6, true); litModel = res::build("farm/lampbulb", v, x, res::materialNamed("farm/bulb")); res::Material m{}; m.tint = 0xff8a969a; m.rough = .15f; m.spec = .5f; m.uvScale = 1; m.detailScale = 1; m.cut = .5f; darkModel = res::build("farm/lampdark", v, x, res::material(m)); }
+void swingEnd(Swing& s) { if (s.cord) draw::drop(s.cord); if (s.bulb) draw::drop(s.bulb); s = {}; }
+}
+void jolt(V3 at, V3 push, f32 reach) {
+    if (!isPlace(at) || !isPlace(push) || !(reach > 0)) return; for (u32 i = 0; i < L.size(); i++) { auto& l = L[i]; if (l.flood || l.part == NONE || dist2(l.at, at) > reach * reach || P[l.part].half.y > .06f) continue; f32 k = 1 - dist(l.at, at) / reach; Swing* s = nullptr; for (auto& q : swings) if (q.lamp == i) s = &q;
+        if (!s) { if (l.dead) continue; for (auto& q : swings) if (q.lamp == NONE) { s = &q; break; } if (!s) continue; *s = {}; s->lamp = i; swingModels(); V3 b = P[l.part].at; auto h = phys::ray(b + V3{0, .06f, 0}, b + V3{0, 1.2f, 0}, phys::World); s->length = clampf(h ? h.dist + .06f : .3f, .16f, 1.0f); s->pivot = b + V3{0, s->length, 0}; hide(l.part); s->cord = draw::add(cordModel, {s->pivot, {}}, {1, s->length, 1}, draw::NoShadow); s->bulb = draw::add(darkModel, {b, {}}, {1, 1, 1}, draw::NoShadow); }
+        s->still = false; s->v += atMost(V3{push.x, 0, push.z} * k, 3.2f * std::sqrt(s->length)); s->v = atMost(s->v, 3.2f * std::sqrt(s->length)); }
+}
+u32 swinging() { u32 n = 0; for (auto& s : swings) n += s.lamp != NONE && !s.still; return n; }
+static void swingStep(f32 dt) {
+    for (auto& s : swings) { if (s.lamp == NONE || s.still) continue; auto& l = L[s.lamp]; s.v += (s.off * (-9.81f / s.length) - s.v * .42f) * dt; s.off += s.v * dt; s.off.y = 0; f32 most = s.length * .8f, d = len(s.off); if (d > most) { s.off = s.off * (most / d); s.v = s.v * -.35f; /* against the ceiling */ } if (len2(s.v) < 1e-5f && len2(s.off) < 1e-6f) { s.off = s.v = {}; s.still = true; } l.sway = {s.off.x, s.length - std::sqrt(std::max(0.f, sq(s.length) - len2(s.off))), s.off.z}; }
+}
+static void swingShow() {
+    for (auto& s : swings) { if (s.lamp == NONE) continue; auto& l = L[s.lamp]; if (l.dead && s.bulb) { draw::drop(s.bulb); s.bulb = {}; } bool lit = l.lit > .4f; if (s.bulb && lit != s.lit) { s.lit = lit; draw::model(s.bulb, lit ? litModel : darkModel); } if (s.still && l.sway.x == 0 && l.sway.z == 0) continue; V3 to = V3{s.off.x, l.sway.y - s.length, s.off.z}; Quat q = fromTo({0, -1, 0}, norm(to, {0, -1, 0})); draw::move(s.cord, {s.pivot, q}, {1, s.length, 1}); if (s.bulb) draw::move(s.bulb, {s.pivot + to, q}); }
+}
 // ---- start
 void load() {
     file = pack::find("data/world.lfw"); if (!file) { WARN("farm: no data/world.lfw: run tools/cook_farm.py"); return; }
@@ -115,6 +139,7 @@ void load() {
     ready = !S.empty(); LOG("farm: %zu things, %zu parts, %zu bonds, %zu chunks, %zu doors, %zu cables, %zu rooms", S.size(), P.size(), B.size(), K.size(), D.size(), dcables.size(), R.size());
 }
 static void lamps() {
+    for (auto& s : swings) { if (s.lamp != NONE && s.lamp < L.size() && L[s.lamp].part != NONE && !(P[L[s.lamp].part].flags & Gone)) unhide(L[s.lamp].part); swingEnd(s); }
     for (auto& l : L) draw::drop(l.lamp); L.clear(); auto add = [&](Light l) { L.push_back(std::move(l)); };
     for (u32 s = 0; s < S.size(); s++) { bool flood = false; for (u32 i = S[s].firstPart; i < S[s].firstPart + S[s].parts; i++) { auto& p = P[i]; if (!(p.flags & Glows)) continue; auto& d = dchunks[K[p.chunk].d]; (void)d; f32 big = std::max({p.half.x, p.half.y, p.half.z}); auto& n = S[s].name; Light l; l.at = p.at; l.structure = s; l.part = i; l.feed = feedOf(n); l.dir = {0, -1, 0}; l.cosIn = l.cosOut = -1; l.range = 9; l.dusk = false;
             if (n.rfind("y-flood", 0) == 0) { if (flood) continue; flood = true; V3 f = rot(p.q, {0, 0, -1}); if (f.y > .2f) f = -f; l.name = n; l.flood = true; l.dir = f; l.at = p.at + f * .15f; l.candela = candela(5200, WHITE); l.cosIn = .72f; l.cosOut = .45f; l.range = 60; l.dusk = true; l.feed = Feed::Generator; add(l); continue; }
@@ -136,11 +161,11 @@ void step() {
         static constexpr const char* names[][2] = {{"fuel_can", "fuelcan"}, {"beans", "foodtin"}, {"thermos", "jug"}, {"aidtin", "bandage"}, {"water", "bottle"}, {"bottle_spirit", "bottle"}, {"crowbar", "pipe"}, {"sledge", "hammer"}, {"wedge", "brick"}, {"chainsaw", ""}, {"stash", ""}}; for (auto& l : los) { std::string_view k = l.kind; for (auto& n : names) if (k == n[0]) k = n[1]; (void)k; /* matter::add(k, l.at) as soon as matter::isKind is in main */ } }
     for (u32 i = 0; i < D.size(); i++) { auto& d = D[i]; auto& h = hang[i]; if (h.chunk == NONE || d.gone) continue; if (!h.was && std::abs(d.goal - h.angle) < 1e-4f) continue; h.was = false; f32 dist_ = std::abs(h.far_) < .01f ? 1 : std::abs(h.far_), want = clampf((d.goal - h.angle) * 7.f, -1.f, 1.f) * (d.slides ? 1.6f / dist_ : 2.4f / dist_) * d.speed; h.v = ease(h.v, want, 9, dt); h.angle += h.v * dt; if (std::abs(d.goal - h.angle) < .002f && std::abs(h.v) < .05f) { h.angle = d.goal; h.v = 0; } else h.was = true; d.open = h.angle; Pose p = doorPose(i); auto& k = K[h.chunk]; if (k.body) phys::drive(k.body, p); if (k.soft) phys::drive(k.soft, p); if (k.obj) draw::move(k.obj, p); }
     if (!dirty.empty()) { CpuTimer t(st.rebuildMs); u32 n = 0; while (!dirty.empty() && (!n || n + S[K[dirty.front()].structure].parts / std::max(1u, S[K[dirty.front()].structure].chunks) < 160)) { u32 c = dirty.front(); n += S[K[c].structure].parts / std::max(1u, S[K[c].structure].chunks); dirty.erase(dirty.begin()); K[c].dirty = false; if (S[K[c].structure].loose) {} else body(c); if (K[c].own) remake(c); } } st.dirty = (u32)dirty.size();
-    f32 dark = W.sunLux + W.skyLux; for (auto& l : L) { bool on = l.on && !l.dead && feed[(u32)l.feed] && (!l.dusk || dark < 400); l.lit = toward(l.lit, on ? 1.f : 0.f, dt * (l.flood ? 1.5f : 12.f)); }
+    swingStep(dt); f32 dark = W.sunLux + W.skyLux; for (auto& l : L) { bool on = l.on && !l.dead && feed[(u32)l.feed] && (!l.dusk || dark < 400); l.lit = toward(l.lit, on ? 1.f : 0.f, dt * (l.flood ? 1.5f : 12.f)); }
 }
 void show(f32) {
     if (!ready) return; for (auto& f : fallen) if (f.high > 0) { f32 t = (f32)(W.time - f.born), T = .35f + .45f * std::sqrt(f.high), k = t < T ? 1 - sq(t / T) : .10f * std::fabs(std::sin(11 * (t - T))) * std::exp(-3.5f * (t - T)); if (t > T + 1.5f || t < 0) k = 0; draw::move(f.o, {f.at.p, axisAngle(f.axis, f.high * k) * f.at.q}); if (k == 0) f.high = 0; } for (u32 i = 0; i < S.size(); i++) { auto& s = S[i]; if (!s.loose || !s.body || !phys::alive(s.body)) continue; Pose p = phys::shown(s.body); if (dist2(p.p, s.at.p) < 1e-8f && std::abs(dot(p.q, s.at.q)) > .9999999f) continue; s.at = p; for (u32 k = s.firstChunk; k < s.firstChunk + s.chunks; k++) { if (K[k].obj) draw::move(K[k].obj, p); for (auto& o : K[k].pieces) draw::move(o, p); } }
-    for (auto& l : L) { bool want = l.lit > .001f; if (!want) { if (l.lamp) { draw::drop(l.lamp); l.lamp = {}; } } else { draw::Light d; d.p = l.at; d.range = l.range; d.color = l.candela * l.lit; d.radius = l.flood ? .1f : .03f; d.dir = l.dir; d.cosIn = l.cosIn; d.cosOut = l.cosOut; d.shadow = l.flood; if (!l.lamp) l.lamp = draw::lamp(d); else if (l.lit < .999f) draw::set(l.lamp, d); } }
+    swingShow(); for (auto& l : L) { bool want = l.lit > .001f; if (!want) { if (l.lamp) { draw::drop(l.lamp); l.lamp = {}; } } else { draw::Light d; d.p = l.at + l.sway; d.range = l.range; d.color = l.candela * l.lit; d.radius = l.flood ? .1f : .03f; d.dir = l.dir; d.cosIn = l.cosIn; d.cosOut = l.cosOut; d.shadow = l.flood; if (!l.lamp) l.lamp = draw::lamp(d); else if (l.lit < .999f || len2(l.sway) > 0) draw::set(l.lamp, d); } }
     for (auto& k : K) if (k.dark && k.obj) { bool on = powered(S[k.structure].name); if (on == k.dim) { k.dim = !on; draw::model(k.obj, on ? k.model : k.dark); } }
 }
 void save(Out& o) { o.all(removed); for (auto f : feed) o.put(f); o.put((u32)D.size()); for (auto& d : D) { o.put(d.goal); o.put(u8(d.locked | d.wedged << 1)); } o.put((u32)C.size()); for (auto& c : C) o.put(c.alive); o.put((u32)L.size()); for (auto& l : L) o.put(u8(l.on | l.dead << 1)); for (auto& s : S) if (s.loose) o.put(s.body ? phys::pose(s.body) : s.at); }

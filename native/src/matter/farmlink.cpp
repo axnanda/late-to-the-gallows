@@ -66,7 +66,8 @@ static void mastStep() {
 }
 void farmStep() {
     if (!linked_) return; tick++; mastStep();
-    ev::each<Blast>([](const Blast& b) { f32 c = std::cbrt(std::max(b.kg, .01f)); auto& C = farm::cables(); for (u32 i = 0; i < C.size(); i++) { if (!C[i].alive) continue; f32 t = alongSegment(b.at, C[i].a, C[i].b); V3 p = farm::cableAt(C[i], t); if (dist2(p, b.at) < sq(1.5f * c)) farm::cutCable(i, p, b.by); }
+    ev::each<Hit>([](const Hit& h) { if (kindOf(h.on) != Kind::Structure || h.joule < 60) return; f32 k = h.joule / (h.joule + 2500); farm::jolt(h.at, h.dir * (1.2f + 2.f * k) + V3{h.normal.z, 0, h.normal.x} * .4f, .35f + 2.2f * k); });   // a round beside a hanging lamp, a car into the wall
+    ev::each<Blast>([](const Blast& b) { f32 c = std::cbrt(std::max(b.kg, .01f)); for (auto& l : farm::lights()) if (!l.flood && dist2(l.at, b.at) < sq(16 * c)) farm::jolt(l.at, norm(l.at - b.at) * (5 * c / (1 + dist(l.at, b.at) * .4f)), .05f); auto& C = farm::cables(); for (u32 i = 0; i < C.size(); i++) { if (!C[i].alive) continue; f32 t = alongSegment(b.at, C[i].a, C[i].b); V3 p = farm::cableAt(C[i], t); if (dist2(p, b.at) < sq(1.5f * c)) farm::cutCable(i, p, b.by); }
         for (u32 i = 0; i < farm::doors().size(); i++) { auto& q = farm::doors()[i]; f32 d = std::max(dist(q.at, b.at), .4f); if (d < 7 * c) doorBlow(i, 2.1e5f * b.kg * .5f * q.width * q.height / (12.57f * d * d), false, b.by); }
         auto& S = farm::structures(); for (auto& s : S) { if (!s.loose || s.gone >= s.parts || !s.body) continue; f32 d = dist(s.at.p, b.at); if (d > 6 * c) continue; d = std::max(d - .3f, .3f); farmLoose((i32)s.firstPart, s.at.p, norm(s.at.p - b.at), 2.1e5f * b.kg * .3f / (12.57f * d * d)); } });
 }
