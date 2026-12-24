@@ -14,6 +14,9 @@ What the Series X offers an app in developer mode: nobody has read it off a real
 `light_shade.cs` then takes ALL light from around from there; the corner darkening stays at 45 % for what is finer than half a pixel. Leaves and the hands keep the light grid. Mirrors reach roughness .5 instead of .34.
 Memory: 41 bytes per four pixels, 60 MB at 1800 lines. Cost worked out from the counts: 2.5 to 4 ms at 1800 lines; the measured size of the picture steps down when that is too much.
 
+Lamps in it: where a ray of light or a mirror meets a thing, the 12 strongest lamps are asked (with their shadow maps), torches too: a torch on a red wall reddens the room. The soft lamp that stands in for this without the switch goes down to a third.
+Lamps without a map ask the box model whether a wall stands between them and the pixel (at most 14 cells, to 45 m): shots and fires do not shine through walls. Quality Ultra has that without the switch, too.
+
 ## Hardware
 `accel.*`: a pool of 160 MB and 24 MB of scratch; shapes (bottom level) from the ONE vertex and index buffer, at the detail that is at most 12 mm off, without glass, leaves and parts with holes; at most 120,000 triangles sorted in a picture, the rest waits. The world (top level, at most 4096 things) is sorted anew each picture.
 In it: everything drawn within 90 m that is larger than .6 % of its distance; people as capsules (their skin moves on the chip); trunks to 60 m as thin cylinders; the ground, 128 x 128 m in squares of 1 m, seen by rays from above only (its coarse shape may lie above a real floor), made anew after 14 m of way, 16 rows of heights a picture.

@@ -8,7 +8,7 @@ void start(); void step(); void save(Out&); void load(In&);
 // ---- notes
 struct Note { std::string text; f32 hour = 0; V3 at; u8 kind = 0 /* 0 yours, 1 overheard, 2 read or found, 3 radio */; }; const std::vector<Note>& notes(); void note(const std::string& text, u8 kind = 0, V3 at = {}); void learn(std::string_view tip); bool knows(std::string_view tip) /* "button", "lamp", "word"...: heard or read tonight */;
 // ---- rumours: pencil rings on the map; they lie beside the truth until somebody or something confirms them
-struct Rumour { std::string key, text; V3 ring; f32 r = 35; bool sure = false, done = false, live = true; }; const std::vector<Rumour>& rumours(); void confirm(std::string_view key);
+struct Rumour { std::string key, text; V3 ring; f32 r = 35; bool sure = false, done = false, live = true; }; const std::vector<Rumour>& rumours(); void confirm(std::string_view key); void lead(const char* key, const char* text, V3 at, bool live) /* one more ring on the map: called in start() of whoever knows of a place (mission/yard.cpp) */; void leadDone(std::string_view key);
 // ---- the story of the evening: what happened, when, where. For the end card and the trace on the map
 struct Line { std::string text; f32 hour = 0; V3 at; bool big = false; }; const std::vector<Line>& story(); void tell(const std::string& text, V3 at, bool big = false); std::vector<Line> best(u32 n = 12);
 const std::vector<V3>& trace();                                        // where you walked, one point every 4 m

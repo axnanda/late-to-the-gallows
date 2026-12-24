@@ -5,6 +5,7 @@
 #include "wood.h"
 #include "../land/land.h"
 #include "../farm/farm.h"
+#include "../farm/extra.h"
 #include "../fx/fx.h"
 #include "../core/jobs.h"
 #include "../core/log.h"
@@ -139,6 +140,7 @@ void brushStep() {
 void brushStart() {
     nGoing = 0; if (!planned) return; auto& w = wood(); u32 out = 0; std::vector<u8> bad(sets.size(), 0);
     for (auto& s : farm::structures()) { if (s.sort == farm::Sort::Wire || s.box.lo.x > s.box.hi.x) continue; bool thin = s.sort == farm::Sort::Fence || s.sort == farm::Sort::Wall || s.sort == farm::Sort::Rails; V3 m = s.box.mid(), h = s.box.half(); V3 c = s.at * m; f32 R = std::hypot(h.x, h.z); if (R > 60) continue; Pose in = inverse(s.at); around(c.x, c.z, R, [&](u32 i) { auto& q = sets[i]; V3 l = in * V3{q.p.x, c.y, q.p.z} - m; f32 r = thin ? .15f : .45f + .75f * sizeOf(q.kind).R * q.s; if (std::abs(l.x) < h.x + r && std::abs(l.z) < h.z + r) bad[i] = 1; }); }
+    for (auto& c : farm::clearings()) around(c.x, c.z, std::hypot(c.hx, c.hz), [&](u32 i) { if (c.has(sets[i].p.x, sets[i].p.z)) bad[i] = 1; });   // the ground of the compound
     auto clear = [&](V3 p, f32 r) { around(p.x, p.z, r, [&](u32 i) { auto& q = sets[i]; if (std::hypot(q.p.x - p.x, q.p.z - p.z) < r + .8f * sizeOf(q.kind).R * q.s) bad[i] = 1; }); };
     for (auto& r : farm::rounds()) for (size_t i = 0; i < r.at.size(); i++) { V3 a = r.at[i], b = r.at[(i + 1) % r.at.size()]; f32 L = std::min(120.f, dist(a, b)); for (f32 s = 0; s <= L; s += 1.5f) clear(mix(a, b, s / std::max(.1f, L)), .9f); } for (auto& d : farm::doors()) clear(d.at, 2.6f); for (auto& s : farm::spots()) clear(s.at, 1.4f); for (auto& c : farm::climbs()) clear(c.a, 1.2f); for (auto& c : farm::cover()) clear(c.p, .5f);
     for (u32 i = 0; i < sets.size(); i++) { auto& P = w.plants[w.firstBrush + i]; auto& q = sets[i]; P.p.y = land::height(q.p.x, q.p.z) - .03f; P.b &= ~255u; P.a = (P.a & 0xffffff) | u32(rnd(i, 3, 7) * 255.9f) << 24; P.c = (P.c & 0xff00ffff) | (bad[i] ? u32(Gone) << 16 : 0); out += bad[i]; if (!bad[i]) veilGive(q.p, sizeOf(q.kind).R * q.s, sizeOf(q.kind).H * q.s, denseOf(q.kind)); }

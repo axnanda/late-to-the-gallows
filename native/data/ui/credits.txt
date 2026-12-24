@@ -271,6 +271,9 @@ Body measure: avatar Delivery_Male_01, changed, Microsoft (Microsoft Rocketbox A
 Scanned cloth and leather laid over the pieces, recoloured: bi_stretch, brown_leather, caban, denim_fabric_05, fabric_leather_02, hessian_230, polar_fleece, terlenka, Poly Haven, polyhaven.com/textures, CC0
 18 heads (avatars named below), changed: hair taken off the skin, pictures laid out anew, Microsoft (Microsoft Rocketbox Avatar Library), github.com/microsoft/Microsoft-Rocketbox, MIT
 Hair and beards of these avatars, changed: cut free, made to fit every head, Microsoft (Microsoft Rocketbox Avatar Library), github.com/microsoft/Microsoft-Rocketbox, MIT
+The player's own hands, from the LibHand model and its photographed skin, changed: new joints, longer forearm, new layout, nails, veins and creases added, Marin Saric, github.com/libhand/libhand, CC BY 3.0
+Fine relief of that skin, from Vitruvian, changed, Sean Buckley, after Antonia Polygon by Olaf Delgado-Friedrichs, github.com/Upliner/CharMorph-vitruvian, CC0
+Gloves sewn over that hand, own work, the shape after LibHand by Marin Saric, CC BY 3.0
 Iris and white of the eye, from Vitruvian, changed, Sean Buckley, after Antonia Polygon by Olaf Delgado-Friedrichs, github.com/Upliner/CharMorph-vitruvian, CC0
 Body shapes, from its targets, changed: turned to our bones, thinned, The MakeHuman team, github.com/makehumancommunity/mpfb2, CC0
 Undershirt with a knitted collar, made by tools/people/heads/under.py, made for this game, own work

@@ -25,7 +25,7 @@ struct SkyInfo {
     float4 rag;                  // xy, zw: metres the clouds have drifted since each of two patterns of fine rags began (they take turns every 260 m, so neither is ever drawn out)
     float4 cloudSun[3];          // rgb lux that sun or moon sends to clouds at 1.9, 4 and 8.5 km: they are lit when the ground is not any more, and red
     float4 cloudWay;             // towards the light that shines on the clouds, w 1 = the moon
-    uint4 tab5;                  // x threads of ice (r) and where they lie (g), 44 km; y small heaps, 14 km
+    uint4 tab5;                  // x threads of ice (r) and where they lie (g), 44 km; y small heaps, 14 km; z near grid: where the bounce comes from (T3, 0 = not there)
     uint4 hazeN;                 // xyz cells of the haze volume, w how many cells away the next thing stands in the near box model (T3, R8; 0 = not there)
     float4 nearScale, farScale[4]; // rgb: light of now / light of the hour in which the near grid and each quarter (in z) of the far one were made: 1 but for the pictures after a jump of the clock
 };

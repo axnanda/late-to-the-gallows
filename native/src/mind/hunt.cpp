@@ -34,7 +34,7 @@ const char* side8(V3 d) { static const char* const k[8] = {"line.north", "line.n
 u32 H() { return (u32)W.hard & 3; }
 bool reaches(const Man& m) { Link* l = m.node < nodes().size() ? linkOf(m.node) : nullptr; return l && l->alive && l->quality > .1f; }   // an order gets to him
 bool can(const Man& m) { // may the plan use him now?
-    auto& b = brainOf(m); if (!fit(m) || b.gone || m.inside || m.carries || b.drives || m.job == (u8)Job::Rider || m.job == (u8)Job::Officer || m.job == (u8)Job::Tech) return false;
+    auto& b = brainOf(m); if (!fit(m) || b.gone || m.inside || m.carries || sworn(b) || b.drives || m.job == (u8)Job::Rider || m.job == (u8)Job::Officer || m.job == (u8)Job::Tech) return false;
     switch (m.doing) { case Do::Carry: case Do::Flee: case Do::GiveUp: case Do::Held: case Do::Down: case Do::Sit: case Do::Mend: case Do::Ride: return false; case Do::Errand: return !(b.task == Task::Wake || b.task == Task::Bind) && W.alarm >= Alarm::Hunt; case Do::Call: return drawn() || W.time - b.calledAt > 2.5; case Do::Retreat: return W.time - b.dSince > 9; case Do::Look: return !(W.alarm >= Alarm::Look && W.time < b.lookTill); default: return !m.phone; }
 }
 void part(Man& m, Duty d, Do doing, V3 at, V3 face, const char* key = nullptr) { // gives him his part; the same part again only moves the place
@@ -84,7 +84,7 @@ V3 screenAt(V3 T, u32 i) { V3 g = goalAt(P.goal), to = flat(T - g), u = norm(to,
 
 // ---- he is in somebody's eyes
 void take(V3 T) { // no weapon seen, nobody hurt: two take his arm, two stand on his way out, one comes round
-    Man* c[24]; u32 n = 0; for (auto& m : crew()) if (can(m) && m.knows >= Alarm::Hunt && dist(m.p, T) < 260 && !(W.time < brainOf(m).spentTill)) c[n++] = &m; std::sort(c, c + n, [&](Man* a, Man* b) { f32 x = dist2(a->p, T), y = dist2(b->p, T); return x < y || (x == y && a < b); });
+    Man* c[40]; u32 n = 0; for (auto& m : crew()) if (can(m) && m.knows >= Alarm::Hunt && dist(m.p, T) < 260 && !(W.time < brainOf(m).spentTill)) c[n++] = &m; std::sort(c, c + n, [&](Man* a, Man* b) { f32 x = dist2(a->p, T), y = dist2(b->p, T); return x < y || (x == y && a < b); });
     for (u32 i = 0; i < n; i++) { auto& m = *c[i]; auto& b = brainOf(m); if (W.time - b.roleAt < 6 && m.doing >= Do::Hold && m.doing <= Do::Take) continue; b.duty = Duty::None; if (i < 2) setRole(m, b, Do::Take, i == 0 ? "take" : nullptr); else if (i < 4) setRole(m, b, Do::Cork, i == 2 ? "cork" : nullptr); else setRole(m, b, Do::Go, i == 4 ? "go" : nullptr); }
 }
 void fight(V3 T) {
@@ -103,7 +103,7 @@ void fight(V3 T) {
     for (u32 i = 0; i < cork; i++) { V3 at = standAt(T + norm(off + V3{-off.z, 0, off.x} * (i ? -.7f : .25f)) * 42.f, .4f); Man* has = nullptr; for (auto& m : crew()) if (can(m) && brainOf(m).duty == Duty::Cork && brainOf(m).slot == (i8)i) has = &m; if (!has) { has = nearest(at, awayOff ? 150.f : 340.f, without); if (!has) break; brainOf(*has).slot = (i8)i; } if (brainOf(*has).duty != Duty::Cork || dist(flat(brainOf(*has).dAt), flat(at)) > 24) part(*has, Duty::Cork, Do::Cork, at, T, i ? nullptr : "cork"); else brainOf(*has).dFace = T; }
     for (auto& m : crew()) if (can(m) && brainOf(m).duty == Duty::None && reaches(m)) { if (P.goal != NoGoal && P.goal < ToOut && holds(Duty::Guard) < 1) { V3 at = standAt(goalAt(P.goal) + V3{4, 0, 3}, .4f); part(m, Duty::Guard, Do::Post, at, T); } else if (!awayOff || dist(m.p, T) < 150) part(m, Duty::Base, Do::Hold, T, T); }
     for (auto& m : crew()) { auto& b = brainOf(m); if (can(m) && b.duty >= Duty::Base && b.duty <= Duty::Flank) b.dAt = T; }
-    if (P.ringAt < 0) { f32 a[24]; u32 c = 0; for (auto& m : crew()) if (fit(m) && !m.inside && dist(m.p, T) < 90) a[c++] = bearing(T, m.p); if (c >= 3) { std::sort(a, a + c); f32 gap = a[0] + TAU - a[c - 1]; for (u32 i = 1; i < c; i++) gap = std::max(gap, a[i] - a[i - 1]); if (gap < PI * 1.05f) { P.ringAt = W.time; LOG("hunt: he is surrounded %.0f s after he was first seen (%u men, widest gap %.0f degrees)", P.ringAt - P.first, c, gap * 180 / PI); } } }
+    if (P.ringAt < 0) { f32 a[40]; u32 c = 0; for (auto& m : crew()) if (fit(m) && !m.inside && dist(m.p, T) < 90) a[c++] = bearing(T, m.p); if (c >= 3) { std::sort(a, a + c); f32 gap = a[0] + TAU - a[c - 1]; for (u32 i = 1; i < c; i++) gap = std::max(gap, a[i] - a[i - 1]); if (gap < PI * 1.05f) { P.ringAt = W.time; LOG("hunt: he is surrounded %.0f s after he was first seen (%u men, widest gap %.0f degrees)", P.ringAt - P.first, c, gap * 180 / PI); } } }
 }
 
 // ---- lost: posts round the place, then through it

@@ -1,0 +1,3 @@
+| models/you/palm-bare (his own hands) | LibHand, the hand model and its photographed skin: turned, scaled, forearm made longer, new joints, new layout, evened light, nails, veins and creases added | Marin Saric | https://github.com/libhand/libhand | CC BY 3.0 |
+| models/you/palm-bare (fine relief) | Height picture of the skin, from Vitruvian, laid over the hand | Sean Buckley, after Antonia Polygon by Olaf Delgado-Friedrichs | https://github.com/Upliner/CharMorph-vitruvian | CC0 |
+| models/you/palm-wool, palm-leather, palm-tac, palm-thin | Gloves sewn over that hand (tools/hands/gloves.py) | the shape after LibHand by Marin Saric, all the rest our own work | https://github.com/libhand/libhand | CC BY 3.0 |

@@ -15,7 +15,8 @@ float3 strand(float3 n) { float3 t = float3(0, -1, 0) + n * n.y; t.x += 1e-3; re
 float3 lightPeople(Lit s, float3 L, float3 e, float shade) {
     float nl0 = dot(s.n, L), nl = saturate(nl0), lv = dot(L, s.v); float3 r = 0, h = normalize(L + s.v); float nh = saturate(dot(s.n, h)), vh = saturate(dot(s.v, h));
     if (s.thru > P_SKIN) {
-        float3 w = float3(.14, .06, .035); r = s.diff * saturate((nl0 + w) / ((1 + w) * (1 + w))) / PI; float thin = saturate((s.thru - .8) / .2); r += s.diff * float3(.85, .16, .05) * (thin * saturate(.25 - nl0) * (.5 + .5 * sq(saturate(-lv))) / PI);
+        float3 w = float3(.14, .06, .035) * (1 + 1.1 * saturate((s.thru - .8) * 5));   // a finger is narrow: light runs round it further than round a cheek
+         r = s.diff * saturate((nl0 + w) / ((1 + w) * (1 + w))) / PI; float thin = saturate((s.thru - .8) / .2); r += s.diff * float3(.85, .16, .05) * (thin * saturate(.25 - nl0) * (.5 + .5 * sq(saturate(-lv))) / PI);
         if (nl > 0) { float b = s.a * .42; r += fres(s.f0, vh) * (nl * (.78 * ggx(s.a2, nh) * visSmith(s.a, nl, s.nv) + .22 * ggx(b * b, nh) * visSmith(b, nl, s.nv))); }
     } else if (s.thru > P_HAIR) {
         float3 t = strand(s.n); float sl = dot(t, L), sv = dot(t, s.v), x = sl + sv, front = saturate(nl0 + .35) / 1.35, cp = saturate(.5 + .5 * dot(normalize(L - t * sl + 1e-4), normalize(s.v - t * sv + 1e-4)));

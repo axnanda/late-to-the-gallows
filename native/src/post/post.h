@@ -8,6 +8,7 @@ struct Look {
     f32 shock = 0;                 // a blast's pressure, 0..1; fades by itself
     f32 water = 0;                 // eyes under water 0..1
     f32 drops = 0;                 // water on glasses or lens 0..1
+    f32 mud = 0;                   // spots of mud on the lens of the body camera 0..1 (fx::splat)
     f32 focus = 0;                 // metres; > 0: near things in front of it get soft (aiming). 0: worked out from player::me().aiming
     f32 nearSoft = 1;              // 0 = never
     f32 aperture = 0;              // photo mode: f-number of a lens on a 24 mm high film; > 0: also what lies behind focus gets soft. 0 = the eye

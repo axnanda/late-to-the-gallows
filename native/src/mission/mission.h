@@ -27,7 +27,7 @@ struct State { Phase phase = Phase::Van; u32 legs = 0 /* broken */; Id driveCase
 const State& now();
 enum Habit : u32 { Lies = 1, HeatTricks = 2, FarShots = 4, QuietHands = 8, Wheels = 16 };
 struct Rules { f32 call; u32 riders, pictures, men, hold10 /* x10 */; f32 blows; u32 mayHit; bool arc, line, saveAll; }; const Rules& rules();   // the difficulty table: never their senses
-struct Place { std::string key, name; V3 at; f32 r; bool found; u32 color; }; const std::vector<Place>& places(); const Place* place(std::string_view key);
+struct Place { std::string key, name; V3 at; f32 r; bool found; u32 color; }; const std::vector<Place>& places(); const Place* place(std::string_view key); void placeAdd(const char* key, const char* name, V3 at, f32 r) /* one more for the map, not found yet: in start() of whoever knows it */; void placeFound(std::string_view key);
 struct Way { std::string key, name; f32 minutes; std::string hides, pass, watched; std::vector<V3> line; V2 van{} /* the van waits here already; 0, 0 = he starts at the summit and walks or drives all the way */; bool near_() const { return van.x != 0; } }; const std::vector<Way>& ways() /* two places near the farm where the van can wait, and six ways from the summit: pencil lines for the map and the bots */; const Way* way(std::string_view key); const std::vector<V3>& exits();
 Weather evening() /* what the sky of tonight wants to be now: whoever changes the weather for a while goes back to this */; void flicker(f32 seconds) /* a branch lies on the wires: lamps, cameras and gate are dark for so long, and no leg is broken by it */;
 const char* forecast();                                                // one line for the van: "Rain at seven."
@@ -38,6 +38,7 @@ struct Slot { std::string file, why; f32 hour = 0; u32 night = 0, legs = 0; f64 
 const char* text(std::string_view key);                                // the sentences of this part (van radio, horns): key -> text, "" = not mine
 void keep(std::vector<u8> bytes, const char* why) /* game.cpp: a save is ready */; void start(); void step(); void show(f32 part); void save(Out&); void load(In&); f64 loadedAt() /* W.time at which this evening was taken out of a save, -1 = begun here */; void leaveVan(); void park() /* the van and he stand where the chosen way in begins: while the board is open, so that the wood round them is there when he steps out */; const char* how() /* the same, how it is done: for the map, where there is time to read; "" = nothing to add */; bool goal(V3& at) /* where the line "what now" points; false: nowhere in particular */; void restart(bool nextNight);
 void order(std::string_view key, f32 want);                              // WARDEN's order reaches a thing of mine: "shutter" 0 shut .. 1 up (true ones and yours)
+void foundKey();                                                         // the officer's second key was found somewhere else (yard.cpp)
 void act(const player::Offer& o);                                      // what X does at a pole, a generator, a rack: also for bots and tests
 bool offering(u32 code, player::Offer& o);                              // did mission/ offer this in its last step?
 }

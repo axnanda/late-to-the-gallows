@@ -2,12 +2,14 @@
 #include "../anim/people.h"
 #include "../cars/cars.h"
 #include "../farm/farm.h"
+#include "../farm/extra.h"
 #include "../forest/forest.h"
 #include "../guns/guns.h"
 #include "../hack/hack.h"
 #include "../land/land.h"
 #include "../matter/matter.h"
 #include "../mission/mission.h"
+#include "../mission/yard.h"
 #include "../mind/mind.h"
 #include "../phys/phys.h"
 #include "../photo/photo.h"
@@ -64,7 +66,7 @@ void frame(const Input& real, f64 dt) {
         if (!in.focused && game::running() && !bot::wanted() && ui::screen() == ui::Screen::None) ui::open(ui::Screen::Pause);   // back from the console's own menu, or from sleep
         { static f32 both; static bool done; both = (in.pad.buttons & (PadL3 | PadR3)) == (PadL3 | PadR3) ? both + (f32)dt : 0; if (both == 0) done = false; if (both > 1.5f && !done) { done = true; auto& o = render::options(); o.showTimes = !o.showTimes; } } /* both sticks pressed for a second and a half: the times on the screen */ if (game::running()) posed(in); pages(); bool still = photo::step(in, dt); ui::step(still ? Input{} : in, dt); pace.steps(dt * (game::running() ? guns::pace() : 1.f), [&] { if (game::running() && !still && (bot::wanted() || !ui::blocks())) { auto& o = ui::settings(); auto& mine = ui::rest(in); game::readControls(mine, 1.f / 60, 3.f * o.padSpeed, .0022f * o.mouseSpeed, o.invert); if (bot::wanted()) bot::steer(); game::step(mine); if (bot::wanted()) bot::after(); } else if (game::hill() && ui::blocks()) game::hillStep(); });
         { static int ahead = int(60 * atof(plat::option("ahead", "0").c_str())); if (game::running()) for (; ahead > 0; ahead--) game::step({}); }   // --ahead=SECONDS: so much is played at once before the first picture (what machines do takes a while, a picture here a second)
-        static const bool shows = plat::option("shows") != ""; /* --nogpu --shows=1: without pictures too, so that the checkers see this half */ if (game::running() && (!blind() || shows)) { f32 part = pace.part(); phys::show(part); farm::show(part); cars::show(part); mission::show(part); matter::show(part); robots::show(part); wild::show(part); mind::show(part); guns::show(part); people::show(part); player::show(part); hack::show(part); photo::show(); picturesOf(); } else if (game::hill() && !blind()) { f32 part = pace.part(); farm::show(part); cars::show(part); matter::show(part); ui::hillCamera(); }
+        static const bool shows = plat::option("shows") != ""; /* --nogpu --shows=1: without pictures too, so that the checkers see this half */ if (game::running() && (!blind() || shows)) { f32 part = pace.part(); phys::show(part); farm::show(part); farm::propsShow(part); cars::show(part); mission::show(part); yard::show(part); matter::show(part); robots::show(part); wild::show(part); mind::show(part); guns::show(part); people::show(part); player::show(part); hack::show(part); photo::show(); picturesOf(); } else if (game::hill() && !blind()) { f32 part = pace.part(); farm::show(part); farm::propsShow(part); cars::show(part); matter::show(part); ui::hillCamera(); }
     }
     if (loaded && game::running()) sheet::show(); if (loaded && monkey::on()) monkey::after();
     static f64 played; static const std::string hidden = plat::option("unseen"); bool unseen = false; if (loaded && !hidden.empty()) { played += dt; for (const char* c = hidden.c_str(); *c;) { f32 a, b; if (sscanf(c, "%f-%f", &a, &b) == 2) unseen |= played >= a && played < b; while (*c && *c != ',') c++; if (*c) c++; } }   // --unseen=0-6,7-12: these seconds of a --script are played without drawing them (a picture takes a second here); then pictures of what a pad has done

@@ -19,7 +19,7 @@ void cull(gpu::Cmd& c, const View& v, const Shots& s, const ShadowView* shadows,
 void gbuffer(gpu::Cmd& c, const View& v); void shadow(gpu::Cmd& c, const View& v, const ShadowView& sv); void glass(gpu::Cmd& c, const View& v, Shots& s);
 void debug(gpu::Cmd& c, const View& v, gpu::Tex to, gpu::Tex depth = {});
 // Lamps: the brightest for this eye first, at most 256, flashes included. The same rows lie on the chip in buffer tabA.z, 64 bytes each (shaders/lamps.hlsli reads them). shadowSlot is for FRAME: write it with setShadow before prepare() if a lamp got a map.
-struct LampRow { V3 p; f32 range; V3 color /* candela */; f32 radius; V3 dir; f32 cosOut; f32 cosIn; u32 shadowSlot /* NONE = none */; f32 fog; u32 id /* draw::Lamp.id, 0 for a flash */; };
+struct LampRow { V3 p; f32 range; V3 color /* candela */; f32 radius; V3 dir; f32 cosOut; f32 cosIn; u32 shadowSlot /* bits 0 to 7: 255 = none; 8, 9: shape; 10: hangs under the ground */; f32 fog; u32 id /* draw::Lamp.id, 0 for a flash */; };
 void testScene(const View& v);                                       // --scenetest=N or model/<name>
 std::span<const LampRow> lamps(); void setShadow(u32 lampId, u32 slot); bool wantsShadow(u32 lampId);
 u32 rowsChanged();                                                     // how many Still things came, went or changed since the last call: the cached sun maps must be drawn again

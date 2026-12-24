@@ -64,6 +64,6 @@ void makeSpecs() {
     // what the machines and the men of the farm carry
     size_t like = 0; for (size_t i = 0; i < specs.size(); i++) if (specs[i].key == "m4") like = i;
     Spec s = specs[like]; s.id = (u32)specs.size(); s.key = "machine"; s.name = "Sentry gun"; s.note = "It has no hands, but a person's finger is on it."; s.sound = "machine"; s.model = ""; s.speed = 860; s.drag = .00105f; s.gram = 9.5f; s.bore = 7.8f; s.loud = 900; s.muzzle = 0; s.muzzles = 1; s.flash = .6f; s.zero = 0; s.mag = 200; s.rpm = 600; s.spread = .004f; s.load = {trace}; s.loads = 1; s.place = 9; s.recoil = 0; s.civil = 0; s.pen = .5f * s.gram * .001f * s.speed * s.speed / costOf(phys::Mat::Wood, s.bore, 0); specs.push_back(s);
-    s = specs[like]; s.id = (u32)specs.size(); s.key = "guard"; s.name = "Guard's carbine"; s.note = "Issued, oiled and hardly ever fired."; s.sound = "smart"; s.model = "gun/m4"; s.loud = 700; s.muzzle = 0; s.muzzles = 1; s.flash = .62f; s.spread = .0022f; s.load = {ball}; s.loads = 1; s.place = 9; specs.push_back(s);
+    s = specs[like]; s.id = (u32)specs.size(); s.key = "guard"; s.name = "Guard's carbine"; s.note = "Issued, oiled and hardly ever fired."; s.sound = "smart"; s.model = "gun/m4"; s.loud = 700; s.muzzle = 0; s.muzzles = 1; s.flash = .62f; s.spread = .0022f; s.load = {trace}; s.loads = 1; s.place = 9; specs.push_back(s);
 }
 }

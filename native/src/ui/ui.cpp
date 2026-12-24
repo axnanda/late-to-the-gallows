@@ -81,7 +81,7 @@ static void pressed(Input& in) {
 }
 static U2 outSize() { if (gpu::device()) return gpu::screen(); static const U2 o = [] { U2 u{1920, 1080}; sscanf(plat::option("size").c_str(), "%ux%u", &u.x, &u.y); return u; }(); return o; }
 // The clock jumps (they had him, and it is half an hour later): the light in a closed room is new only after some pictures and hung there as brown haze until then. His eyes open once it is there.
-static void eyelids(f32 dt) { static f32 hour = -1, left; static u32 seed; if (seed == W.seed && hour >= 0 && W.time > 1 && std::abs(W.hour - hour) > .1f) left = 1.5f; seed = W.seed; hour = W.hour; if (left <= 0) return; left -= std::min(dt, .05f); rect(full(), {.008f, .008f, .008f, smooth(0, 1.05f, left)}); }
+static void eyelids(f32 dt) { static const bool pictures = !plat::option("places").empty(); if (pictures) return; /* there every picture has its own hour: all of them were black */ static f32 hour = -1, left; static u32 seed; if (seed == W.seed && hour >= 0 && W.time > 1 && std::abs(W.hour - hour) > .1f) left = 1.5f; seed = W.seed; hour = W.hour; if (left <= 0) return; left -= std::min(dt, .05f); rect(full(), {.008f, .008f, .008f, smooth(0, 1.05f, left)}); }
 void step(const Input& real, f64 dt) {
     Input in = real; pressed(in);
     if (!haveSettings) readSettings(); clock_ += dt; padSigns = in.padLast; begin(outSize()); drawn = now; started = true; if (keepAt > 0 && clk::now() > keepAt) { keepAt = 0; Kept k{MAGIC, (u32)sizeof(Settings), S}; writeFile(plat::info().write + "settings.bin", {(const u8*)&k, sizeof k}); }

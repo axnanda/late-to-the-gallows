@@ -663,3 +663,6 @@ Pictures put together by tools/export/surfaces.py (cut into boards, colours brou
 | green_metal_rust | Green Metal Rust | Rob Tuytel | https://polyhaven.com/a/green_metal_rust | CC0 1.0 |
 | plastered_wall | Plastered Wall | Amal Kumar | https://polyhaven.com/a/plastered_wall | CC0 1.0 |
 | clean_asphalt | Clean Asphalt | Dimitrios Savva | https://polyhaven.com/a/clean_asphalt | CC0 1.0 |
+
+## Furniture of the compound (model/prop/*, yard.pack)
+Poly Haven, all CC0: televisions, radios, stoves, sofas, benches, crates, tool chests, a drill press, a compressor, a crane and fifty more; every one with its maker in docs/CREDITS.md.

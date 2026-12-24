@@ -17,6 +17,7 @@ struct Unit {
     f32 hp[9] = {}; body::Step steps[4]; u8 nSteps = 0; f32 thud = 0; f32 carry = 0; V3 lastV; u8 spot = 0; f32 act = 0; bool pinned = false, parks = false; V3 park /* its own place to wait at without a link */; f32 tick = 0, sideT = 0, wayT = 0; V3 lastP;
     u8 rounds = 0, spare = 0; f32 reloadT = 0, kick = 0, tellT = 0, holdT = 0 /* stands still to fire */, quietT = 99 /* s since its last shot */; bool dry = false /* nothing left: to the rack */;      // arms.cpp
     V3 post; f32 postK = -9, postT = 0, bear = 0 /* from which side it comes: seen from him */, ring = 24, narrowT = 0; bool posted = false, sector = false;                                                 // wits.cpp
+    body::Ctl swap; f32 swapT = 0 /* s: how it stood, seen from its place, when the near way of walking took over from the far one, or the other way */;
     u8 leap = 0 /* dog: 1 crouches, 2 in the air */; f32 leapT = 0, hop = 0, hopV = 0; V3 leapV;
     u8 stage = 0, tries = 0; f32 pt = 0, air = 0 /* s since it left the rack */, blinkT = 0, closest = 1e9f; V3 aim; bool blast_ = false, blocked = false;                                                // hornet.cpp
 };
@@ -27,7 +28,7 @@ struct Field { V3 last, lastV; f64 lastAt = -1e9, ringAt = 0; f32 ring = 24, hot
 struct Senses { f32 (*sees)(Id, V3, V3, const mind::Sense&); f32 (*hears)(V3, f32, V3&); f32 (*guess)(V3&); }; extern Senses senses;   // tests put their own here
 inline u32 at(Id i) { u32 k = indexOf(i); Kind q = kindOf(i); return (q == Kind::Robot || q == Kind::Drone) && k >= 1 && k <= ms.size() && ms[k - 1].id == i ? k - 1 : NONE; }
 f32 groundAt(f32 x, f32 z, f32 y); void setFloor(f32 y); void layLoops(Rng& r, std::vector<u8>& role);
-void moveOne(u32 i, f32 dt); void showReset();
+void nearer(u32 i, bool near_) /* from the far way of walking to the near one, or back, without a jump */; body::Ctl seenAs(u32 i, f32 part) /* as it is drawn, part 0..1 between two steps */; void moveOne(u32 i, f32 dt); void showReset();
 // robots.cpp, for the files beside it
 f32 yawTo(V3 a, V3 b); V3 fwd(f32 yaw); V3 right(f32 yaw); V3 onGround(V3 p); void does(u32 i, Does d); void go(u32 i, V3 p, f32 speed); void toLoop(u32 i); void out(u32 i, bool falls, V3 kick = {}); void lookAt(u32 i, V3 p); void travel(u32 i, f32 dt); void tell(u32 i, mind::Says s, V3 p, f32 radius, f32 sure, Id about = {}); void leaveBay(u32 i); f32 brisk(u32 i); f32 slowOf(u32 i) /* how long the one at the sticks takes to pull */; V3 himVel(); f32 himFast(); V3 himAgo(f32 s); bool mastUp(); bool fired() /* he has fired, hurt or burned: for this evening */; bool resting() /* he was just hit, or is getting up: nobody fires */;
 enum { Jump, Clear, Contact, Thrown, LostIt, Warn, Busy, Bored, Tired, Panic, Missed }; void says(u32 i, u32 what);

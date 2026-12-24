@@ -51,4 +51,12 @@ Looking at all this without the wood: `tests/sky_shots.cpp` (LF_SKY=folder, LF_S
 
 Order: the light grid runs at the start of `sky::haze` (after the sun maps, which its bounce asks). Lit cells: a solid cell sends back the colour the eye saw on it (paint), lit by sun map, sky and the grid of before. The near part is counted fully the first time and filled fast when the box has moved more than 40 m.
 
-Dust: air that the light grid calls closed (seen sky under .6 of the open) is thicker: 8 per km more in rooms to about 40 m, 1 per km under crowns, a fifth of it in rain. That makes the beams between boards and trunks; fields and roads stay clear. No extra reads (the grid was read there before).
+Dust: air that the light grid calls closed (seen sky under .6 of the open) is thicker: 13 per km more in rooms to about 40 m, up to 2 per km under crowns while the sun stands low, a fifth of it in rain. That makes the beams between boards and trunks; fields and roads stay clear. No extra reads (the grid was read there before).
+
+Lamps in the haze: beams are cut by the shadow maps of the lamps (`lampLit`). A torch or a headlight is scattered by at least 2.2 per km near the eye, others by the air as it is; the air of rooms farther than 18 m gets no lamp light, because a cell there is as thick as the house and the light stood as fog before the wall.
+
+Motes (`sky_motes.*`, drawn in `sky::apply`): up to 6000 grains in a box of 9 to 12 m that goes with the eye, each at its own place in the world. A grain is drawn only where the light grid says room or wood, and is as bright as the sun map and the nearest 24 lamps make it. No table of its own, no memory.
+
+Where the bounce comes from: beside its colour the near grid keeps the mean direction of the light that came back (`tFrom`, 64 x 16 x 64 x 8 bytes, two copies = 1 MB). `bounceTo(o, n)` gives a side more or less of it: a lit floor lights the ceiling, a bright door the near side of a post.
+
+Under the ground: cells of earth are solid, the boxes of `farm::Room` that lie more than 1 m under the land are cut out of them (`carve`). In there no light of the sky counts but what comes in through a shaft inside the near box.

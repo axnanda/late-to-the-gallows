@@ -11,7 +11,7 @@
 #include "../../shaders/sky_info.h"
 namespace sky {
 using namespace gpu;
-static bool made, fine; static Pso pView, pHaze, pSum, pApply, pCloud, pStars; static Buf stars; static u32 starCount; static Tex tDome[3], tNoise, tIce, tDeck; static Tex tView, tThrough, tMany, tCover, tLow, tHaze[2], tSum; static Buf info; static u32 hazeAt; static bool hazeFresh = true, lowSent; static SkyInfo I; static U4 hazeN{160, 90, 64, 0};
+static bool made, fine; static Pso pView, pHaze, pSum, pApply, pCloud, pStars, pMotes; static Buf stars; static u32 starCount; static Tex tDome[3], tNoise, tIce, tDeck; static Tex tView, tThrough, tMany, tCover, tLow, tHaze[2], tSum; static Buf info; static u32 hazeAt; static bool hazeFresh = true, lowSent; static SkyInfo I; static U4 hazeN{160, 90, 64, 0};
 constexpr f32 Z0 = .8f, Z1 = 240;
 constexpr f32 NIGHT_SKY = .12f;                                         // by moonlight the sky is as bright against the ground as at noon, and shown so a night is a day with a filter. Nobody sees it so: the picture of the sky (not the light it gives) is made darker
 // the folded sky: two finished pictures that are shown, one in the making
@@ -32,7 +32,7 @@ void startDraw() {
     made = true; pView = pso("sky_view.cs"); pHaze = pso("sky_haze.cs"); pSum = pso("sky_hazesum.cs"); pCloud = pso("sky_cloud.cs"); gridStart(); if (auto o = plat::option("skysize"); !o.empty()) side = std::max(64u, u32(atoi(o.c_str())) & ~31u); else if (caps().waveMax < 32) side = 384; if (caps().waveMax < 32 && plat::option("grid") != "full") hazeN = {80, 45, 32, 0};   // drawn by a processor: smaller
     for (auto& t : tDome) t = make({side, side, 1, 1, Fmt::RGBA16f, Write, {}, "clouds"}); tNoise = make({64, 64, 64, 1, Fmt::RG8, Volume, {}, "cloud noise"}); fill(tNoise, cloudNoise());
     GfxDesc g; g.vs = "full.vs"; g.ps = "sky_apply.ps"; g.rt[0] = Fmt::RGBA16f; g.depth = Cmp::Off; g.depthWrite = false; g.cull = Cull::None; g.blend[0] = Blend::Premul; g.mask = 7 /* a belongs to the upscaler */; g.name = "sky"; pApply = pso(g);
-    GfxDesc h; h.vs = "sky_stars.vs"; h.ps = "sky_stars.ps"; h.rt[0] = Fmt::RGBA16f; h.ds = Fmt::D32; h.depthWrite = false; h.cull = Cull::None; h.blend[0] = Blend::Add; h.mask = 7; h.name = "stars"; pStars = pso(h);
+    GfxDesc h; h.vs = "sky_stars.vs"; h.ps = "sky_stars.ps"; h.rt[0] = Fmt::RGBA16f; h.ds = Fmt::D32; h.depthWrite = false; h.cull = Cull::None; h.blend[0] = Blend::Add; h.mask = 7; h.name = "stars"; pStars = pso(h); h.vs = "sky_motes.vs"; h.ps = "sky_motes.ps"; h.name = "dust in the light"; pMotes = pso(h);
     std::vector<V4> st; Rng r(77); auto put = [&](f32 ra, f32 de, f32 mag, f32 warm) { st.push_back({std::cos(de) * std::cos(ra), std::cos(de) * std::sin(ra), std::sin(de), std::floor(1000 * std::pow(10.f, -.4f * mag)) + clampf(warm, 0, .99f)}); };
     for (size_t i = 0; i < std::size(STARS); i += 4) put(STARS[i] * PI / 12, STARS[i + 1] * PI / 180, STARS[i + 2], STARS[i + 3]);
     V3 pole{std::cos(27.13f * PI / 180) * std::cos(12.857f * PI / 12), std::cos(27.13f * PI / 180) * std::sin(12.857f * PI / 12), std::sin(27.13f * PI / 180)}; for (int n = 0; n < 4200;) { f32 z = r.range(-1, 1), a = r.f() * TAU, c = std::sqrt(1 - z * z), b = std::abs(dot(V3{c * std::cos(a), c * std::sin(a), z}, pole)); if (r.f() > .22f + .78f * std::exp(-b * b * 14)) continue; put(a, std::asin(z), 6.3f - 2.8f * std::pow(r.f(), 3.2f), r.f() * .7f); n++; }   // the faint ones: as many as there are, thicker along the Milky Way
@@ -76,6 +76,8 @@ void haze(Cmd& c, const View& v, Shots&) {
 }
 void apply(Cmd& c, const View& v, Shots& s) {
     c.read({s.depth}); c.targets({s.hdr}); c.viewport(0, 0, f32(v.size.x), f32(v.size.y)); c.scissor(0, 0, (i32)v.size.x, (i32)v.size.y); c.frameVa(v.cb); { GPU_PASS(c, "sky full"); c.use(pApply); struct { u32 depth, sharp; } k{srv(s.depth), 1}; c.push(k); c.draw(3); }
+    // dust that floats in beams of sun and lamps: more of it with Ultra, none when the chip is short of time
+    if (u32 grains = render::options().fine < 1 ? 0u : caps().waveMax < 32 ? 2500u : render::options().fog > 2 || fine ? 6000u : 3000u) { c.targets({s.hdr}, s.depth, 0, true); c.viewport(0, 0, f32(v.size.x), f32(v.size.y)); c.scissor(0, 0, (i32)v.size.x, (i32)v.size.y); GPU_PASS(c, "dust in the light"); c.use(pMotes); struct { u32 seed; f32 wide; } k{4711, fine ? 6.f : 4.5f}; c.push(k); c.draw(6, grains); }
     bool night = S.b.sun.y < -.05f && W.weather.cloud < .97f; u32 lamps = S.b.sun.y < .10f ? (u32)std::min<size_t>(scene::lamps().size(), 256) : 0; if (!night && !lamps) return;
     c.read({stars}); c.targets({s.hdr}, s.depth, 0, true); c.viewport(0, 0, f32(v.size.x), f32(v.size.y)); c.scissor(0, 0, (i32)v.size.x, (i32)v.size.y); c.use(pStars); struct { u32 stars, lamps; } q{srv(stars), 0}; if (night) { GPU_PASS(c, "stars"); c.push(q); c.draw(6, starCount); }
     if (lamps) { GPU_PASS(c, "lamps far"); q.lamps = 1; c.push(q); c.draw(6, lamps); }                // every lamp in sight is a point of light with a glow round it, however far: from the hill one sees where they sit

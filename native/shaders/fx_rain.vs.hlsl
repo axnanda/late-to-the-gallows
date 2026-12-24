@@ -10,5 +10,6 @@
     if (fineness() < 2) al *= (n >> 3 & 1) ? 0 : 1.5; if (al <= .001) { o.pos = float4(0, 0, -1, 1); o.uv = q; o.c = 0; return o; }
     [loop] for (uint k = 0; k < 12; k++) { float4 a = fxRoofs[k * 2], b = fxRoofs[k * 2 + 1]; float2 d = p.xz - a.xy, l = float2(a.z * d.x - a.w * d.y, a.w * d.x + a.z * d.y); if (abs(l.x) < b.x + .05 && abs(l.y) < b.y + .05 && p.y < b.z && p.y > b.w - 1) al = 0; }   // dry under a roof
     sky *= lerp(.18, .62, skyThrough(p, float3(0, 1, 0)));                // a drop is as bright as what stands behind and above it: dull under trees
+    { float3 d0 = normalize(p - eye.xyz), e = 0; [loop] for (uint sp = 0; sp < fxN.x; sp++) { float3 Ls; float3 es = spotAt(sp, p, Ls); e += es * (.10 + 1.6 * pow(saturate(dot(d0, Ls)), 6)); } sky += e * light.x * .55; al = max(al, min(al * 3, al * (1 + lum(e) * light.x))); }   // rain in the beam of a lamp shines, most of all against it
     o.pos = mul(viewProj, float4(p + X * q.x + Y * q.y, 1)); if (al <= .001) o.pos = float4(0, 0, -1, 1); o.uv = q; o.c = float4(sky, max(al, .002)); return o;
 }

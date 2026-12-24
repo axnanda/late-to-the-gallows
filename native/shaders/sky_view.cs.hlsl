@@ -11,7 +11,10 @@ cbuffer K : register(b0) { uint to; };
         if (day) { float mu = dot(p, s.sunDir.xyz) / q; S += s.sunOut.rgb * ((sr * pr0 + sm * pm0) * through(s.tab.x, q, mu) + (sr + sm) * manyAt(s.tab.y, q, mu)); }
         if (moon) { float mu = dot(p, s.moonDir.xyz) / q; S += s.moonOut.rgb * ((sr * pr1 + sm * pm1) * through(s.tab.x, q, mu) + (sr + sm) * manyAt(s.tab.y, q, mu)); }
         float3 st = exp(-e * dt); L += T * S * (1 - st) / e; T *= st; }
-    L = trueColor(L) + float3(.00025, .0003, .00042); if (ground) L += T * skyDown.rgb;
+    L = trueColor(L) + float3(.00025, .0003, .00042); if (light.w > 0 && !ground) {   // towns behind the hills after dark: one larger to the south east, two small ones; warm, low, they fade within some twenty degrees
+        float up = max(d.y, 0), low = exp(-up * 7.5) * .7 + exp(-up * 26) * .6; float3 q = float3(cos(az - 2.45), cos(az + 1.9), cos(az - .55)); float3 w = float3(pow(saturate(q.x * .5 + .5), 7), pow(saturate(q.y * .5 + .5), 22) * .5, pow(saturate(q.z * .5 + .5), 30) * .35);
+        L += float3(.0052, .0036, .0021) * (dot(w, 1) * low * light.w * (1 + 2 * s.cloud.x)); }
+    if (ground) L += T * skyDown.rgb;
     { float lid = saturate((s.cloud.x - .78) * 5); L = lerp(L, s.cloudLit.rgb * (ground ? .35 : .9 + .25 * d.y), lid * .94); }   // under a closed lid of rain nobody sees the clear sky, not over the horizon either: there stood an orange strip at four in the afternoon
     W2[to][id.xy] = float4(min(L * light.x, 60000), 1);
 }

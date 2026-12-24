@@ -9,7 +9,7 @@
 #pragma once
 #include "../game/game.h"
 #include "../phys/phys.h"
-struct NearMiss { Id by, to; V3 at; f32 dist; bool crack /* faster than sound */; u32 gun; };
+struct NearMiss { Id by, to; V3 at; f32 dist; bool crack /* faster than sound */; u32 gun; V3 dir /* its way */; };
 struct Flash { Id by; V3 at; f32 strength /* 1 = a flash can */; };
 namespace guns {
 enum class Feed : u8 { None, Mag, Each, Clip, Break, Crank, Belt }; enum class Cycle : u8 { Self, Bolt, Lever, Pump }; enum class Tool : u8 { None, Jam, Flame, Saw, Torch, Swing };

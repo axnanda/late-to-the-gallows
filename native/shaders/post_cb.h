@@ -25,6 +25,7 @@ cbuffer PostCB : register(b2) {
     float4 body;           // x pale (blood lost), y out of breath, z dazed, w pain
     float4 body2;          // x lids closed 0..1, y pulse 0..1 now, z cold, w pressure wave
     float4 wet;            // x drops on the glass, y their clock, z under water, w dirt on the lens
+    float4 dirt;           // x mud on the lens of the body camera 0..1, yzw spare
     float4 scope;          // xy middle (uv), z radius (parts of the height), w softness of its edge; z = 0: the whole picture
     float4 sight;          // x night tube 0..1, y heat 0..1, z heat palette: 0 white hot, 1 black hot, w lines of the sensor
     float4 glass;          // x the eye is at a telescope 0..1, y 0 glass, 1 small screen, 2 heat, zw how far the eye is off its middle

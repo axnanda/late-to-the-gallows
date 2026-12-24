@@ -7,7 +7,7 @@
     }
     if (o.swap != ~0u) { ByteAddressBuffer s = BB[dSwaps]; uint4 from = s.Load4(o.swap * 32), to = s.Load4(o.swap * 32 + 16); [unroll] for (int k = 0; k < 4; k++) if (from[k] == mat) { mat = to[k]; break; } }
     M34 now, prev; now.r = o.now; prev.r = o.prev; float3 s2 = now.r[0].xyz * now.r[0].xyz + now.r[1].xyz * now.r[1].xyz + now.r[2].xyz * now.r[2].xyz;   // squared size along each own axis
-    float3 w1 = mulP(now, a), w0 = mulP(prev, b); Pix q; q.pos = mul(vNow, float4(w1, 1)); q.nrm = float4(normalize(mulN(now, n / max(s2, 1e-12))), v.col.r); q.tan = float4(normalize(mulN(now, t)), v.t.w * (1 + fold)) /* the size of w: how much the joint bends here */; q.uv = float4(v.uv, v.col.g > .999 && v.col.b > .999 ? 0 : v.col.g, 1 - v.col.b); q.pale = v.col.a; q.local = a;
+    float3 w1 = mulP(now, a), w0 = mulP(prev, b); Pix q; q.pos = mul(vNow, float4(w1, 1)); q.nrm = float4(normalize(mulN(now, n / max(s2, 1e-12))), v.col.r); q.tan = float4(normalize(mulN(now, t)), v.t.w * (1 + fold)) /* the size of w: how much the joint bends here */; q.uv = float4(v.uv, v.col.g > .999 && v.col.b > .999 ? 0 : v.col.g, 1 - v.col.b); q.pale = v.col.a; q.local = (o.flags & OBJ_SKINNED) ? v.p : a /* dirt stays where it is on somebody who moves */;
     q.now = mul(vClean, float4(w1, 1)).xyw; q.prev = mul(vPrev, float4(w0, 1)).xyw; q.id = uint3(oi, mat, o.flags);
 #ifdef TORN
     q.rest = v.p; q.piece = p.piece;

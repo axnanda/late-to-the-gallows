@@ -18,7 +18,7 @@
 namespace ui {
 constexpr V2 MID{W_ / 2, H_ / 2}; constexpr f32 RING = 318;
 struct Eye { Id who; V3 at; f32 k = 0, shown = 0; char why = 'e'; f64 last = -9; }; static Eye eyes_[6];
-struct Pain { f32 yaw, t; }; static Pain pain[4]; static f32 hitShow, hitHard, gunShow, gunWas; static u32 magWas, spareWas, slotWas; static f64 whyAt = -99; static std::string whyLine, bodyLine; static f64 bodyAt = -99; static f32 bledWas; static std::string bodyWas;
+struct Pain { f32 yaw, t; bool hurt = true; }; static Pain pain[4]; static f32 hitShow, hitHard, gunShow, gunWas; static u32 magWas, spareWas, slotWas; static f64 whyAt = -99; static std::string whyLine, bodyLine; static f64 bodyAt = -99; static f32 bledWas; static std::string bodyWas;
 struct Voice { std::string who, text; V3 at; f64 from, until; bool head; }; static Voice voices[3]; static u32 voiceCount;
 static V4 meaning(V4 bad) { switch (set().colour) { case 1: return {.45f, .65f, .95f, 1}; case 2: return {.95f, .40f, .55f, 1}; default: return bad; } }   // the one colour that says danger, for eyes that mix red and green, or blue and yellow
 static f32 around(V3 at) { auto& m = player::me(); V3 d = at - m.p; return wrapAngle(std::atan2(-d.x, -d.z) - m.yaw); }                                       // 0 ahead, positive to the left
@@ -78,9 +78,12 @@ static void glass() { // a sight that thinks: distance, and where to hold so tha
     if (r.power > .02f && C.leftUse.down) { V3 pts[40]; Pose e = player::eyes(); V3 d = norm(rot(e.q, {0, 0, -1}) + V3{0, .16f, 0}); u32 n = guns::arc(e.p + rot(e.q, {-.18f, .02f, -.25f}), d * mix(7.f, 17.5f, r.power) + player::me().v * .7f, pts, 40); V2 a, b; bool have = false; for (u32 i = 0; i < n; i++) { bool ok = toScreen(pts[i], b); if (ok && have && i % 2) line(a, b, 2.4f, a_(INK, .55f * (1 - f32(i) / f32(n + 8)))); a = b; have = ok; } if (have) frame({b.x - 9, b.y - 4, 18, 9}, a_(BLAZE, .9f), 2, 4.5f); }
 }
 static const char* nameOfVoice(Id who) { if (auto* m = mind::man(who)) return m->name; if (kindOf(who) == Kind::Robot || kindOf(who) == Kind::Drone) return "Machine"; if (kindOf(who) == Kind::Player) return "You"; return "WARDEN"; }
+// a round that passed close: a pale arc towards where it came from, one for each direction, fainter than the red one of a wound and never in its place
+static void passed(const NearMiss& n) { if (n.to != W.player || len2(n.dir) < .5f) return; f32 y = around(player::me().p - n.dir * 10); Pain* p = nullptr; for (auto& x : pain) if (x.t > 0 && std::fabs(wrapAngle(x.yaw - y)) < .35f) { if (!x.hurt) x = {y, 1, false}; return; } for (auto& x : pain) if (x.t <= 0 || (!x.hurt && (!p || x.t < p->t))) p = &x; if (p) *p = {y, 1, false}; }
 void gameStep() { // once per step of the game: events live for one step only
     ev::each<Said>([](const Said& s) { const char* t = s.key ? snd::text(s.key) : nullptr; if (s.key && (!t || !*t)) t = mind::line(s.key); if (!t || !*t) t = s.key && std::strchr(s.key, ' ') ? s.key : nullptr; if (!t) return; f32 d = dist(s.at, player::me().p); if (d > std::max(12.f, s.loud * 1.4f) && kindOf(s.who) != Kind::Structure) return; Voice v{nameOfVoice(s.who), t, s.at, clock_, clock_ + 1.5 + .055 * f64(strlen(t)), kindOf(s.who) == Kind::Player}; for (u32 i = 0; i < voiceCount; i++) if (voices[i].text == v.text) { voices[i].until = v.until; return; } if (voiceCount == 3) { std::move(voices + 1, voices + 3, voices); voiceCount--; } voices[voiceCount++] = std::move(v); });
     ev::each<Hit>([](const Hit& h) { if (h.on == W.player && h.on) { f32 y = around(player::me().p - h.dir * 10); Pain* p = &pain[0]; for (auto& x : pain) if (x.t < p->t) p = &x; *p = {y, 1}; } else if (h.by == W.player && h.by && (kindOf(h.on) == Kind::Person || kindOf(h.on) == Kind::Robot || kindOf(h.on) == Kind::Drone || kindOf(h.on) == Kind::Dog)) hitShow = 1, hitHard = kindOf(h.on) == Kind::Person ? 0.f : 1.f; });
+    ev::each<NearMiss>(passed);
 }
 void hudStep(f32 dt) { for (auto& p : pain) p.t = std::max(0.f, p.t - dt * 1.1f); hitShow = std::max(0.f, hitShow - dt * 5); }
 V2 whySaid{W_, H_}; // the same for the line that says why he was seen
@@ -101,7 +104,7 @@ static void goalLine(f32 dt) {
 }
 void hud() {
     f32 dt = N.dt; auto& me = player::me(); if (hack::deck().hand) { hack::drawLines(); hack::drawWrist(96 + set().hudSafe * 60, H_ - 420, 440, 300); } noticing(dt); if (!me.dead) { hands(dt); weapon(dt); body(dt); glass(); goalLine(dt); gearHud(dt); if (!guns::wheel().open) coach(dt); leftRow(dt); wheelHud(dt); }
-    for (auto& p : pain) if (p.t > 0) { f32 a = -PI / 2 - p.yaw; arcSoft(MID, RING - 60, a, .26f, 12, a_(meaning(BAD), p.t * p.t * .85f), .24f); }
+    for (auto& p : pain) if (p.t > 0) { f32 a = -PI / 2 - p.yaw; if (p.hurt) arcSoft(MID, RING - 60, a, .26f, 12, a_(meaning(BAD), p.t * p.t * .85f), .24f); else { arcSoft(MID, RING - 60, a, .20f, 11, {0, 0, 0, p.t * .38f}, .16f); arcSoft(MID, RING - 60, a, .19f, 6, a_(INK, p.t * .9f), .15f); } }
     if (me.third && me.aiming > .1f) { rect({MID.x - 2.5f, MID.y - 2.5f, 5, 5}, a_(INK, .85f * me.aiming), 2.5f); frame({MID.x - 3.5f, MID.y - 3.5f, 7, 7}, {0, 0, 0, .4f * me.aiming}, 1, 3.5f); }
     if (hitShow > 0) { f32 a = hitShow * .42f, r0 = 9, r1 = 9 + 5 * hitShow; for (int i = 0; i < 2; i++) { f32 s = i ? 1.f : -1.f; line({MID.x + s * r0, MID.y + r0}, {MID.x + s * r1, MID.y + r1}, 2, a_(INK, a)); if (hitHard > 0) line({MID.x + s * r0, MID.y - r0}, {MID.x + s * r1, MID.y - r1}, 2, a_(INK, a)); } }
 }

@@ -28,20 +28,22 @@ constexpr V3 WASH{-408, 0, 356}, FARM{-80, 0, 400};
 struct State { bool done[Acts]{}; bool orders = false, cut = false; f64 dam = -1e9, orderSaid = -99, kenAt = 0; u8 ken = 0 /* 0 tied, 1 up, 2 walks, 3 drives, 4 has jumped, 5 gone */; V3 kenP; f32 kenYaw = 0; Id truck; f64 horn = -1e9, hornNext = 0, stuck = 0; f32 best = 1e9f; bool crashed = false, easy = false; f64 orderSeen = 0; };
 static State A; static std::vector<Rumour> R; static people::Who man; static f64 tick; static std::vector<V3> road; static snd::Voice water; static std::vector<forest::Tree> trees; static V3 gate;
 const std::vector<Rumour>& rumours() { return R; } bool ordersHeard() { return A.orders; } bool kenFree() { return A.ken > 0; } bool roadCut() { return A.cut; } f32 roar(V3 p) { f32 age = f32(W.time - A.dam); return age > 0 && age < 180 ? clampf(1.25f - far2(p, {PLACE[Dam].at.x, 0, PLACE[Dam].at.y}) / 260) * clampf((180 - age) / 12) : 0; }
-static V3 where[Acts]; static V3 at(u32 i) { return where[i]; }
+static V3 where[Acts]; static std::vector<V3> whereMore; /* leads of other parts */ static V3 at(u32 i) { return i < Acts ? where[i] : i - Acts < whereMore.size() ? whereMore[i - Acts] : V3{}; }
 static void findPlaces() { static const char* const SPOT[Acts] = {"split.radio", "sugar.chair", "dam", "narrows", "camp.box", "cellar.fire", "register", "tower.cab"}; for (u32 i = 0; i < Acts; i++) { V2 p = PLACE[i].at; where[i] = {p.x, land::height(p.x, p.y), p.y};
 #ifdef TALES_SPOTS
         if (auto* s = farm::spot(SPOT[i])) where[i] = s->at;
 #endif
         (void)SPOT; } }
 void confirm(std::string_view key) { for (u32 i = 0; i < R.size(); i++) if (R[i].key == key) { R[i].sure = R[i].live = true; R[i].ring = at(i); R[i].r = 9; } }
+void lead(const char* key, const char* text, V3 p, bool live) { Rng r(W.seed * 977 + (u32)R.size() * 31 + 7); f32 a = r.range(0, TAU), d = r.range(3, 14); Rumour q; q.key = key; q.text = text; q.ring = p + V3{std::cos(a) * d, 0, std::sin(a) * d}; q.r = 20; q.live = live; R.push_back(q); whereMore.push_back(p); }
+void leadDone(std::string_view key) { for (auto& r : R) if (r.key == key) { r.done = true; r.sure = r.live = true; } }
 static void finish(u32 i) { if (A.done[i]) return; A.done[i] = true; R[i].done = true; confirm(PLACE[i].key); tell(PLACE[i].done, at(i), true); }
 V3 gateAt() { if (auto* p = mission::place("gate")) return p->at; auto& roads = land::roads(); V3 g = {-40, 0, 372}; f32 best = 1e9f; for (auto& r : roads) if (r.kind == land::Kind{} || true) for (auto& p : r.line) { f32 d = std::abs(far2(p, FARM) - 48); if (d < best) { best = d; g = p; } } g.y = land::height(g.x, g.z); return g; }
 // the road from the Narrows to the gate: the road line whose ends come nearest to both
 static void findRoad() { road.clear(); f32 best = 1e9f; const std::vector<V3>* l = nullptr; for (auto& r : land::roads()) { if (r.line.size() < 6) continue; f32 a = 1e9f, b = 1e9f; for (auto& p : r.line) { a = std::min(a, far2(p, {-404, 0, 330})); b = std::min(b, far2(p, gate)); } if (a + b < best) { best = a + b; l = &r.line; } } if (!l || best > 260) return; size_t i = 0, j = 0; for (size_t k = 0; k < l->size(); k++) { if (far2((*l)[k], {-404, 0, 330}) < far2((*l)[i], {-404, 0, 330})) i = k; if (far2((*l)[k], gate) < far2((*l)[j], gate)) j = k; } if (i <= j) road.assign(l->begin() + (long)i, l->begin() + (long)j + 1); else { road.assign(l->begin() + (long)j, l->begin() + (long)i + 1); std::reverse(road.begin(), road.end()); } }
 const std::vector<V3>& roadUp() { return road; }
 void actsStart() {
-    A = {}; R.clear(); tick = 0; man = 0; findPlaces(); water = {}; trees.reserve(64); road.reserve(512); Rng r(W.seed * 131 + 5); u32 live = 0; while (std::popcount(live) < 4) live |= 1u << r.below(Acts); if (!(live & (1u << Ken | 1u << Dam | 1u << Narrows))) live |= 1u << (1 + r.below(3));
+    A = {}; R.clear(); whereMore.clear(); tick = 0; man = 0; findPlaces(); water = {}; trees.reserve(64); road.reserve(512); Rng r(W.seed * 131 + 5); u32 live = 0; while (std::popcount(live) < 4) live |= 1u << r.below(Acts); if (!(live & (1u << Ken | 1u << Dam | 1u << Narrows))) live |= 1u << (1 + r.below(3));
     for (u32 i = 0; i < Acts; i++) { Rumour q; q.key = PLACE[i].key; q.text = PLACE[i].say; f32 a = r.range(0, TAU), d = r.range(8, 30); V3 p = at(i); q.ring = p + V3{std::cos(a) * d, 0, std::sin(a) * d}; q.r = 40; q.live = live >> i & 1; R.push_back(q); }
     gate = gateAt(); findRoad(); A.kenP = at(Ken); A.kenYaw = r.range(-PI, PI);
 }

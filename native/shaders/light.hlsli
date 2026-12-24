@@ -18,7 +18,7 @@ float filmRough(float rough, float wet, float metal) { float porous = smoothstep
 Lit ready(Surf s, float3 v) {
     Lit o; o.n = s.n; o.v = v; o.kind = s.kind; o.thru = s.thru; o.bounce = -1; float w = s.wet, film = saturate(w * 1.5 - .5); float3 c = s.color * lerp(1, .5 + .25 * s.color, w * (1 - s.metal));   // water in the pores darkens and deepens the colour (J. Lekner, M. Dorf 1988)
     o.rough = filmRough(s.rough, w, s.metal); o.a = max(sq(o.rough), .002); o.a2 = o.a * o.a; o.nv = abs(dot(s.n, v)) + 1e-4; o.f0 = lerp(lerp(.04, .022, film).xxx, s.color, s.metal); o.diff = c * (1 - s.metal);
-    float2 ab = envAB(o.rough, min(o.nv, 1)); o.comp = 1 + o.f0 * (1 / max(ab.x + ab.y, .05) - 1); o.diff *= 1 - (o.f0 * ab.x + ab.y) * .8; o.thruColor = c * float3(.95, .9, .55); o.soft = 0;
+    float2 ab = envAB(o.rough, min(o.nv, 1)); o.comp = 1 + o.f0 * (1 / max(ab.x + ab.y, .05) - 1); o.diff *= 1 - (o.f0 * ab.x + ab.y) * .8; o.thruColor = pow(max(c, 1e-4), 1.3) * float3(1.42, 1.22, .72);   /* light that has gone through a leaf has passed its dye twice as long: deeper red and gold than the leaf in front light */ o.soft = 0;
     o.mir = lerp(1, lerp(.12, .30, film), smoothstep(.5, .85, s.rough) * (1 - s.metal)); if (s.kind == 1) o.mir *= .22; if (s.kind == 2) readyPeople(o, s); return o;   // a spray of leaves is drawn as one plane but stands at all angles: as one mirror towards a low sun it went white
       // earth, litter, bark and cloth are heaps of grains and threads, not one rough skin: they swallow nearly all of the mirror. Without this, dry grass towards a low sun mirrors 9 times what it scatters and looks like wet clay
 }
@@ -26,7 +26,7 @@ Lit ready(Surf s, float3 v) {
 float3 lightFrom(Lit s, float3 L, float3 e, float shade) {
     if (s.kind == 2) return lightPeople(s, L, e, shade);
     float nl0 = dot(s.n, L), nl = saturate(nl0); float3 r = 0; float lv = dot(L, s.v);
-    if (s.kind == 1) r += s.thruColor * (s.thru * (saturate(-nl0) * .8 + .2) * (.75 + 1.1 * pow(saturate(-lv), 4)) / PI);   // through the leaf: a spray or a tuft stands at all angles, so some light always comes through; strongest with the light behind it
+    if (s.kind == 1) r += s.thruColor * (s.thru * (saturate(-nl0) * .8 + .2) * (.75 + 1.9 * pow(saturate(-lv), 3)) / PI);   // through the leaf: a spray or a tuft stands at all angles, so some light always comes through; strongest with the light behind it
     if (nl > 0) r += eon(s.diff, sq(s.rough), nl, s.nv, lv) * nl;
     if (nl > 0) { float3 h = normalize(L + s.v); float nh = saturate(dot(s.n, h)), vh = saturate(dot(s.v, h)); r += s.mir * fres(s.f0, vh) * s.comp * (ggx(s.a2, nh) * visSmith(s.a, nl, s.nv) * nl); }
     return min(r, 200) * e * shade;

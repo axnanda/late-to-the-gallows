@@ -21,11 +21,15 @@ class Hand:
     def __init__(s, d, side):
         r = lf.read_model(Path(d) / 'model/people/top-wool.lfm'); B = json.loads(r['BONE']); bind = []
         for b in B: bind.append(np.array(b['rest'][:3]) + (bind[b['parent']] if b['parent'] >= 0 else 0))
-        s.side = side; A = 11 if side else 7; s.h = A + 2; s.F = F = 42 if side else 27; s.b = np.array(bind); b = s.b; s.dir = unit(b[F + 6] - b[A + 2]); pm = np.cross(s.dir, unit(b[F + 3] - b[F + 12])); pm = -pm if side else pm; s.palm = ortho(pm, s.dir); s.curl = unit(np.cross(s.dir, s.palm)); s.thumb = unit(np.cross(unit(b[F + 2] - b[F]), s.palm)); s.s = 1. if side else -1.
+        s.side = side; A = 11 if side else 7; s.h = A + 2; s.F = F = 42 if side else 27; s.b = np.array(bind); b = s.b; s.Q = None; own = H.parent / 'data/people/palms.npz'
+        if own.exists():                                                         # the player's own hands are bound half bent: src/anim/rig.cpp, Frame::ownHands
+            z = np.load(own); M = np.diag([1. if side else -1., 1., 1.])
+            if abs(b[F:F + 15] - b[s.h] - (z['bind'] - z['origin']) @ M).max() < .0025: s.Q = [M @ q @ M for q in z['turns']]; b = b.copy(); b[F:F + 15] = b[s.h] + z['straight'] @ M; print('the hands are the new ones')
+        s.dir = unit(b[F + 6] - b[A + 2]); pm = np.cross(s.dir, unit(b[F + 3] - b[F + 12])); pm = -pm if side else pm; s.palm = ortho(pm, s.dir); s.curl = unit(np.cross(s.dir, s.palm)); s.thumb = unit(np.cross(unit(b[F + 2] - b[F]), s.palm)); s.s = 1. if side else -1.
         m = look.load([d], 'people/hands-wool'); k = np.frombuffer(lf.read_model(Path(d) / 'model/people/hands-wool.lfm')['SKN_'], 'u1').reshape(-1, 8); own = k[np.arange(len(k)), k[:, 4:].argmax(1)]; s.pts = {}
         keep = k[:, 4:].max(1) > 150
         for i in [s.h] + list(range(F, F + 15)):
-            v = m['pos'][keep & (own == i)] - b[i]; n = m['nrm'][keep & (own == i)]
+            v = m['pos'][keep & (own == i)] - s.b[i]; n = m['nrm'][keep & (own == i)]
             if i == s.h: a = v @ s.palm; v = v[(n @ s.palm > .2)]                 # only the palm's side touches
             if len(v) > 60: v = v[np.random.default_rng(1).choice(len(v), 60, replace=False)]
             s.pts[i] = v
@@ -37,6 +41,7 @@ class Hand:
         for j in range(3):
             i = s.F + f * 3 + j; at = at + q @ (s.b[i] - par); par = s.b[i]; v = bend[j]; t = turn(s.curl if f or v < 0 else s.thumb, v)
             if not f and not j: t = turn(s.palm, -s.s * bend[3]) @ turn(s.dir, s.s * bend[4]) @ t
+            if s.Q is not None: k = f * 3 + j; t = (s.Q[k - 1].T @ t if j else t) @ s.Q[k]
             q = q @ t; r.append(at + s.pts[i] @ q.T)
         return r
 def shell(m, c, r=.16, n=90000):

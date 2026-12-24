@@ -6,6 +6,7 @@
 #include "../core/jobs.h"
 #include "../core/log.h"
 #include "../core/pack.h"
+#include "../land/land.h"
 #include "../platform/platform.h"
 #include <atomic>
 #include <map>
@@ -63,7 +64,7 @@ void drop(Lamp h) { if (auto* x = lampOf(h)) { x->alive = false; freeLamps.push_
 static i32 flashSeen = 0; bool flashed() { return flashSeen > 0; }
 void flash(const Light& l, f32 s) { if (flashes.size() < 64) flashes.push_back({l, std::max(s, .001f), std::max(s, .001f)}); }
 static void gatherLamps(const View& v, f32 dt) {
-    lampRows.clear(); auto put = [&](const Light& l, f32 k, u32 slot, u32 id) { f32 e = std::max(l.color.x, std::max(l.color.y, l.color.z)) * k; if (!(e > 0) || !v.frustum.sees({l.p, l.range})) return; if (!isPlace(l.p) || !isPlace(l.dir) || !isNumber(e) || !isNumber(l.range)) /* one lamp at no place fills all the haze with light: white pictures at night */ { static u32 told; if (told++ < 5) WARN("a lamp (%u) stands at no place", id); return; } scene::LampRow r{l.p, l.range, l.color * k, l.radius, norm(l.dir), l.cosOut, std::max(l.cosIn, l.cosOut + .001f), slot, l.fog, id}; lampRows.push_back(r); };
+    lampRows.clear(); auto put = [&](const Light& l, f32 k, u32 slot, u32 id) { f32 e = std::max(l.color.x, std::max(l.color.y, l.color.z)) * k; if (!(e > 0) || !v.frustum.sees({l.p, l.range})) return; if (!isPlace(l.p) || !isPlace(l.dir) || !isNumber(e) || !isNumber(l.range)) /* one lamp at no place fills all the haze with light: white pictures at night */ { static u32 told; if (told++ < 5) WARN("a lamp (%u) stands at no place", id); return; } bool deep = land::height(l.p.x, l.p.z) - l.p.y > 1; scene::LampRow r{l.p, l.range, l.color * k, l.radius, norm(l.dir), l.cosOut, std::max(l.cosIn, l.cosOut + .001f), (slot < 255 ? slot : 255u) | (u32)l.shape << 8 | (deep ? 1u << 10 : 0u), l.fog, id}; if (l.shape == Light::Torch) r.cosOut = std::min(l.cosOut, .64f), r.cosIn = clampf(l.hot, .9f, .9998f); if (l.shape == Light::Head) r.cosOut = std::min(l.cosOut, .5f); lampRows.push_back(r); };   // shaders/lamps.hlsli
     flashSeen = flashes.empty() ? std::max(flashSeen - 1, 0) : 2;
     for (size_t i = 0; i < lampsIn.size(); i++) if (auto& x = lampsIn[i]; x.alive) put(x.l, 1, x.slot, u32(i + 1) | x.life << 16); for (size_t i = 0; i < flashes.size();) { auto& f = flashes[i]; put(f.l, sq(f.left / f.all), NONE, 0); f.left -= dt; if (f.left <= 0) { flashes[i] = flashes.back(); flashes.pop_back(); } else i++; }
     auto worth = [&](const scene::LampRow& r) { f32 d = std::max(dist(r.p, v.eye), .5f); return (r.color.x + r.color.y + r.color.z) / (d * d) * (r.id ? 1.f : 4.f) * std::min(1.f, sq(r.range * 6 / d)); }; std::sort(lampRows.begin(), lampRows.end(), [&](auto& a, auto& b) { return worth(a) > worth(b); }); if (lampRows.size() > 256) lampRows.resize(256); st.lamps = (u32)lampRows.size();

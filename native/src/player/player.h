@@ -33,7 +33,7 @@ Pose hand(bool left);                                                  // world:
 Id carrying(); Pose carryAt(); void carry(Id who);                    // a person (down or taken) or a big thing in his arms: whoever owns that Id puts it at carryAt() every step while carrying() names it. carry({}) lays it down
 f32 workRate();                                                        // hands: 1 = as usual; cold, blood, wounds and skill change it: divide your seconds by it
 f32 reloadRate() /* the same for loading */; f32 oneHanded() /* 1 = two good hands, 2.6 = a long gun in one hand */;
-void spend(f32 breath); void warm(f32 degrees); void soak(f32 wet); void smear(f32 mud); void burn(f32 watt); bool give(u32 dressings);
+void spend(f32 breath); void warm(f32 degrees); void soak(f32 wet); void smear(f32 mud); void bloody(f32 k) /* on his hands, 0..1 */; void burn(f32 watt); bool give(u32 dressings);
 void rumble(f32 low, f32 high, f32 lt, f32 rt, f32 seconds);          // everybody's knocks go through here, the strongest wins
 bool lamp() /* his hand lamp burns */; void lamp(bool on); bool gunOut() /* something that looks like a weapon is in his hands */; f32 bodyYaw() /* where his body looks: from behind it goes its own way */;
 bool tending(); const std::string& saying();                          // one line about the body when it changes: "Left leg, spurting. Strap it."

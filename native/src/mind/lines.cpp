@@ -1,6 +1,7 @@
 #include "lines.h"
 #include "../core/types.h"
 namespace mind {
+const char* spokenText(std::string_view key); const char* spokenKey(std::string_view key);   // talk.cpp: chatter.inc
 struct Line { std::string_view key; const char* text; };
 static const Line lines[] = {
     {"huh", "Huh?"}, {"tree", "Tree! Get out of there!"}, {"whatwas", "What was that?"}, {"steps", "Somebody there?"}, {"stop", "Hey! Stop right there!"}, {"sign", "There! Drop it!"}, {"sign.officer", "On him. Fire."}, {"sign.afraid", "Oh God, he is right there!"}, {"calling", "Hold on. I have something."}, {"contact", "Contact. I see him. He is right here."}, {"report", "I heard something. Somebody look at it."}, {"radio.dead", "Radio is dead! Hey! HEY!"}, {"shout.contact", "He is here! Over here!"}, {"shout.look", "Did you hear that? Over there!"}, {"shout", "My radio is dead! Hey! HEY!"},
@@ -32,6 +33,6 @@ static const Line lines[] = {
     {"went.north", "He went north!"}, {"went.northeast", "He went northeast!"}, {"went.east", "He went east!"}, {"went.southeast", "He went southeast!"}, {"went.south", "He went south!"}, {"went.southwest", "He went southwest!"}, {"went.west", "He went west!"}, {"went.northwest", "He went northwest!"},
     {"by.shelf", "He is on the Shelf."}, {"by.rock", "He is at Split Rock."}, {"by.culverts", "He is at the culverts."}, {"by.blowdown", "He is in the blowdown."}, {"by.pond", "He is at the pond."}, {"by.dam", "He is on the dam."}, {"by.camp", "He is at the hunting camp."}, {"by.sugarhouse", "He is at the sugarhouse."}, {"by.landing", "He is at the log landing."}, {"by.graves", "He is at the graves."}, {"by.cellar", "He is at the cellar hole."}, {"by.orchard", "He is in the orchard."}, {"by.pole", "He is at the fuse pole."}, {"by.narrows", "He is in the Narrows."}, {"by.dogleg", "He is at the dog-leg."}, {"by.postroad", "He is on the old post road."}, {"by.barn", "He is at the barn."}, {"by.house", "He is at the house."}, {"by.shed", "He is at the machine shed."}, {"by.generator", "He is by the generator."}, {"by.mast", "He is by the mast."}, {"by.server", "He is by the server box."}, {"by.gate", "He is at the gate."}, {"by.trailer", "He is at the trailer."}, {"by.yard", "He is in the yard."}, {"by.southwall", "He is at the south wall."}, {"by.towslope", "He is on the tow slope."}, {"by.brook", "He is by the brook."}, {"by.road", "He is on the road."}, {"by.field", "He is in the field."}, {"by.northwoods", "He is in the trees, north side."}, {"by.eastwoods", "He is in the trees, east side."}, {"by.westwoods", "He is in the trees, west side."}, {"by.southwoods", "He is in the trees, south side."},
 };
-const char* keyed(std::string_view key) { for (auto& l : lines) if (l.key == key) return l.key.data(); return nullptr; }
-const char* line(std::string_view key) { for (auto& l : lines) if (l.key == key) return l.text; return nullptr; }
+const char* keyed(std::string_view key) { for (auto& l : lines) if (l.key == key) return l.key.data(); return spokenKey(key); }
+const char* line(std::string_view key) { for (auto& l : lines) if (l.key == key) return l.text; return spokenText(key); }
 }

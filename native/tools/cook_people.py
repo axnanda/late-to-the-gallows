@@ -1,10 +1,10 @@
 """People: 21 dressed bodies with heads, the player's pieces and faces, and how they walk.
 Sources: data/people (from the first version by tools/export/people.mjs + people_pack.py) and ../assets/models (cloth pictures, walking clips). One shared skeleton of 57 bones; every bone's rest has no rotation, so bone pose = place + turn against the standing pose."""
-import json, lzma, hashlib, io, struct, numpy as np
+import json, lzma, hashlib, io, struct, sys, numpy as np
 from pathlib import Path
 from PIL import Image, ImageDraw
-import lf, cooklib as cl
-INPUTS = ['assets/models/people*', 'assets/models/you/*']
+import lf, cooklib as cl, palms
+INPUTS = ['assets/models/people*', 'assets/models/you/*', 'data/../tools/palms.py']
 CUT, TWO, SKIN, HAIR, CLOTH, DETAIL = 1, 2, 8, 16, 32, 512
 _S = None
 def shapes(data):
@@ -312,8 +312,9 @@ def person(out, assets, data, name):
         head_parts(S, data, name, face_of(name), {0: 0, 1: 1, 2: 2}, jh['planes'], (lambda P: snug(P, bones[4], wide, True)) if top != 'top-cold' else None)
     v, t = S.write(Path(out) / f'model/people/{name}.lfm', H['rig'], [0, .0035, .013], shade=True); return f'{name}: {v} points, triangles {t}, {len(S.mats)} materials'
 def face_of(n): q = n.replace('you.', '').replace('orrin2', 'orrin'); return n if q == n or (PICS / f'{n}.face_c.webp').exists() else q   # who is there twice has one set of pictures
-def piece(out, data, pid):
-    H, _ = shapes(data); j, A = get(data, 'you.' + pid); bind = np.asarray(H['rig']['bind']); S = Shape(bind); z = A['pos'][:, 2]; A['pos'] = A['pos'] - np.outer(ss(.10, .15, z) * (.018 if j['cell'] == 'pack' else 0), [0, 0, 1])   # the pack leans on the back: there was light between the two
+def piece(out, data, pid, own=False):                                                             # own: the new hands are there, and all pieces share their joints
+    if own and pid.startswith('hands-'): return palms.piece(sys.modules[__name__], out, data, pid)
+    H, _ = shapes(data); j, A = get(data, 'you.' + pid); bind = palms.bind(H['rig']['bind'], data) if own else np.asarray(H['rig']['bind']); S = Shape(bind); z = A['pos'][:, 2]; A['pos'] = A['pos'] - np.outer(ss(.10, .15, z) * (.018 if j['cell'] == 'pack' else 0), [0, 0, 1])   # the pack leans on the back: there was light between the two
     bad = torn(pid, A); A['lods'] = [q[~bad[q.reshape(-1, 3)].any(1).repeat(3)] for q in A['lods']]; A = armpit(A, np.ones(len(A['pos']), bool), bind) if pid == 'top-flannel' else A; o = S.add(A, A['uv'])
     for lod in range(min(3, len(A['lods']))): t = A['lods'][lod]; S.put(lod, t.reshape(-1, 3), piece_materials(S, pid, j['cell'], A, [.95, .9, .87], t))
     r = [S.write(Path(out) / f'model/people/{pid}.lfm', H['rig'], [0, .003, .012])]
@@ -324,7 +325,7 @@ def piece(out, data, pid):
             r.append(S.write(Path(out) / f'model/people/{pid}.{nm}.lfm', H['rig'], [0, .003, .012]))
     if j['cell'] == 'top':                                                                        # first person: sleeves are drawn with the hands, the rest with the world; no collar, no back
         si, sw, p = A['si'], A['sw'] / 255., A['pos']; arm = np.isin(si, [7, 8, 9, 11, 12, 13, *range(27, 57)]); a = (arm * sw).sum(1); t = A['lods'][0].reshape(-1, 3); isarm = a[t].mean(1) > .5; gone = ((A['part'][:, 1] == 100) | (p[:, 1] > 1.485) & (abs(p[:, 0]) < .135))[t].any(1) | ((p[:, 2] > .055) & (abs(p[:, 0]) < .19))[t].all(1)
-        for nm, k in (('arms', isarm), ('trunk', ~isarm & ~gone)): S = Shape(bind); S.add(A, A['uv']); S.put(0, t[k], piece_materials(S, pid, 'top', A, [.95, .9, .87], t[k])); r.append(S.write(Path(out) / f'model/people/{pid}.{nm}.lfm', H['rig'], [0]))
+        for nm, k in (('arms', isarm), ('trunk', ~isarm & ~gone)): S = Shape(bind); A_, t_ = palms.sleeves(A, t[k], bind, pid[4:]) if nm == 'arms' else (A, t[k]); S.add(A_, A_['uv']); S.put(0, t_, piece_materials(S, pid, 'top', A_, [.95, .9, .87], t_)); r.append(S.write(Path(out) / f'model/people/{pid}.{nm}.lfm', H['rig'], [0]))
     return f'{pid}: {r}'
 def face(out, data, name): H, _ = shapes(data); S = Shape(np.asarray(H['rig']['bind'])); j, A = get(data, name + '.head'); pic = face_of(j['picture']); head_parts(S, data, name, pic, {0: 0, 1: 1, 2: 2}, j['planes']); return f'{name}: {S.write(Path(out) / f"model/people/{name}.lfm", H["rig"], [0, .003, .012])}'
 def moves(out, assets):                                                                           # data/people-moves: text line per clip, then 22 quaternions (int16) a frame and the hip's place (float)
@@ -338,11 +339,13 @@ def cast(out, data):
     for n, j in sorted(J.items(), key=lambda x: (first.index(x[0]) if x[0] in first else 99, x[0])): g = j['gait']; b = np.asarray(j['bones']).reshape(-1, 3); s = j['shape']; t += f"{n} {kind(n, j)} {j['height']} {leg(b) / leg(mid):.4f} {1 + .22 * s['weight'] + .15 * s.get('belly', 0):.3f} {1 + .15 * s['weight'] + .1 * s['muscle']:.3f} {s['age']} " + ' '.join(str(g.get(k, 0)) for k in ('stride', 'sway', 'bounce', 'toe', 'wide', 'slump', 'arms', 'chin', 'limp')) + f" {max([dict(plates=.075, rig=.03).get(x[1][5:], 0) for x in j.get('got') or [] if x[0] == 'vest'] + [0])}\n"
     (Path(out) / 'data').mkdir(parents=True, exist_ok=True); (Path(out) / 'data/people-cast').write_text(t)
 def jobs(assets):
-    H, _ = shapes(Path(__file__).resolve().parent.parent / 'data'); T = H['things']; r = ['moves', 'cast', 'weave', 'lash'] + sorted({'look ' + j['kind'] for k, j in T.items() if k.endswith('.body') and j['kind'] != 'operator'}); faces = {}
+    OLD = not (Path(assets) / 'models/folk').exists()                                             # the people of the farm come from tools/cook_folk.py now: then only the player and what he wears are cooked here
+    H, _ = shapes(Path(__file__).resolve().parent.parent / 'data'); T = H['things']; r = ['moves', 'cast', 'weave', 'lash'] + sorted({'look ' + j['kind'] for k, j in T.items() if OLD and k.endswith('.body') and j['kind'] != 'operator'}); faces = {}
     for k, j in T.items():
-        if k.endswith('.body'): r.append('person ' + k[:-5])
-        if k.endswith('.head'): r += ['face ' + k[:-5]] if k.startswith('you.') else []; q = face_of(j.get('picture') or k[:-5]); faces[q] = k if q not in faces or '.hat' in faces[q] else faces[q]
+        if OLD and k.endswith('.body'): r.append('person ' + k[:-5])
+        if k.endswith('.head') and (OLD or k.startswith('you.')): r += ['face ' + k[:-5]] if k.startswith('you.') else []; q = face_of(j.get('picture') or k[:-5]); faces[q] = k if q not in faces or '.hat' in faces[q] else faces[q]
         if j.get('piece'): r += ['piece ' + j['piece'], 'cloth ' + j['piece']]
+    if palms.ready(assets, Path(__file__).resolve().parent.parent / 'data'): r += ['palm ' + k for k in palms.KINDS]
     return r + [f'paint {p} {k}' for p, k in faces.items()]
 def one(name, out, assets, data):
     _CLOTH[0] = has_cloth(assets)
@@ -353,7 +356,9 @@ def one(name, out, assets, data):
     if w == 'weave': return weave_pictures(out, assets)
     if w == 'look': return body_pictures(out, assets, data, a[0])
     if w == 'person': return person(out, assets, data, a[0])
-    if w == 'piece': return piece(out, data, a[0])
+    own = palms.ready(assets, data)
+    if w == 'piece': return piece(out, data, a[0], own)
+    if w == 'palm': return palms.pictures(sys.modules[__name__], out, assets, a[0])
     if w == 'cloth': return cloth_pictures(out, assets, data, a[0])
     if w == 'face': return face(out, data, a[0])
     j, A = get(data, a[1]); return face_pictures(out, data, a[0], A, j['planes'])

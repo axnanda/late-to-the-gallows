@@ -93,6 +93,7 @@ void act(const player::Offer& o) {
 }
 static player::Offer offeredNow[8]; static u32 offeredN; bool offering(u32 code, player::Offer& o) { for (u32 i = 0; i < offeredN; i++) if ((offeredNow[i].code & 0xffffff) == code) { o = offeredNow[i]; return true; } return false; }
 static void hand(const char* verb, const char* what, V3 at, f32 secs, u32 code, u32 n = 0, Id on = {}) { player::Offer o; o.verb = verb; o.what = what; o.on = on ? on : makeId(Kind::Structure, 0xff00 + (code & 0xff) + n * 32); o.at = at; o.seconds = secs / std::max(.4f, mods().work); o.code = code | n << 24; player::offer(o, act); if (offeredN < 8) offeredNow[offeredN++] = std::move(o); }   // names stay under 16 letters: no memory is asked for
+void foundKey() { X.key = true; say("key"); mark(Mark::Drive, player::me().p, "You have the officer's second key"); }
 static void hands() {
     offeredN = 0;
     const auto& P = player::me(); V3 p = P.p; if (P.dead || P.down || P.inCar) return; const Loadout& l = loadout(); auto by = [&](V3 at, f32 r) { return flatDist(p, at) < r && std::abs(at.y - p.y) < 3.2f; }; bool pliers = l.has("pliers") && !S.bare, bar = l.gun[2] == "bar" && !S.bare;

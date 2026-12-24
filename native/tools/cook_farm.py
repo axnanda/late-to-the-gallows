@@ -8,7 +8,7 @@ WORLD  'LFW1', number of blocks; per block '4s I' tag, bytes; padded to 16; bloc
   THNG name, title, place, blueprint, sort, flags, lamp, under; pose 7f     CABL a 3f, b 3f, sag, r, data, from, to, model       and ROOM COVR HIDE CLMB SPOT RNDS LOOS LITE: see the structs
 """
 import sys, os, json, gzip, zlib, math, struct, colorsys, collections, numpy as np
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import lf, farm_more
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import lf, farm_more, farm_yard
 # ---------------------------------------------------------------- surfaces: material of the first version -> picture, metres per tile, roughness, metal
 LAYERS = ['oldwood', 'pine', 'endgrain', 'logend', 'bark', 'plywood', 'galv', 'rust', 'paint', 'steel', 'smooth', 'brick', 'granite', 'concrete', 'soil', 'cloth', 'burlap', 'leather', 'leaves', 'hay']
 LOOK = {'wood': ('oldwood', .62, .9, 0), 'pine': ('pine', .8, .8, 0), 'greenwood': ('bark', .9, .95, 0), 'plywood': ('plywood', .7, .8, 0), 'steel': ('steel', 1.5, .5, .9), 'sheetmetal': ('galv', 1.6, .55, .7), 'iron': ('rust', .8, .85, .3), 'painted': ('steelpaint', .9, .55, .0), 'aluminium': ('steel', .8, .45, .9), 'copper': ('steel', .8, .4, 1),
@@ -514,7 +514,7 @@ def job(name):
 def cook(out, assets, data, only=None, tex=True, log=print):
     have(assets)
     doc = json.load(gzip.open(os.path.join(data, 'farm/places.json.gz'))); S = Strs(); bps, plan, PP = doc['bps'], doc['plan'], doc['P']; count = collections.Counter(t['bp'] for t in doc['things'])
-    farm_more.mend(doc); rooms_of(doc); one_roof(doc); BLUE, PART, RANG, CHNK, BOND, DOOR = [], [], [], [], [], []; blueno, tris, info = {}, 0, {}
+    farm_more.mend(doc); more = farm_yard.extend(doc, data); START.update(more['start']); count = collections.Counter(t['bp'] for t in doc['things']); rooms_of(doc); one_roof(doc); BLUE, PART, RANG, CHNK, BOND, DOOR = [], [], [], [], [], []; blueno, tris, info = {}, 0, {}
     for name, bp in bps.items():
         if only and name not in only or not count[name]: continue
         parts, looks = bp['parts'], bp['looks']; n = len(parts)
@@ -624,6 +624,7 @@ def cook(out, assets, data, only=None, tex=True, log=print):
         for p in doc['places']:
             if p['show']: sp('place.' + p['id'], p['name'], (p['x'], p['y'], p['z']), p['yaw'])
         for q in PP['spots']: sp(f"{q['id']}.{q['place']}", q['id'], q['at'], q['yaw'])
+        for q in more['spots']: sp(q[0], q[1], q[2:5], q[5])
         for w in plan['wells'] or []: sp('well', 'well', (w['x'], w['y'], w['z']))
     if not only:
         by = {f"{q['id']}.{q['place']}": q for q in PP['spots']}; pl = {p['id']: p for p in doc['places']}
@@ -638,7 +639,7 @@ def cook(out, assets, data, only=None, tex=True, log=print):
     RNDS = [struct.pack('<4I', S(r['id']), int(r['pair']), 0, len(r['pts'])) + b''.join(struct.pack('<5f', p['x'], p['y'], p['z'], p['wait'], p.get('yaw', 99.) if p.get('yaw') is not None else 99.) for p in r['pts']) for r in plan['routes']]
     LOOS = [struct.pack('<2I7f', S(l['kind']), S(l['place']), *l['at'], *yawq(l['yaw'])) for l in PP['loose']]
     LITE = [struct.pack('<I6ff2I', S(l['kind']), *l['at'], *(l['to'] or (0, 0, 0)), float(l['power']) if l['to'] or l['kind'] != 'work' else 1., int(bool(l['on'])), S(l['place'])) for l in PP['lights']]
-    blocks = [('STRS', None), ('BLUE', BLUE), ('PART', PART), ('RANG', [struct.pack('<2I', a, b) for a, b in RANG]), ('CHNK', CHNK), ('BOND', BOND), ('DOOR', DOOR), ('THNG', THNG), ('CABL', CABL), ('ROOM', ROOM), ('COVR', COVR), ('HIDE', HIDE), ('CLMB', CLMB), ('SPOT', SP), ('RNDS', RNDS), ('LOOS', LOOS), ('LITE', LITE)]; blocks = [(t, S.b if b is None else b''.join(b)) for t, b in blocks]; pad = lambda b: b + b'\0' * (-len(b) % 16)
+    blocks = [('STRS', None), ('BLUE', BLUE), ('PART', PART), ('RANG', [struct.pack('<2I', a, b) for a, b in RANG]), ('CHNK', CHNK), ('BOND', BOND), ('DOOR', DOOR), ('THNG', THNG), ('CABL', CABL), ('ROOM', ROOM), ('COVR', COVR), ('HIDE', HIDE), ('CLMB', CLMB), ('SPOT', SP), ('RNDS', RNDS), ('LOOS', LOOS), ('LITE', LITE), *([] if only else [('WALL', [struct.pack('<7fI', *w) for w in more['walls']]), ('FLOR', [struct.pack('<9f', *f) for f in more['floors']]), ('PROP', [struct.pack('<I4f', S(p[0]), *p[1:]) for p in more['props']]), ('CLEA', [struct.pack('<5f', *c) for c in more['clear']])])]; blocks = [(t, S.b if b is None else b''.join(b)) for t, b in blocks]; pad = lambda b: b + b'\0' * (-len(b) % 16)
     os.makedirs(f'{out}/data', exist_ok=True)
     with open(f'{out}/data/world.lfw', 'wb') as f:
         f.write(pad(struct.pack('<4sI', b'LFW1', len(blocks)) + b''.join(struct.pack('<4sI', t.encode(), len(b)) for t, b in blocks)))

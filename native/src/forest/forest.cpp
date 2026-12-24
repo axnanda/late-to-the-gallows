@@ -2,6 +2,7 @@
 #include "wood.h"
 #include "../land/land.h"
 #include "../farm/farm.h"
+#include "../farm/extra.h"
 #include "../core/jobs.h"
 #include <algorithm>
 namespace forest {
@@ -36,6 +37,9 @@ void load() {
         u32 k = d.type == 2 ? 8 : d.type == 1 ? (d.biome == 10 || age < .35f ? (hh < .25f ? 11 : 9) : 10) : d.thrown ? (hh < .5f ? 6 : 7) : age > .8f ? (hh < .4f ? 4 : 3) : age > .5f ? (hh < .3f ? 5 : moss > .35f ? 3 : 2) : hh < .3f ? 0 : age > .3f ? 2 : 1; f32 g = .8f + .4f * hh, pale = .85f + .3f * hh; u32 c = (u32)(127.5f * pale);
         p.p.y += d.up / 100.f; p.a = d.yaw | u32(g * 100) << 8; p.b = 255u << 8 | (46 + k) << 16; p.tint = c | c << 8 | c << 16 | 255u << 24; p.c = (hash32(i * 7 + 1) & 255) | 255u << 8 | u32(d.biome) << 24;
         static const f32 L[] = {6.5f, 7.5f, 6.6f, 6.8f, 5.6f, 4.6f, 13, 12.5f}, R[] = {.125f, .17f, .15f, .2f, .22f, .27f, .19f, .17f}; V3 q = p.p, ax{std::cos(yaw), 0, -std::sin(yaw)}; if (d.type == 0) logs.push_back({q - ax * (L[k] * s * .5f) + V3{0, R[k] * s * .7f, 0}, q + ax * (L[k] * s * .5f) + V3{0, R[k] * s * .7f, 0}, R[k] * s * g}); else if (d.type == 1) logs.push_back({q, q + V3{0, .4f * s, 0}, .26f * s}); }
+    // where the compound was built the trees came down; they keep their numbers, a hand high and under the ground
+    if (auto clear = farm::clearings(); !clear.empty()) { f32 x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f; for (auto& c : clear) { f32 R = c.hx + c.hz; x0 = std::min(x0, c.x - R); x1 = std::max(x1, c.x + R); z0 = std::min(z0, c.z - R); z1 = std::max(z1, c.z + R); } u32 n = 0; auto cleared = [&](V3 p) { if (p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1) return false; for (auto& c : clear) if (c.has(p.x, p.z)) return true; return false; };
+        for (u32 i = 0; i < S.plants.size(); i++) { auto& p = S.plants[i]; if (!cleared(p.p)) continue; p.s = .01f; p.p.y -= 1.5f; if (i < S.trees) { auto& t = T[i]; t.p.y = p.p.y; t.radius = .02f; t.height = .1f; t.crown = .02f; } n++; } std::erase_if(logs, [&](const Log& l) { return cleared((l.a + l.b) * .5f); }); LOG("wood: %u plants gave way to the compound", n); }
     // cells of 32 m
     S.cells.assign(GN * GN, {}); auto put = [&](u32 from, u32 to, bool low) { for (u32 i = from; i < to; i++) { auto& p = S.plants[i]; auto& c = S.cells[cellOf(p.p.z + .004f, CELL, GN) * GN + cellOf(p.p.x + .004f, CELL, GN)]; u32& n = low ? c.low : c.trees; u32& a = low ? c.firstLow : c.first; if (!n) a = i; n = i - a + 1; } };
     std::vector<Plant> low(S.plants.begin() + S.trees, S.plants.end()); auto key = [](const Plant& p) { return cellOf(p.p.z + .004f, CELL, GN) * GN + cellOf(p.p.x + .004f, CELL, GN); }; std::stable_sort(low.begin(), low.end(), [&](auto& a, auto& b) { return key(a) < key(b); }); std::copy(low.begin(), low.end(), S.plants.begin() + S.trees);
