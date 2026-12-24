@@ -1,4 +1,5 @@
 // Loops: who walks where in a calm evening. Laid once by the seed; after that a function of time and nothing else, so it can be learned from a hill, from the rut, or with a pencil.
+#include "../deep/deep.h"
 #include "unit.h"
 #include "../forest/forest.h"
 #include "../land/land.h"
@@ -22,7 +23,7 @@ f32 Loop::nearest(V3 p, f32 from) const {
 
 // ---- where a machine can walk
 static std::vector<forest::Tree> trees;
-static bool blocked(V3 p, f32 r) { land::Spot s = land::spot(p.x, p.z); if (s.water > .2f || land::normal(p.x, p.z).y < .80f) return true; p.y = land::height(p.x, p.z); trees.clear(); forest::near(p, r + .8f, trees); for (auto& t : trees) if (len(flat(t.p - p)) < t.radius + r + .15f) return true; return (bool)phys::sweep(p + V3{0, 1.7f, 0}, p + V3{0, r + .35f, 0}, r, phys::World); }
+static bool blocked(V3 p, f32 r) { if (deep::under(p)) return false; land::Spot s = land::spot(p.x, p.z); if (s.water > .2f || land::normal(p.x, p.z).y < .80f) return true; p.y = land::height(p.x, p.z); trees.clear(); forest::near(p, r + .8f, trees); for (auto& t : trees) if (len(flat(t.p - p)) < t.radius + r + .15f) return true; return (bool)phys::sweep(p + V3{0, 1.7f, 0}, p + V3{0, r + .35f, 0}, r, phys::World); }
 static bool clearWay(V3 a, V3 b, f32 r) {
     f32 d = len(flat(b - a)); u32 n = std::max(1u, (u32)std::ceil(d / 4)); V3 q = a; q.y = land::height(a.x, a.z) + r + .4f; for (u32 i = 1; i <= n; i++) { V3 p = mix(a, b, f32(i) / f32(n)); if (land::spot(p.x, p.z).water > .2f || land::normal(p.x, p.z).y < .78f) return false; p.y = land::height(p.x, p.z) + r + .4f; if (phys::sweep(q, p, r, phys::World)) return false; trees.clear(); forest::near((p + q) * .5f, 2.6f + r, trees); for (auto& t : trees) { f32 k = alongSegment(flat(t.p), flat(q), flat(p)); if (len(flat(t.p) - mix(flat(q), flat(p), k)) < t.radius + r + .05f) return false; } q = p; } return true;
 }

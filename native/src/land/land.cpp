@@ -2,6 +2,7 @@
 #include "land_data.h"
 #include "../core/jobs.h"
 #include "../game/events.h"
+#include "../deep/deep.h"
 namespace land {
 static std::vector<f32> H, far_, wat, lo8[9], hi8[9]; static std::vector<u8> K, op, rk; static u32 fn = 0, ver = 0, stainN = 0; static f32 hLo = 0, hHi = 1, top = 0; static pack::File fileH; static std::vector<Changed> touched;
 static std::vector<Road> rd; static std::vector<Line> ln; static std::vector<Brook> br; static std::vector<Pond> pd; static std::vector<Bridge> bg; static std::vector<Stone> st; static std::vector<Solid> so; static std::vector<u32> soAt, soIn; static std::vector<f32> roadD;
@@ -43,14 +44,14 @@ MinMax bounds(f32 x, f32 z, f32 size) {
 void normalAt(u32 i, u32 j, i16 o[2]) { u32 a = i ? i - 1 : 0, b = std::min(i + 1, N - 1), c = j ? j - 1 : 0, d = std::min(j + 1, N - 1); f32 x = (H[size_t(j) * N + a] - H[size_t(j) * N + b]) / f32(b - a), z = (H[size_t(c) * N + i] - H[size_t(d) * N + i]) / f32(d - c), l = 1 / std::sqrt(x * x + z * z + 1); o[0] = i16(x * l * 32767); o[1] = i16(z * l * 32767); }
 // ---- a line against the ground: whole squares above which it passes are jumped over, then metre by metre
 bool ray(V3 a, V3 b, V3& hit) {
-    if (H.empty()) return false; V3 d = b - a; f32 L = std::sqrt(d.x * d.x + d.z * d.z); if (L < 1e-3f) { f32 y = bed(a.x, a.z); if (a.y >= y && b.y < y) { hit = {a.x, y, a.z}; return true; } return false; }
+    if (H.empty() || deep::under(a)) return false; V3 d = b - a; f32 L = std::sqrt(d.x * d.x + d.z * d.z); if (L < 1e-3f) { f32 y = bed(a.x, a.z); if (a.y >= y && b.y < y) { hit = {a.x, y, a.z}; return true; } return false; }
     f32 t = 0, dt = .5f / L, g = a.y - bed(a.x, a.z), was = 0; if (g < 0) { hit = a; return true; }
     for (u32 n = 0; t < 1 && n < 20000; n++) {
         V3 p = a + d * t; f32 q = std::max(std::abs(p.x), std::abs(p.z)); f32 step = dt;
         if (q < 960) { for (i32 l = 4; l >= 0; l -= 2) { f32 s = f32(8 << l); i32 m = 256 >> l, i = i32((p.x + HALF) / s), j = i32((p.z + HALF) / s); f32 x0 = f32(i) * s - HALF, z0 = f32(j) * s - HALF, tx = d.x > 0 ? (x0 + s - p.x) / d.x : d.x < 0 ? (x0 - p.x) / d.x : 1e9f, tz = d.z > 0 ? (z0 + s - p.z) / d.z : d.z < 0 ? (z0 - p.z) / d.z : 1e9f, out = std::min(tx, tz) + 1e-3f * dt, y = std::min(p.y, p.y + d.y * std::min(out, 1 - t)); if (y > hi8[l][size_t(j * m + i)]) { step = std::max(out, 1e-3f * dt); break; } } }
         else if (d.y >= 0 && p.y > top + 700) return false; else step = std::max(dt, dt * std::min(30.f, g * .5f));
         was = t; t = std::min(1.f, t + step); p = a + d * t; g = p.y - bed(p.x, p.z);
-        if (g < 0) { f32 u = was, v = t; for (int i = 0; i < 14; i++) { f32 m = (u + v) / 2; V3 r = a + d * m; if (r.y < bed(r.x, r.z)) v = m; else u = m; } hit = a + d * v; hit.y = bed(hit.x, hit.z); return true; }
+        if (g < 0) { f32 u = was, v = t; for (int i = 0; i < 14; i++) { f32 m = (u + v) / 2; V3 r = a + d * m; if (r.y < bed(r.x, r.z)) v = m; else u = m; } hit = a + d * v; hit.y = bed(hit.x, hit.z); return !deep::hole(hit.x, hit.z, hit.y); }   // through a hatch into the halls
     }
     return false;
 }

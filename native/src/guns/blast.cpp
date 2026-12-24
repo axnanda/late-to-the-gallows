@@ -1,4 +1,5 @@
 // What goes off, burns, saws, hits and jams. An explosion is one event; who is hurt and what breaks is decided by those who own it. Game abstractions only: how strong, how far, how long.
+#include "../deep/deep.h"
 #include "own.h"
 namespace guns {
 using phys::Mat;
@@ -35,7 +36,7 @@ void vent(V3 from, V3 dir, f32 far_, Id by) {
     auto reach = [&](V3 q) { V3 d = q - p; f32 l = len(d); return l < std::min(far_, room + .6f) && dot(d, back) > .8f * l ? 1 - l / far_ : 0.f; };
     for (auto& m : mind::men()) if (f32 k = reach(m.p + V3{0, 1.1f, 0}); k > 0 && m.id != by) mind::hurt(m.id, -1, 300 + 1800 * k, m.p + V3{0, 1.1f, 0}, back, by); for (auto& m : robots::all()) if (f32 k = reach(m.p + V3{0, .6f, 0}); k > 0) { robots::push(m.id, back * (90 * k)); robots::hurt(m.id, 0, 900 * k, m.p, back, by); }
     if (by == W.player && room < 3.4f) { f32 k = 1 - room / 3.4f; player::blast(p + back * (room * .5f), .02f + .09f * k); }   // the wall behind you gives it back
-    if (land::spot(p.x, p.z).kind == land::Leaves && W.weather.wetness < .3f && p.y - land::height(p.x, p.z) < 2.4f && rng.chance(.55f)) { V3 q = p + back * std::min(room, 2.2f); q.y = land::height(q.x, q.z); matter::ignite(q, .4f, .4f); }
+    if (!deep::under(p) && land::spot(p.x, p.z).kind == land::Leaves && W.weather.wetness < .3f && p.y - land::height(p.x, p.z) < 2.4f && rng.chance(.55f)) { V3 q = p + back * std::min(room, 2.2f); q.y = land::height(q.x, q.z); matter::ignite(q, .4f, .4f); }
 }
 
 // ---------------------------------------------------------------- charges and mines
@@ -65,9 +66,10 @@ static Meets reach(V3 from, V3 dir, f32 far_, f32 r, Id by, bool folk = true) {
     if (folk) { for (auto& w : mind::men()) if (w.id != by) { Figure f{w.p, w.yaw, 1.78f, w.down || !w.alive ? 2.f : 0}; if (figure(f, from, dir, far_, r, m)) { m.on = w.id; m.body = {}; m.tree = 0; } } for (auto& q : robots::all()) if (!m.what) { V3 c = q.p + V3{0, .6f, 0} - from; f32 t = clampf(dot(c, dir), 0, far_); if (dist(dir * t, c) < .45f + r) { m.t = t; m.at = from + dir * t; m.n = -dir; m.on = q.id; m.mat = Mat::Metal; m.what = Meets::Solid; m.bone = 0; } } }
     return m;
 }
-void blow(const Spec& s, V3 from, V3 dir, Id by) { // the head of the tool arrives
-    f32 J = s.tool == Tool::Swing ? s.joule : 60 + 22 * std::min(6.f, s.kg); Meets m = reach(from, dir, s.tool == Tool::Swing ? .9f + s.length * .8f : 1.25f, .10f, by); if (!m.what) { sound("cloth_m", from, .5f); return; } Bullet b; b.by = by; b.gun = 0; b.v = dir * 12.f; b.bore = 40;
+f32 blow(const Spec& s, V3 from, V3 dir, Id by) { // the head of the tool arrives
+    f32 J = s.tool == Tool::Swing ? s.joule : 60 + 22 * std::min(6.f, s.kg); Meets m = reach(from, dir, s.tool == Tool::Swing ? .9f + s.length * .8f : 1.25f, .10f, by); if (!m.what) { sound("cloth_m", from, .5f); return 0; } Bullet b; b.by = by; b.gun = 0; b.v = dir * 12.f; b.bore = 40;
     if (m.what == Meets::Trunk && s.key == "felling") sawTree(m.tree, .0034f * J / 620, dir, clampf(m.at.y - forest::tree(m.tree).p.y, .3f, 1.4f), by); f32 k = m.what == Meets::Body ? .45f : 1; give(m, dir, J * k, .04f, b); bool metal = m.mat == Mat::Metal || m.mat == Mat::Sheet; noise(m.at, s.tool == Tool::Swing ? (metal ? s.loud * 1.3f : s.loud) : 10, metal ? Noise::Metal : m.mat == Mat::Glass ? Noise::Glass : Noise::Tool, by); player::kick(-.01f, rng.range(-.01f, .01f), .5f); if (kindOf(m.on) == Kind::Robot) robots::push(m.on, dir * (J * .12f)); else if (m.body && phys::alive(m.body)) phys::push(m.body, dir * (J * .08f), m.at);
+    return m.what == Meets::Body ? .4f : m.mat == Mat::Earth || m.mat == Mat::Cloth || m.mat == Mat::Hay || m.mat == Mat::Mesh || m.mat == Mat::Water ? .3f : metal || m.mat == Mat::Rock || m.mat == Mat::Concrete || m.mat == Mat::Brick ? 1.f : .7f;
 }
 f32 toolStep(const Spec& s, bool on, V3 from, V3 dir, f32 dt, Id by) {
     toolNoise -= dt; toolTick -= dt; Bullet b; b.by = by; b.gun = 0; b.v = dir * 30.f; b.bore = 30; bool turn = toolTick <= 0; if (turn) toolTick = .1f; f32 step = .1f;
@@ -86,7 +88,7 @@ f32 toolStep(const Spec& s, bool on, V3 from, V3 dir, f32 dt, Id by) {
 void beam(V3 from, V3 dir, f32, Id) { for (auto& m : robots::all()) { if (m.type == robots::Type::Thread) continue; V3 d = m.p + V3{0, .5f, 0} - from; f32 l = len(d); if (l > 180 || l < .5f || dot(d, dir) < l * .992f) continue; if (!phys::clear(from, m.p + V3{0, .5f, 0}, W.player, m.id)) continue; robots::jam(m.id, .35f); } }
 
 void blastStep(f32 dt) {
-    chargesStep(dt); for (size_t i = 0; i < flares.size();) { auto& f = flares[i]; V3 air = ask.wind(f.p); f.v = ease(f.v, V3{air.x * .7f, -1.1f, air.z * .7f}, 1.2f, dt); f.p += f.v * dt; f.t -= dt; f32 g = land::height(f.p.x, f.p.z); if (f.p.y < g + .1f) { f.p.y = g + .1f; if (rng.chance(dt * .5f)) matter::ignite(f.p, .3f, .5f); } if (f.t <= 0) { flares[i] = flares.back(); flares.pop_back(); } else i++; }
+    chargesStep(dt); for (size_t i = 0; i < flares.size();) { auto& f = flares[i]; V3 air = ask.wind(f.p); f.v = ease(f.v, V3{air.x * .7f, -1.1f, air.z * .7f}, 1.2f, dt); f.p += f.v * dt; f.t -= dt; f32 g = deep::ground(f.p.x, f.p.z, f.p.y); if (f.p.y < g + .1f) { f.p.y = g + .1f; if (rng.chance(dt * .5f)) matter::ignite(f.p, .3f, .5f); } if (f.t <= 0) { flares[i] = flares.back(); flares.pop_back(); } else i++; }
     for (auto& c : cuts) c.age += dt; for (size_t i = 0; i < clouds.size();) if ((clouds[i].t -= dt) <= 0) { clouds[i] = clouds.back(); clouds.pop_back(); } else i++;
 }
 }

@@ -7,7 +7,7 @@ struct V { float4 pos : SV_Position; float2 q : Q; nointerpolation float3 c : C;
 [RootSignature(ROOT)] V main(uint v : SV_VertexID, uint i : SV_InstanceID) {
     V o; o.pos = float4(2, 2, 0, 1); o.q = 0; o.c = 0; o.glow = float2(0, 2.25); SkyInfo s = skyInfo(); float2 q = float2(v == 1 || v == 2 || v == 4 ? 1 : -1, v == 2 || v == 4 || v == 5 ? 1 : -1); float pixel = sq(2 * lens.y * size.w);
     if (lamps) {
-        Lamp l = lampAt(i); float3 d = eye.xyz - l.p; float r = length(d); if (l.id == 0 || r < 1.2) return o; d /= r;
+        Lamp l = lampAt(i); float3 d = eye.xyz - l.p; float r = length(d); if (l.id == 0 || r < 1.2 || (l.fog > 0 && l.fog < .02) /* light that only stands for a bounce or a screen: no glass to be seen */) return o; d /= r;
         float cone = l.kind & 1 ? .012 + torchShape(l, d) : l.kind & 2 ? .006 + headShape(l, d) : l.cosOut < -.99 ? 1 : .012 + sq(saturate((dot(d, l.dir) - l.cosOut) / max(l.cosIn - l.cosOut, 1e-3)));                     // from the side one still sees the glass
         float4 c = mul(viewProj, float4(l.p + d * min(.22 + l.radius, r * .4), 1)); if (c.w <= lens.x) return o; float2 xy = c.xy / c.w; if (any(abs(xy) > 1.05)) return o;
         float air = hazeAt(toUv(c), c.z / c.w).a, lux = max(l.color.r, max(l.color.g, l.color.b)) * cone / (r * r) * air; float3 tone = l.color / max(max(l.color.r, max(l.color.g, l.color.b)), 1e-6);

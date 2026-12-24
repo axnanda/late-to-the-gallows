@@ -1,4 +1,5 @@
 // The order of one picture, its constants and its targets. The light itself: light.cpp. Empty parts draw nothing; the picture is still complete.
+#include "../deep/deep.h"
 #include "light.h"
 #include "rays.h"
 #include "scene.h"
@@ -40,10 +41,11 @@ static void chooseSize(U2 out) {
         if (chooser.tooMuch(O.targetMs)) { const char* what = O.near_ > 0 ? (O.near_ = 0, "coloured light from what is near") : O.forest > 1 ? (O.forest = 1, "some of the fine trees far away") : O.forest > 0 ? (O.forest = 0, "more of the fine trees far away, some small plants") : nullptr; if (what) WARN("the chip needs %.1f ms even at %u lines: left out from now on: %s", frameMs(), lines, what); } }
     else if (!O.autoScale) lines = O.scale > 4 ? (u32)O.scale : std::max(180u, u32(f32(out.y) * O.scale)); V.size = innerFor(out, std::min(lines, LINES[chooser.top]));
 }
+static f32 shut;   // 1 = in the halls under the farm, so deep that nothing of the world above is in the picture: it is not drawn
 static void setView(f64 dt) {
     draw::Camera cam = draw::camera(); static bool own, asked; static std::string wish; static f32 at[6] = {0, 1.7f, 0, 0, 0, 60}, pan[2] = {}; if (auto o = plat::option("cam"); !asked || o + "|" + plat::option("by") != wish) { if (asked) haveLast = false; wish = o + "|" + plat::option("by"); asked = true; pan[0] = pan[1] = 0; sscanf(plat::option("pan").c_str(), "%f,%f", &pan[0], &pan[1]); own = sscanf(o.c_str(), "%f,%f,%f,%f,%f,%f", &at[0], &at[1], &at[2], &at[3], &at[4], &at[5]) >= 3; if (!own && len2(cam.at.p) == 0) { own = true; f32 x = 20, z = -315, yaw = 0; sscanf(plat::option("at").c_str(), "%f,%f,%f", &x, &z, &yaw); at[0] = x; at[2] = z; at[3] = yaw; } }
     if (own && plat::option("of") != "" && cars::camOf(plat::option("of"), at, cam.at)) { cam.fovY = at[5] * PI / 180; cam.cut = false; } else   // --of=van: --cam is in that car's own frame (metres above its ground)
-    if (own) { at[3] += pan[0]; at[0] += std::sin(at[3] * PI / 180) * pan[1]; at[2] += std::cos(at[3] * PI / 180) * pan[1]; cam.at = {{at[0], land::height(at[0], at[2]) + at[1], at[2]}, yawPitchRoll(at[3] * PI / 180, at[4] * PI / 180)}; cam.fovY = at[5] * PI / 180; cam.cut = false; }   // --cam=X,METRES ABOVE GROUND,Z,YAW,PITCH,DEGREES: a camera of its own for pictures; --pan=DEGREES TO TURN,METRES TO WALK in every picture: to look for what shimmers
+    if (own) { at[3] += pan[0]; at[0] += std::sin(at[3] * PI / 180) * pan[1]; at[2] += std::cos(at[3] * PI / 180) * pan[1]; cam.at = {{at[0], (at[1] > 200 ? 0 /* a height over the sea: for the halls below */ : land::height(at[0], at[2])) + at[1], at[2]}, yawPitchRoll(at[3] * PI / 180, at[4] * PI / 180)}; cam.fovY = at[5] * PI / 180; cam.cut = false; }   // --cam=X,METRES ABOVE GROUND,Z,YAW,PITCH,DEGREES: a camera of its own for pictures; --pan=DEGREES TO TURN,METRES TO WALK in every picture: to look for what shimmers
     U2 out = screen(); V.outSize = out; chooseSize(out); V.frame++; static f32 hourWas = 0; static u32 settle = 0; bool jumped = std::abs(W.hour - hourWas) > .1f, late = std::abs(f32(std::fmod(W.time, 3600)) - lastEye.w) > .5f /* half a second without a picture: every leaf is elsewhere, and the last picture would only smear them */, cut = cam.cut || !haveLast || jumped || late /* hours passed at once (the van's clock, held, a new evening): nothing of the last picture's light holds */; hourWas = W.hour; settle = jumped ? 4 : settle ? settle - 1 : 0; V.cut = cut; f32 aspect = f32(out.x) / f32(out.y); V.near_ = std::max(.01f, cam.near_); V.fovY = clampf(cam.fovY, .02f, 2.6f);
     f32 r = f32(out.y) / f32(V.size.y); u32 phases = std::clamp(u32(8 * r * r + .5f), 8u, 64u), j = V.frame % phases + 1; V2 jp = plat::option("nojitter") != "" ? V2{} : V2{halton(j, 2) - .5f, halton(j, 3) - .5f}, ju{jp.x / f32(V.size.x), jp.y / f32(V.size.y)}, jOld{K.jitter.x, K.jitter.y};
     V.jitter = jp; V.view = viewOf(cam.at); M4 pr = perspective(V.fovY, aspect, V.near_), pj = pr; pj.c[2].x = -2 * ju.x; pj.c[2].y = 2 * ju.y; V.proj = pj; V.viewProjClean = pr * V.view; V.viewProj = pj * V.view; V.eye = cam.at.p;
@@ -55,7 +57,8 @@ static void setView(f64 dt) {
     K.view = V.view; K.proj = V.proj; K.viewProj = V.viewProj; K.invViewProj = V.invViewProj; K.prevViewProj = V.prevViewProj; K.viewProjClean = V.viewProjClean; K.invProj = ip; K.eye = v4(V.eye, now); K.prevEye = lastEye; f32 w = f32(V.size.x), h = f32(V.size.y); K.size = {w, h, 1 / w, 1 / h}; K.outSize = {f32(out.x), f32(out.y), 1.f / f32(out.x), 1.f / f32(out.y)}; K.jitter = {ju.x, ju.y, jOld.x, jOld.y};
     K.lens = {V.near_, tanY, aspect, std::tan(cam.handsFov * .5f)}; K.light = {e, old, 1 / e, K.light.w}; K.count.x = V.frame; K.count.w = debugView; if (auto b = res::vertices()) K.mesh.x = srv(b); if (auto b = res::indices()) K.mesh.y = srv(b); if (auto b = res::materials()) K.mesh.z = srv(b); if (auto b = res::skins()) K.mesh.w = srv(b);
     K.full = {f32(full.x), f32(full.y), w / f32(full.x), h / f32(full.y)}; K.fullPrev = haveLast ? V4{f32(full.x), f32(full.y), f32(was.x) / f32(full.x), f32(was.y) / f32(full.y)} : K.full; K.more = {W.moonLux > W.sunLux ? 1.f : 0.f, f32(dt), h, cut ? 0.f : 1.f}; K.tabD.w = haveLast && S.hdrPrev ? srv(S.hdrPrev) : 0;
-    sky::fill(K); light::constants(V, K, cut); was = V.size; lastVP = V.viewProjClean; lastEye = K.eye;
+    sky::fill(K); shut = deep::closed(V.eye); if (shut > 0) { f32 d = 1 - shut; for (V4* q : {&K.sunColor, &K.skyUp, &K.skyDown}) *q = v4(q->xyz() * d, q->w); }   // the day ends at the hatch
+    light::constants(V, K, cut); was = V.size; lastVP = V.viewProjClean; lastEye = K.eye;
 }
 static void drawPlain(Cmd& c, const M4& m, bool sun) { struct { M4 m; f32 ground; u32 sun; } k{m, land::height(V.eye.x, V.eye.z), sun}; c.use(sun ? pGroundSun : pGround); c.push(k); c.draw(6); c.draw(36, 90); }
 static void plainSun(Cmd& c, const View& v, const ShadowView& s) { scene::shadow(c, v, s); if (plain) drawPlain(c, s.viewProj, true); }
@@ -66,10 +69,10 @@ static void world(Cmd& c, f64 dt) {
     if (U2 out = screen(); !S.color || innerFor(out, LINES[chooser.top]).x != wantFull.x || innerFor(out, LINES[chooser.top]).y != wantFull.y) makeTargets(out);
     Tex glow = S.hdr, lit = V.frame & 1 ? litA : litB, last = V.frame & 1 ? litB : litA; S.hdrPrev = haveLast ? last : Tex{}; setView(dt); scene::prepare(c, V, K); V.cb = tmp(K).va; c.frameVa(V.cb); S.final_ = backBuffer(); if (haveLast) c.read({last}); auto sv = light::shadowViews();
     { GPU_PASS(c, "sky tables"); sky::prepare(c, V); } { GPU_PASS(c, "fx simulate"); fx::simulate(c, V); }
-    { GPU_PASS(c, "culling"); { GPU_PASS(c, "land list"); land::cull(c, V); } { GPU_PASS(c, "wood list"); forest::cull(c, V, sv.data(), (u32)sv.size()); } { GPU_PASS(c, "things list"); scene::cull(c, V, S, sv.data(), (u32)sv.size()); } }
-    light::sunMaps(c, V, plainSun);
+    { GPU_PASS(c, "culling"); { GPU_PASS(c, "land list"); if (shut < 1) land::cull(c, V); else land::cullBelow(c); } { GPU_PASS(c, "wood list"); if (shut < 1) forest::cull(c, V, sv.data(), (u32)sv.size()); } { GPU_PASS(c, "things list"); scene::cull(c, V, S, sv.data(), (u32)sv.size()); } }
+    if (shut < 1) light::sunMaps(c, V, plainSun);
     { GPU_PASS(c, "g-buffer"); for (Tex t : {S.color, S.normal, S.misc, S.motion, glow}) c.to(t, St::Target); c.clear(S.depth); c.clear(S.motion); c.clear(glow); c.clear(S.normal); auto set = [&] { c.targets({S.color, S.normal, S.misc, S.motion, glow}, S.depth); c.viewport(0, 0, K.size.x, K.size.y); c.scissor(0, 0, (i32)V.size.x, (i32)V.size.y); c.frameVa(V.cb); };
-        set(); { GPU_PASS(c, "things"); scene::gbuffer(c, V); } set(); { GPU_PASS(c, "land"); land::gbuffer(c, V); if (plain) drawPlain(c, V.viewProj, false); } set(); { GPU_PASS(c, "forest"); forest::gbuffer(c, V); } }
+        set(); { GPU_PASS(c, "things"); scene::gbuffer(c, V); } set(); { GPU_PASS(c, "land"); if (shut < 1) land::gbuffer(c, V); if (plain) drawPlain(c, V.viewProj, false); } set(); { GPU_PASS(c, "forest"); if (shut < 1) forest::gbuffer(c, V); } }
     { GPU_PASS(c, "decals"); fx::decals(c, V, S); c.frameVa(V.cb); }
     light::afterGbuffer(c, V, S); { GPU_PASS(c, "haze"); sky::haze(c, V, S); }
     light::shade(c, V, S, lit); S.hdr = lit; if (!O.thermal) { GPU_PASS(c, "sky"); sky::apply(c, V, S); }

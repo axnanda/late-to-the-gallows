@@ -1,6 +1,7 @@
 // The evening: five legs, mast, shutter, drive, the count of hours, technician and truck, the way out.
 #include "inside.h"
 #include "../cars/cars.h"
+#include "../deep/deep.h"
 #include "../guns/guns.h"
 #include "../hack/hack.h"
 #include "../land/land.h"
@@ -45,7 +46,7 @@ static void fell(u32 t, bool wreck, const char* how) {
     }
 }
 static bool roadWhole() { return !tales::roadCut() && !X.t[TNarrows].dead && !X.t[TBridge].dead && !(X.t[TDam].dead && X.flood <= 0); }
-static void mend(u32 t) { Target& q = X.t[t]; q.dead = false; q.hurt = 0; if (t == TPole) S.grid = true; if (t == TSplice) { S.line = true; S.legs &= ~u32(Line); } if (t == TNest) { S.legs &= ~u32(Wings); X.wingsIn = -1; } if (t == TGen && !S.grid) X.genIn = 3; say("mended"); mark(Mark::Leg, q.at, "Their technician mended it"); }
+static void mend(u32 t) { Target& q = X.t[t]; q.dead = false; q.hurt = 0; if (t == TPole) S.grid = true; if (t == TSplice) { S.line = true; S.legs &= ~u32(Line); } if (t == TNest) { S.legs &= ~u32(Wings); X.wingsIn = -1; } if (t == TGen && !S.grid) X.genIn = 3; say("mended.radio"); mark(Mark::Leg, q.at, "Their technician mended it"); }
 static bool mine(Id by) { return by == W.player; }
 void order(std::string_view key, f32 want) { if (key != "shutter" || S.phase == Phase::Van) return; if (want > .5f && S.power && !X.t[TShutter].dead) { S.wedged = false; X.up = 25; mark(Mark::Drive, X.t[TShutter].at, "WARDEN lifted the shutter"); } else X.up = 0; }
 static void blows() {
@@ -111,7 +112,7 @@ static void hands() {
     if (S.hasDrive && !S.silent && S.driveBattery > 0 && l.has("tin") && !S.bare) hand("Shut it in tin", "", p, 2, ShutTin);
     if (l.has("trigger")) for (auto& c : guns::charges()) if (c.fuse < 0 && dist(c.at, p) > 12) { hand("Fire charge", "", p, .4f, FireCharges); break; }
     if (!X.key) for (auto& m : mind::men()) if ((m.down || m.tied || !m.alive) && std::string_view(m.name ? m.name : "") == "Rusk" && by(m.p, 1.7f)) hand("Take his key", "", m.p, 1, TakeKey, 0, m.id);
-    bool half = S.hasDrive || !S.mast; if (half && S.phase == Phase::Out && unseen()) for (auto& e : exits()) if (by(e, 14)) { hand("Go home", "", p, 3, GoHome); break; }
+    bool half = S.hasDrive || !S.mast || deep::mindOut(); if (half && S.phase == Phase::Out && unseen()) for (auto& e : exits()) if (by(e, 14)) { hand("Go home", "", p, 3, GoHome); break; }
     if (X.calm > 8 && P.still > 1.2f) { bool roof = forest::roof(p) > .45f || (place("cellar") && by(place("cellar")->at, 8)); bool alone = true, far_ = P.stance > .5f; for (auto& m : mind::men()) { alone &= !m.alive || flatDist(m.p, p) > 40; far_ &= !m.alive || flatDist(m.p, p) > 90; } if (alone && (roof || far_ /* crouched in a hollow, far from everybody */)) hand("Rest here", "", p, 1.5f, RestHere); }
 }
 
@@ -146,7 +147,7 @@ static void technicianStep() {
     if ((X.techWait -= W.dt) > 0) return; X.techWait = 4; if (W.alarm >= Alarm::Hunt) return; static const u8 order[] = {TPole, TGen, TSplice, TNest}; for (u8 i : order) if (X.t[i].dead && !X.t[i].wreck) { if (X.tech < 0) { X.tech = 0; } if (!technician()) return; X.fixing = i; X.tech = 0; say("tech.goes"); return; }
 }
 static void truckStep() {
-    if (W.alarm == Alarm::Loud && X.truckIn < 0 && !X.truckHere && S.line) { X.truckIn = roadWhole() ? 150.f : 330.f; S.truckComes = true; say("truck", true); } if (X.truckIn > 0 && (X.truckIn -= W.dt) <= 0) { X.truckHere = true; auto& r = westRoad(); std::span<const V3> way = r; f32 end = 1e9f; auto cut = [&](u32 t) { for (size_t k = 0; k < r.size(); k++) if (flatDist(r[k], X.t[t].at) < 45) { end = std::min(end, (f32)k); return; } }; if (X.t[TBridge].dead) cut(TBridge); if (X.t[TNarrows].dead || tales::roadCut()) cut(TNarrows); if (X.t[TDam].dead && X.flood <= 0) for (size_t k = 0; k < r.size(); k++) if (flatDist(r[k], X.t[TDam].at) < 110) { end = std::min(end, (f32)k); break; } way = way.first(std::clamp<size_t>((size_t)std::min(end, f32(r.size())), std::min<size_t>(8, r.size()), r.size())); while (way.size() > 8 && flatDist(way.back(), FARM) < 34) way = way.first(way.size() - 1); /* not into the crowd in the yard */ V3 d = norm(r[1] - r[0]); X.truck = cars::add(cars::Type::Truck, {r[0] + V3{0, .4f, 0}, yawPitchRoll(std::atan2(-d.x, -d.z), 0)}); S.truck = X.truck; if (X.truck) cars::driveAlong(X.truck, way, 14); mark(Mark::Seen, r[0], "Their truck came up the west road"); X.truckStood = 0; X.truckAt = r[0]; }
+    if (W.alarm == Alarm::Loud && X.truckIn < 0 && !X.truckHere && S.line) { X.truckIn = roadWhole() ? 150.f : 330.f; S.truckComes = true; say("truck.shots", true); } if (X.truckIn > 0 && (X.truckIn -= W.dt) <= 0) { X.truckHere = true; auto& r = westRoad(); std::span<const V3> way = r; f32 end = 1e9f; auto cut = [&](u32 t) { for (size_t k = 0; k < r.size(); k++) if (flatDist(r[k], X.t[t].at) < 45) { end = std::min(end, (f32)k); return; } }; if (X.t[TBridge].dead) cut(TBridge); if (X.t[TNarrows].dead || tales::roadCut()) cut(TNarrows); if (X.t[TDam].dead && X.flood <= 0) for (size_t k = 0; k < r.size(); k++) if (flatDist(r[k], X.t[TDam].at) < 110) { end = std::min(end, (f32)k); break; } way = way.first(std::clamp<size_t>((size_t)std::min(end, f32(r.size())), std::min<size_t>(8, r.size()), r.size())); while (way.size() > 8 && flatDist(way.back(), FARM) < 34) way = way.first(way.size() - 1); /* not into the crowd in the yard */ V3 d = norm(r[1] - r[0]); X.truck = cars::add(cars::Type::Truck, {r[0] + V3{0, .4f, 0}, yawPitchRoll(std::atan2(-d.x, -d.z), 0)}); S.truck = X.truck; if (X.truck) cars::driveAlong(X.truck, way, 14); mark(Mark::Seen, r[0], "Their truck came up the west road"); X.truckStood = 0; X.truckAt = r[0]; }
     if (X.truck && !cars::arrived(X.truck)) if (auto* c = cars::find(X.truck)) { if (flatDist(c->at.p, X.truckAt) > 1.5f) X.truckAt = c->at.p, X.truckStood = 0; else if ((X.truckStood += W.dt) > (c->on ? 14.f : 4.f)) cars::halt(X.truck); /* shot, wedged or in the ditch: they get out where it stands, and nobody waits in there until morning */ }
 }
 
@@ -158,7 +159,7 @@ static void driveStep() {
     if ((X.callIn -= W.dt) <= 0) { X.callIn = 20; bool heard = S.mast || !(S.legs & Wings); if (S.driveBattery > 0 && !S.silent && heard && dist2(flat(S.drive), flat(FARM)) < sq(900)) { V3 at = S.drive + V3{rng.range(-26, 26), 0, rng.range(-26, 26)}; u32 teller = 0; if (auto* n = relay()) teller = n->id; mind::tell({teller, mind::Says::Warm, at, 40, .6f, W.time, S.driveCase, 0, false}); once(15, "drive.calls", true); } }
 }
 static void awayStep() {
-    V3 p = player::me().p; bool goals = !S.mast && (S.hasDrive || S.driveDead), some = !S.mast || S.hasDrive || S.driveDead; f32 far = flatDist(p, FARM); bool exit = far > 330; for (auto& e : exits()) exit |= flatDist(p, e) < 30 && far > 200;
+    V3 p = player::me().p; bool goals = !S.mast && (S.hasDrive || S.driveDead) || deep::mindOut() /* the mind in the rock is out: nothing is left to speak for */, some = goals || !S.mast || S.hasDrive || S.driveDead; f32 far = flatDist(p, FARM); bool exit = far > 330; for (auto& e : exits()) exit |= flatDist(p, e) < 30 && far > 200;
     if (S.phase < Phase::Out && some && (goals || far > 200) && S.phase != Phase::Van) S.phase = Phase::Out; if (S.phase == Phase::Out && !some) S.phase = Phase::Work;
     if (goals && exit && unseen()) { S.away += W.dt / 20; if (S.away >= 1) win(!S.hasDrive); } else S.away = std::max(0.f, S.away - W.dt / 6);
 }
@@ -171,12 +172,12 @@ static u32 nextLeg() { // the nearest leg he has not broken; it changes only whe
     static u32 was = NONE; static const struct { u32 leg, t; } k[] = {{Power, TPole}, {Line, TSplice}, {Wings, TNest}, {Chairs, NONE}}; V3 me = flat(player::me().p); f32 best = 1e9f; u32 r = NONE; for (auto q : k) if (!(S.legs & q.leg)) { if (q.t == TPole && X.t[TPole].dead) q.t = TGen; /* the pole is dead and their own engine runs: that is what is left of their power */ f32 d = dist(me, flat(q.t == NONE ? V3{-35, 0, 394} : X.t[q.t].at)) + (q.t == TSplice ? 1.f : 0.f); if (q.t == was) d *= .75f; if (d < best) best = d, r = q.t; } return was = r;
 }
 bool goal(V3& at) {
-    if (S.phase == Phase::Van || S.phase >= Phase::Won) return false; if (S.hasDrive && !S.mast) { f32 best = 1e9f; V3 me = player::me().p; for (auto& e : exits()) if (f32 d = dist2(flat(e), flat(me)); d < best) best = d, at = e; return true; } if (S.driveDead && !S.mast) return false;
+    if (S.phase == Phase::Van || S.phase >= Phase::Won) return false; if (S.hasDrive && !S.mast || deep::mindOut()) { f32 best = 1e9f; V3 me = player::me().p; for (auto& e : exits()) if (f32 d = dist2(flat(e), flat(me)); d < best) best = d, at = e; return true; } if (S.driveDead && !S.mast) return false;
     if (!S.mast) { at = X.rackAt[1]; return true; } if (S.hasDrive || legsBroken() >= 2) { at = X.t[TMast].at; return true; } u32 t = nextLeg(); at = t == NONE ? ground(-35, 394) : X.t[t].at; return true;
 }
 static void aim() {
     const char* t = ""; u32 n = legsBroken(); switch (S.phase) { case Phase::Van: t = "Four questions on the board, then down the hill."; break; case Phase::Won: case Phase::Lost: t = ""; break; case Phase::Held: t = "The hook on the door is loose. Listen for steps."; break;
-        default: if (S.hasDrive && !S.mast) t = S.silent || S.driveBattery <= 0 ? "Out of the valley, and nobody looking." : "Out. The drive calls every twenty seconds."; else if (S.driveDead && !S.mast) t = "The drive is gone. Out of the valley."; else if (S.hasDrive) t = "You have the drive. Now the mast, or away with half."; else if (S.shutter > .5f && dist2(flat(player::me().p), flat(X.rackAt[1])) < sq(60)) t = !S.power ? "Steel before the drive, and no current to hold it. Lift it." : X.key ? "Steel before the drive. You have the key." : loadout().gun[2] == "bar" && !S.bare ? "Steel before the drive. The bar will lift it." : S.mast ? "Steel before the drive. It rises by itself when it stays quiet. Bare hands are slow and loud." : "Steel before the drive. The officer has a key. Bare hands are slow and loud.";
+        default: if (deep::mindOut()) t = "Nothing on this hill thinks any more. Out of the valley, on foot, like a neighbour."; else if (S.hasDrive && !S.mast) t = S.silent || S.driveBattery <= 0 ? "Out of the valley, and nobody looking." : "Out. The drive calls every twenty seconds."; else if (S.driveDead && !S.mast) t = "The drive is gone. Out of the valley."; else if (S.hasDrive) t = "You have the drive. Now the mast, or away with half."; else if (S.shutter > .5f && dist2(flat(player::me().p), flat(X.rackAt[1])) < sq(60)) t = !S.power ? "Steel before the drive, and no current to hold it. Lift it." : X.key ? "Steel before the drive. You have the key." : loadout().gun[2] == "bar" && !S.bare ? "Steel before the drive. The bar will lift it." : S.mast ? "Steel before the drive. It rises by itself when it stays quiet. Bare hands are slow and loud." : "Steel before the drive. The officer has a key. Bare hands are slow and loud.";
         else if (!S.mast) t = "It cannot speak. The drive is in the barn, in the warm rack."; else if (!S.power && S.mastBattery < 350) t = "The mast lives on its battery. Wait it out of sight, or go there."; else if (n >= 2) t = "The farm is open. Now the mast, beside the barn."; else switch (nextLeg()) {   // what lies nearest, in words that say what to do there
             case TPole: t = n ? "One more: the fuse box on the pole." : "Cut the farm off: the fuse box on the pole."; break;
             case TGen: t = n ? "One more: their generator, in the shed by the barn." : "Their generator still runs: the shed by the barn."; break;

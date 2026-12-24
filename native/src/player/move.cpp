@@ -14,6 +14,7 @@ static f32 stepLen(f32 v, f32 st) { return st > 1.5f ? .5f + .16f * v : st > .5f
 static f32 uphill(f32 g) { return g > 0 ? 1 / (1 + 1.55f * g + .9f * g * g) : g > -.28f ? 1 - .22f * g : clampf(1.06f + (g + .28f) * 1.1f, .55f, 1.06f); }
 static bool rootsAt(V3 p, f32 risk) { return (hash32((i32)std::floor(p.x / 1.1f), (i32)std::floor(p.z / 1.1f), 77) & 0xffff) < risk * 65536; }   // always the same places
 static void noise(f32 loud, Noise::What what) { if (loud > .5f) ev::send(Noise{W.player, L.p + V3{0, .1f, 0}, loud, what}); }
+f32 standsHigh() { return eyeAt(0); }
 void legsPlace(V3 p) { L.p = p; L.v = {}; world->place(p); L.mode = Mode::Walk; L.air = 0; L.top = p.y; L.ground = true; L.safe = .3f; L.over = {}; L.landT = 0; }
 void legsStart(V3 p) { L = {}; L.eye = eyeAt(0); legsPlace(p); world->size(tall(0)); }
 void stumble(f32 k, f32 dir) { L.tripK = k; L.tripT = 1.05f; L.tripDir = dir != 0 ? dir : rng.chance(.5f) ? -1.f : 1.f; L.stun = std::max(L.stun, .35f + .45f * k); L.v.x *= 1 - .45f * k; L.v.z *= 1 - .45f * k; if (k > .85f && L.want < 1) { L.want = 1; L.rise = .9f; } noise(14, Noise::Step); rumble(.5f, .2f, 0, 0, .16f); }

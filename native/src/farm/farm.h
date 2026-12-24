@@ -11,7 +11,7 @@ void load(); void start(); void step(); void show(f32 part); void save(Out&); vo
 enum class Sort : u8 { House, Item, Yard, Fence, Wall, Rails, Place, Camera, Wire };
 struct Structure { std::string name /* "barn", "mast", "y-crate3" */, title, place; Sort sort = Sort::Item; Pose at; Box box; u32 firstPart = 0, parts = 0, firstBond = 0, bonds = 0, firstChunk = 0, chunks = 0; bool loose = false /* moves as a whole when pushed: crates, drums */, down = false; u32 gone = 0 /* parts that are missing */; phys::Body body; /* only loose ones */ };
 const std::vector<Structure>& structures(); i32 structure(std::string_view name);      // -1 = none
-enum PartFlag : u16 { Foot = 1 /* stands on the ground: holds everything */, Holds = 2 /* post, beam, wall: carries others */, Leaf = 4 /* of a door */, Pane = 8, Glows = 16, Mesh = 32 /* chain link: stops bodies, not sight and shots */, Inside = 64, Heavy = 128, NoBody = 256 /* no collider: too small */, Gone = 512 };
+enum PartFlag : u16 { Foot = 1 /* stands on the ground: holds everything */, Holds = 2 /* post, beam, wall: carries others */, Leaf = 4 /* of a door */, Pane = 8, Glows = 16, Mesh = 32 /* chain link: stops bodies, not sight and shots */, Inside = 64, Heavy = 128, NoBody = 256 /* no collider: too small */, Gone = 512, Bedrock = 1024 /* the rock and the shell of the halls below: nothing takes it away */ };
 enum class Form : u8 { Box, Cylinder /* along y of the part */, Ball, Hull };
 struct Part { V3 at; Quat q; V3 half; f32 mass; f32 joule /* a blow that breaks it */; phys::Mat mat; Form form; u16 flags; u32 structure, chunk, firstBond /* into bondsOf() */, bonds; };
 struct Bond { u32 a, b; V3 at; f32 newton /* breaks when pulled harder */, area; };
@@ -29,7 +29,7 @@ struct Door { std::string name; u32 structure; V3 at /* middle of the leaf when 
 const std::vector<Door>& doors(); i32 door(std::string_view name); i32 doorNear(V3 p, f32 r = 1.6f); bool openDoor(u32 d, f32 goal /* 0 shut, 1 open */, Id by, f32 speed = 1 /* .4 = slowly, no creak */); void lockDoor(u32 d, bool on); void wedgeDoor(u32 d, bool on);
 
 // ---- light and power
-enum class Feed : u8 { None, Line /* the pole line from the west: fuse pole */, Generator, Battery };
+enum class Feed : u8 { None, Line /* the pole line from the west: fuse pole */, Generator, Battery, DeepA /* the shelter */, DeepB /* the works */, DeepC /* the quarry hall and the turbines */, DeepD /* ice, tunnels, way out */, Count };
 struct Light { std::string name; V3 at, dir; V3 candela; f32 cosIn, cosOut, range; u32 structure, part; Feed feed; bool dusk /* only when it is dark */, on = true /* switch */, flood = false, dead = false; f32 lit = 0 /* 0..1 now */; V3 sway{} /* off its place now */; draw::Lamp lamp; };
 const std::vector<Light>& lights(); void lightSwitch(u32 l, bool on); void lightDead(u32 l); void jolt(V3 at, V3 push /* m/s a bulb gets that hangs right there */, f32 reach); u32 swinging();   // lamps on a cord swing, and their light with them (at most 12)
  void power(Feed f, bool on); bool power(Feed f); bool powered(std::string_view structure);

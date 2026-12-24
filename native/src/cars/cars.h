@@ -3,6 +3,7 @@
 #pragma once
 #include "../game/game.h"
 #include "../phys/phys.h"
+namespace anim { struct Walk; }
 namespace cars {
 enum class Type : u8 { Van, Pickup, Suv, Atv, Tractor, Trailer, Truck, Types };
 struct Seat { V3 at; bool drives; V3 door; }; struct Car { Id id; Type type; phys::Body body; phys::Car wheels /* unused */; Pose at; f32 fuel = 40, engine = 1 /* 0 = dead */, hot = 0; bool on = false, lights = false, locked = false, horn = false; f32 gas = 0, brake = 0, steer = 0, hand = 0; Id seat[4]; f32 tyre[8]; u32 doorsOpen = 0; };
@@ -11,8 +12,11 @@ void start(); void step(); void show(f32 part); void save(Out&); void load(In&);
 Id add(Type t, const Pose& at); void control(Id c, f32 gas /* -1..1: negative brakes, then backs */, f32 brake, f32 steer /* + = left */, f32 hand); void ignition(Id c, bool on); void hurt(Id c, V3 at, V3 dir, f32 joule, Id by); bool enter(Id c, Id who, i32 seat); void leave(Id c, Id who); void driveAlong(Id c, std::span<const V3> road, f32 speed) /* an enemy at the wheel */;
 bool place(Id c, V3 at, f32 yaw) /* it stands there now, at rest, on its wheels: before an evening begins */; bool arrived(Id c); void halt(Id c) /* forget the road, brake */; void drop(Id c);
 // ---- for whoever sits in it (player, people): world places. Look: yaw + = left, relative to the car
-struct Eye { Pose at; bool busy = false /* getting in or out: do not steer, hands are at the door */; }; Eye eye(Id c, i32 seat, f32 yaw = 0, f32 pitch = 0, f32 lean = 0 /* -1..1: out of the window */, const Pose* car = nullptr /* where the car is taken to be; none = where it is drawn */);
-struct Hands { Pose l, r; f32 gripL = 1, gripR = 1; bool wheel = false; }; Hands hands(Id c, i32 seat);   // palm places: +Y out of the palm, -Z along the fingers
+struct Eye { Pose at; bool busy = false /* getting in or out: do not steer, hands are at the door */; f32 in = 1 /* 0 on his feet .. 1 seated */; }; Eye eye(Id c, i32 seat, f32 yaw = 0, f32 pitch = 0, f32 lean = 0 /* -1..1: out of the window */, const Pose* car = nullptr /* where the car is taken to be; none = where it is drawn */);
+struct Hands { Pose l, r; f32 gripL = 1, gripR = 1; bool wheel = false; f32 kL = 1, kR = 1 /* 0: that arm hangs as it likes */; u8 how[2]{} /* anim::Grip */; f32 bend[2][5]{} /* more bend, thumb to little finger */; V3 elbow[2]{} /* where the elbows point, own frame of the car; 0 = as usual */; }; Hands hands(Id c, i32 seat);   // palm places: +Y out of the palm, -Z along the fingers
+// getting in and out (ride.cpp): the whole body on its way, for whoever draws it. `root` = where he stands or sits; hip, feet, back in the frame of the car
+struct Aboard { bool on = false, walks = false; f32 k = 0 /* how much the body is led by this */, in = 1; Pose root /* own frame of the car */; V3 hip; Quat hips, chest; V3 foot[2]; f32 toe[2]{}; V3 vel /* own frame of him */; f32 gazeYaw = 0, gazePitch = 0 /* against his body */; }; Aboard aboard(Id c, i32 seat); V3 standsAt(Id c, i32 seat) /* world: where he is for everybody else */;
+void gaze(Id c, i32 seat, f32& yaw, f32& pitch, f32 dt, bool looks, bool third) /* his eyes go before his hands: turns the player's look while he gets in or out */; void seatAtOnce(Id c, i32 seat) /* no way in: he sits already */; bool getOut(Id c, Id who) /* the long way, by the door; leave() is at once */; Hands parting(Id c) /* on his feet again, one hand still at the door */; Id partingFrom(); bool riding(Id c, i32 seat); bool climbsOut(Id c, Id who, i32 seat, f32 wait) /* somebody who came along gets out by his door after so many seconds; men are put on their feet (Man::p, yaw, car) when they stand */; void showRider(u32 who /* people::Who */, Id car, Id rider, const anim::Walk& how) /* people::pose() for one who sits in it or gets in or out */;
 Pose seatPose(Id c, i32 seat, f32 part = 1); bool shooting(Id c, Id who) /* LT, RT are for the gun, not for the pedals */;
 bool isOpen(Id c, u32 side) /* one of the doors there */; bool door(Id c, u32 side /* 0 left, 1 right, 2 back, 3 bonnet */, bool open); void wedge(Id c, f32 gas) /* something on the pedal */; bool wedged(Id c);
 void carry(Id c, u32 key, f32 kg, V3 at) /* weight put on it, own frame; 0 kg takes it off */; bool hitch(Id c, Id trailer); void unhitch(Id trailer); void handbrake(Id c, bool on);

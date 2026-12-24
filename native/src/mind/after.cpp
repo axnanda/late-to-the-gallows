@@ -2,19 +2,29 @@
 // All of it can be watched, and all of it can be undone: a work light goes out with one round or one kick, a lock can be worked, and whoever sets up a lamp has both hands full.
 #include "crew.h"
 #include "../farm/farm.h"
+#if __has_include("../mission/yard.h")
+#include "../mission/yard.h"
+#endif
 #include "../fx/fx.h"
 #include "../render/draw.h"
 #include "../render/passes.h"
 namespace mind {
 namespace {
 constexpr u32 STANDS = 4; struct Stand { V3 at; f32 yaw = 0; bool on = false, dead = false; };
-struct AfterState { Stand stand[STANDS]; V3 plan[STANDS]; u64 locks[8] = {}; f64 next = 0; u32 locked = 0, lit = 0; } A; struct Shown { draw::Obj obj; draw::Lamp lamp; phys::Body body; f32 k = 0; } S[STANDS]; f32 lampHigh = 1.6f, scale = 1;
+struct AfterState { Stand stand[STANDS]; V3 plan[STANDS]; u64 locks[8] = {}; f64 next = 0; u32 locked = 0, lit = 0; f64 drillAt = -1; } A; struct Shown { draw::Obj obj; draw::Lamp lamp; phys::Body body; f32 k = 0; } S[STANDS]; f32 lampHigh = 1.6f, scale = 1;
 enum Chore : u8 { None, Switch, Lock, Carry };
 bool mayLock(const farm::Door& d) { if (d.locked || d.gone || d.wedged || d.slides || d.width > 1.5f || d.structure >= farm::structures().size()) return false; auto& n = farm::structures()[d.structure].name; return n.find("barn") == std::string::npos && n.find("silo") == std::string::npos && n.find("cold") == std::string::npos && d.name.find("cellar") == std::string::npos && d.name.find("hatch") == std::string::npos; }
 }
 bool ownLock(u32 d) { return d < 512 && A.locks[d >> 6] >> (d & 63) & 1; }
 void afterStart() { A = {}; for (auto& s : S) { if (s.obj) draw::drop(s.obj); if (s.lamp) draw::drop(s.lamp); if (s.body) phys::drop(s.body); s = {}; } }
 void afterSave(Out& o) { o.put((u32)sizeof A); o.put(A); } void afterLoad(In& i) { if (i.bad || i.get<u32>() != sizeof A) { i.bad = true; return; } afterStart(); A = i.get<AfterState>(); }
+bool drillOf(Man& m, Brain& b) {
+#if __has_include("../mission/yard.h")
+    if (A.drillAt < 0 && yard::has(yard::Drill)) A.drillAt = W.time;
+#endif
+    if (A.drillAt < 0 || W.time - A.drillAt > 130 || W.alarm >= Alarm::Look || m.job == (u8)Job::Rider || m.job == (u8)Job::Officer || m.inside || dist(flat(m.p), {-80, 0, 400}) > 130) return false; auto& L = b.life; if (L.bit != Bit::None) lifeBreak(m, b); u32 k = 0; for (auto& o : crew()) { if (&o == &m) break; k++; } f32 a = f32(k % 12) * TAU / 12, r = k < 12 ? 2.6f : 4.f; const V3 c = spotAt("yard", {-66, YARD, 392}); if (!goTo(m, b, standAt(c + V3{std::sin(a) * r, 0, std::cos(a) * r}, .3f), 1.6f, .5f)) { faceWay(m, 4); return true; }
+    turnTo(m, yawTo(m.p, c), 3); m.head = ease(m.head, .4f * std::sin(b.bob += W.dt), 3, W.dt); L.slung = true; static constexpr Gest G[] = {Gest::Fold, Gest::Hips, Gest::Pockets, Gest::Rub}; L.gest = G[k % 4]; if (dice().chance(.0012f)) { sayAny(m, "drill", 30); L.talkGest = Gest::Shrug; L.talkT = 1.4f; } if (W.time - A.drillAt > 128) { L.gest = Gest::None; L.slung = false; } return true;
+}
 void afterStep() {
     ev::each<Hit>([&](const Hit& h) { for (auto& s : A.stand) if (s.on && !s.dead) if (V3 head = s.at + V3{0, lampHigh, 0}; dist(h.at, head) < .42f || dist(h.at, s.at + V3{0, .5f, 0}) < .3f) { s.dead = true; fx::Burst g{}; g.what = fx::Glass; g.at = head; g.dir = h.normal; g.count = 18; fx::burst(g); fx::Burst e{}; e.what = fx::Sparks; e.at = head; e.count = 14; fx::burst(e); ev::send(Noise{h.by, head, 34, Noise::Glass}); } }); ev::each<Blast>([&](const Blast& b) { for (auto& s : A.stand) if (s.on && !s.dead && dist(s.at, b.at) < 5 * std::cbrt(std::max(b.kg, .05f))) s.dead = true; });
     auto& M = crew(); for (auto& m : M) { auto& L = brainOf(m).life; if (L.sworn == 3 && (!fit(m) || m.doing != Do::Routine || m.knows >= Alarm::Hunt)) { L.sworn = 0; L.chore = None; L.crate = 0; } }

@@ -18,6 +18,7 @@ struct Row { std::string text, side; bool act = false, ok = true, head = false; 
 bool distress(const std::string& wish); const char* kindWord(); bool realRecipe(const std::string& wish); const char* recipeWord();   // before any wish is worked on: matter::ask calls these two first (heart.cpp)
 u32 pages(bool phone); const Page& page(bool phone, u32 i); void choose(bool phone, u32 page, u32 row); void draw(ui::Rect r, bool phone, u32 page, u32 row);
 // ---- others ask
+bool talking(Id who); bool converse(Id a, Id b) /* one of the conversations in talks.inc begins between these two now; from then on none begins by itself for five minutes. false: they are busy, or none fits */; void hushTalk();
 bool roadCut();                                                        // the road to the farm is closed (dam or Narrows): their truck comes on foot
 f32 roar(V3 p);                                                        // 0..1: the brook in flood covers sounds there
 }

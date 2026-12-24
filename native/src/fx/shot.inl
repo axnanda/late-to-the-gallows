@@ -7,7 +7,7 @@ static Mouth mouthOf(const guns::Spec& g, const Shot& s) {
     if (s.quiet) return Mouth::Can; u32 z = g.muzzle; if (s.by == W.player) { auto& r = guns::mine(); z = r.slot[r.now & 3].muzzle; } std::string_view k = g.key; if (z == 1) return Mouth::Can; if (z == 2 || k == "at20") return Mouth::Brake;
     if (g.launcher) return Mouth::Tube; if (k == "revolver") return Mouth::Gap; if (k == "pump" || k == "dshot" || k == "auto12") return Mouth::Wide; return k == "m4" || k == "smart" || k == "dmr" || k == "belt" || k == "guard" || k == "machine" ? Mouth::Hider : Mouth::Bare;
 }
-static f32 daylight() { return W.sunLux + W.skyLux; }
+static f32 daylight() { return eyeBelow ? 0 : W.sunLux + W.skyLux; }
 // f: 1 = rifle. back: does the drum have a gap (revolver)
 static void flash(V3 at, V3 d, f32 f, Mouth m, V3 vel) {
     V3 a, b; frameOf(d, a, b); if (std::abs(d.y) < .95f) { a = norm(cross(d, {0, 1, 0})); b = cross(a, d); } /* a = to the right, b = up */ f32 away = dist(at, player::eyes().p), dark = 1 - smooth(20, 4000, daylight()), z = f * (.92f + .18f * dark) * clampf(std::pow(away / 7, .75f), 1, 5), stays = away > 8 ? 1.6f : 1; /* who fires at him is seen to fire: a true flash has three pixels at forty metres */
@@ -61,7 +61,7 @@ static void impact(V3 at, V3 n, V3 in, Mat m, f32 s, f32 joule) {
     case Mat::Hay: emit(NeedleBit, at, 10 + u32(10 * s), {.dir = out, .speed = 1.5f, .tint = {3.4f, 3, 2.6f, 1}}); dust(3, .5f, .5f, t); break;
     case Mat::Rubber: case Mat::Plastic: emit(ChipWood, at, 5, {.dir = out, .size = .6f, .tint = {.2f, .25f, .4f, 1}}); break;
     default: { // the ground: a spout of dirt that stands up and falls back, clods, leaves, then pale dust that drifts off
-        land::Spot sp = land::spot(at.x, at.z); bool leaves = sp.kind == land::Leaves || sp.kind == land::Needles || sp.kind == land::Moss, stony = sp.kind == land::Gravel || sp.kind == land::Asphalt; if (sp.kind == land::Water || sp.water > .05f) { impact(at, {0, 1, 0}, in, Mat::Water, s, joule); return; }
+        land::Spot sp = soilAt(at); bool leaves = sp.kind == land::Leaves || sp.kind == land::Needles || sp.kind == land::Moss, stony = sp.kind == land::Gravel || sp.kind == land::Asphalt; if (sp.kind == land::Water || sp.water > .05f) { impact(at, {0, 1, 0}, in, Mat::Water, s, joule); return; }
         V3 up = norm(out * .45f + V3{0, 1.5f, 0}); emit(Clod, at, u32(14 * s) + 5, {.dir = up, .speed = 1.2f * ss, .size = 1.5f * big}); emit(Clod, at, u32(12 * s) + 3, {.dir = up, .speed = .95f * ss, .size = .5f * big, .tint = {1.5f, 1.5f, 1.5f, 1}});
         if (leaves) emit(sp.kind == land::Needles ? NeedleBit : LeafDead, at, u32(4 * s) + 2, {.dir = up, .radius = .15f, .speed = 1.4f * ss, .life = .35f, .size = .9f}); else if (sp.kind == land::Grass || sp.kind == land::Field) emit(NeedleBit, at, 6, {.dir = up, .speed = 1.4f, .life = .5f, .size = .8f, .tint = {1, 1.2f, 1, 1}});
         if (!bullet) { jet(HitJet, .55f, {1, 1, 1, 1}); break; } emit(Grit, at, few ? 6 : u32(16 * s) + 8, {.dir = norm(up + n * .4f), .radius = .05f * big, .speed = 1.15f * ss, .size = 1.5f * big, .tint = stony ? V4{1, 1, 1, 1} : V4{.34f, .27f, .20f, 1}}); /* grains: they rise past the jet and rain down */ jet(HitJet, 1.6f, stony ? V4{2, 2.2f, 2.6f, 1} : V4{1, 1, 1, 1}); /* the skirt of dust: low and wide, thinner than the jet */ emit(HitDust, at, few ? 1 : 4, {.dir = n, .radius = .30f * big, .speed = .34f * big, .life = .9f + .2f * big, .size = .46f * big, .alpha = .10f + .20f * dry, .tint = stony ? V4{1.0f, 1.1f, 1.3f, 1} : V4{.46f, .42f, .37f, 1}}); } }

@@ -22,7 +22,7 @@ void watch() { // three times a second: compares the world with what they think 
     for (u32 i = 0; i < D.size() && i < 128; i++) { bool open = D[i].goal > .5f, odd = open != bit(S.normal, i) && !D[i].gone && D[i].name != "boom" /* cars and machines go through there all day */; if (!odd) set(S.theirs, i, false); news(Task::Shut, D[i].at, i, {}, odd && !bit(S.theirs, i)); }
     auto& L = farm::lights(); for (u32 i = 0; i < L.size() && i < 128; i++) news(Task::Lamp, L[i].at, i, {}, L[i].dead && !bit(S.wasDead, i));
     for (auto& v : hack::devices()) if (v.kind == hack::Dev::Camera || v.kind == hack::Dev::Trail) news(Task::Uncover, v.at, NONE, v.id, v.covered > 0);
-    for (auto& r : robots::all()) if (!robots::flies(r.type)) news(Task::Restart, r.p, NONE, r.id, r.does == robots::Does::Out && r.battery > .03f);
+    for (auto& r : robots::all()) if (!robots::flies(r.type) && !r.below) news(Task::Restart, r.p, NONE, r.id, r.does == robots::Does::Out && r.battery > .03f);
     for (auto& m : crew()) { auto& b = brainOf(m); bool post = !b.route && (m.job == (u8)Job::Gate || m.job == (u8)Job::Wall || m.job == (u8)Job::Watch) && b.outside; news(Task::Post, b.post, NONE, m.id, post && !b.gone && m.alive && !m.inside && (m.down || m.tied) && b.bodyT <= 0); }
     auto& P = player::me(); f32 leak = 0; for (auto& w : P.wounds) if (!w.care) leak += w.bleeds; if (leak > .25f && !P.inCar && P.ground && !close(P.p, S.dropAt, 2.2f)) { S.dropAt = P.p; if (land::spot(P.p.x, P.p.z).water < .05f) { S.drop[S.drops++ % 64] = {P.p, W.time}; fx::mark(fx::BloodMark, P.p + V3{0, .02f, 0}, land::normal(P.p.x, P.p.z), clampf(.07f + leak * .03f, .07f, .2f)); } }
 }

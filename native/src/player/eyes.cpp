@@ -1,5 +1,5 @@
 // What the head does while the body works: steps, breath, weight, leaning, landing, tripping, blows. Real eyes turn back exactly as much as keeps the thing looked at where it is, so the steps are not in the far picture but in the gun, the hands and what is near. No two steps are alike. The camera on the chest (motion.bodyCam) has no such eyes: there everything is in the picture.
-#include "parts.h"
+#include "motion.h"
 namespace player {
 Head_ H; Motion motion; static constexpr f32 R = PI / 180;
 static f32 deadK, amp, runK, vx, vz, lat, along, eyeV, eye0, slideK, throwY, inv = .05f, sH = 1, sX = 1, sT = 0, wH = 1, wX = 1, wT = 0, rate = .25f, shakeT; static i32 foot; static u32 seed;
@@ -35,7 +35,7 @@ void headStep(f32 dt) {
     throwY *= std::exp(-7 * dt); H.hand.y -= throwY; H.sy.step(0, 13, .8f, dt); H.spitch.step(0, PitchW, PitchZ, dt); H.sroll.step(0, RollW, RollZ, dt); H.sland.step(0, FallW, FallZ, dt); H.sx.step(0, 11, .85f, dt); H.sz.step(0, 11, .88f, dt); H.syaw.step(0, YawW, YawZ, dt); auto most = [](Spr& s, f32 l) { if (std::abs(s.x) > l) { s.x = s.x > 0 ? l : -l; s.v *= .5f; } }; most(H.sland, .42f); most(H.sy, .5f); most(H.spitch, .5f); most(H.sroll, .4f); most(H.sx, .2f); most(H.sz, .2f); most(H.syaw, .3f);
     // uneven ground and steps come in softly
     f32 gy = L.p.y; if (std::abs(gy - H.floor) > 1.2f || L.mode == Mode::Climb) { H.floor = gy; H.gap = 0; } else { if ((!L.ground && L.mode != Mode::Swim) || L.mode == Mode::Over) H.floor = gy + H.gap * std::exp(-7 * dt); else H.floor = ease(H.floor, gy, 15 + v * 2.2f, dt); H.gap = H.floor - gy; }
-    f32 low = L.eye > .5f ? -(L.eye - .25f) : 0; H.p = {(x + H.sx.x) * M + leanX, std::max(low, H.gap + (y + H.sy.x + H.sland.x) * M), (z + H.sz.x) * (.3f + .7f * M)}; H.pitch = (pitch + H.spitch.x + H.sland.x * .335f) * M; H.yaw = (yaw + H.syaw.x) * M; H.roll = (roll + H.sroll.x) * M + leanRoll; H.fov = runK * 4 * R * clampf(v / 5.2f) * std::min(1.f, M);
+    f32 low = L.eye > .5f ? -(L.eye - .25f) : 0; H.p = {(x + H.sx.x) * M + leanX, std::max(low, H.gap + (y + H.sy.x + H.sland.x) * M), (z + H.sz.x) * (.3f + .7f * M)}; H.pitch = (pitch + H.spitch.x + H.sland.x * .335f) * M + actGaze().y; H.yaw = (yaw + H.syaw.x) * M + actGaze().x; H.roll = (roll + H.sroll.x) * M + leanRoll; H.fov = runK * 4 * R * clampf(v / 5.2f) * std::min(1.f, M);
 }
 Pose eyes() { if (S.inCar) return Vw.eyeWas; Quat body = axisAngle({0, 1, 0}, S.yaw); f32 back = L.stance > 1 ? 0 : .06f * clampf(-S.pitch / 1.2f); V3 neck{0, 0, 0}; (void)back; f32 pitch = clampf(S.pitch, -1.5f, 1.5f); neck = V3{0, .09f * (std::cos(pitch) - 1), -.10f * std::max(0.f, -std::sin(pitch))};   // a head on a neck: looking down moves the eyes forward and lower
     return {S.p + V3{0, S.eye, 0} + rot(body, H.p + neck), yawPitchRoll(S.yaw + H.yaw, clampf(pitch + H.pitch, -1.55f, 1.55f), S.roll)}; }

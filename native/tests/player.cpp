@@ -111,7 +111,7 @@ TEST("player: a thumb is slowed on a man and led a little way with him, a mouse 
 }
 TEST("player: holding X gets him out of the car, and he stays out until he presses it again") {   // the owner found it: the same X that got him out put him back in
     if (!pack::has("data/land.height")) return; land::load(); forest::load(); phys::load(); Input hand_; hand_.pad.on = hand_.focused = true; C = {}; game::startMission(3, Hard::Fair); mission::leaveVan(); auto go = [&](f32 secs) { for (int i = 0, n = int(secs * 60 + .5f); i < n; i++) { game::readControls(hand_, 1.f / 60, 2.6f, .0022f, false); game::step(hand_); } };
-    for (f32 hold : {.6f, .7f, 1.f, 2.5f}) for (i32 seat : {0, 1}) { hand_.pad.buttons = 0; go(.3f); if (!me().inCar) EXPECT(cars::enter(cars::van(), W.player, seat)); go(3); EXPECT(me().inCar); hand_.pad.buttons = PadX; go(hold); EXPECT(!me().inCar); hand_.pad.buttons = 0; go(1.5f); EXPECT(!me().inCar); }
+    for (f32 hold : {.6f, .7f, 1.f, 2.5f}) for (i32 seat : {0, 1}) { hand_.pad.buttons = 0; go(.3f); if (!me().inCar) EXPECT(cars::enter(cars::van(), W.player, seat)); go(3); EXPECT(me().inCar); hand_.pad.buttons = PadX; go(hold); hand_.pad.buttons = 0; go(3.2f); EXPECT(!me().inCar); }   /* by the door, on his own feet: that takes him a second and a half */
     // getting in with a long press does not throw him out again at once
     hand_.pad.buttons = PadX; EXPECT(cars::enter(cars::van(), W.player, 0)); go(1.5f); EXPECT(me().inCar); hand_.pad.buttons = 0; go(.5f); EXPECT(me().inCar);
 }

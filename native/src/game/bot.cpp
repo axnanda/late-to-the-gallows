@@ -1,3 +1,4 @@
+#include "../deep/deep.h"
 #include <functional>
 #include "bot.h"
 #include "../cars/cars.h"
@@ -220,7 +221,7 @@ static bool sceneStep(bool hunted) { // true: the scene moves him, false: he act
 void steer() {
     w = {}; if (who == Who::Out) { if (!over) outStep(); return send(); } if (who == Who::Ways) { if (!over) waysStep(); return send(); } if (who == Who::Fail || who == Who::Truck || who == Who::Where) { if (!over) { if (who == Who::Fail) failing(); else if (who == Who::Where) whereStep(); else truckStep(); } return send(); } auto& P = player::me(); if (over) return send(); char why = 0; f32 seen = mind::attention(W.player, why); bool hunted = W.alarm >= Alarm::Hunt, held = P.grabbedBy[0] || P.grabbedBy[1]; if (who == Who::Scene && !held && !P.down && sceneStep(hunted)) return send(); static bool ranAway = false; if (W.time < 1) ranAway = false; if (hunted && who != Who::Loud) ranAway = true;
     if (P.load <= 0) player::write().p.y = land::height(P.p.x, P.p.z);   // the flying eye of the skeleton walks too
-    if (f32 g = land::height(P.p.x, P.p.z); P.p.y < g - 3 && !P.inCar) { static u32 fell; if (fell++ < 5) tell("FELL under the ground (%.1f m)", g - P.p.y); byHand++; player::teleport({P.p.x, g + .2f, P.p.z}, P.yaw); }
+    if (f32 g = land::height(P.p.x, P.p.z); P.p.y < g - 3 && !P.inCar && !deep::below(P.p)) { static u32 fell; if (fell++ < 5) tell("FELL under the ground (%.1f m)", g - P.p.y); byHand++; player::teleport({P.p.x, g + .2f, P.p.z}, P.yaw); }
     if (P.dead) return send(); if (held) { f64 beat = rookie ? .22 : .13; w.hands = std::fmod(W.time, beat) < beat * .46; w.move = {0, -1}; return send(); }   // tear loose
     if (P.down) { w.body = true; return send(); }
     if (now().phase == Phase::Held) { u32 i; if (W.time - since < 25) {} else if (offered(0x4d0014, i) && W.time - since < 60) { w.hands = std::fmod(W.time, 14) < .1; } else if (W.time - since > 12) { player::Offer o; o.code = 0x4d0014; o.at = P.p; mission::act(o); byHand++; } if (i32 k = (i32)since; k < 0) since = W.time; return send(); }

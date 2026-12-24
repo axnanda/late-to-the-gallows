@@ -38,7 +38,7 @@ def piece(P, out, data, pid):                                                   
 def pictures(P, out, assets, k):
     n = lambda c: f'{assets}/models/you/palm-{k}_{c}.jpg'; w = 2048 if k == 'bare' else 1024; nm = P.cl.load(n('n')); P.cl.texture(out, f'people/palm-{k}', n('c'), 'color', size=w if k in ('bare', 'wool') else 512); P.cl.texture(out, f'people/palm-{k}_n', nm, 'normal', flip=True, size=w if k != 'thin' else 512); s = P.cl.load(n('s')).copy(); thin = s[..., 2].copy(); s[..., 3] = thin if k == 'bare' else 0; s[..., 2] = 0; P.cl.texture(out, f'people/palm-{k}_s', s, 'surf', size=1024 if k == 'bare' else 512, normals=nm); return 'palm ' + k
 # ---- sleeves before his own eyes: the scan has no folds of its own. Fine triangles from the cuff to above the elbow, and cloth pushed together where it lies on the wrist and in the bend
-CLOTH = dict(wool=(.030, .0062, 1.2), flannel=(.023, .0052, 1.5), canvas=(.028, .0066, 2.0), shell=(.021, .0050, 2.2), cold=(.046, .0085, 1.1))   # from fold to fold, how high, how sharp
+CLOTH = dict(wool=(.036, .0060, 1.1), flannel=(.033, .0050, 1.2), canvas=(.036, .0062, 1.5), shell=(.032, .0050, 1.6), cold=(.050, .0085, 1.1))   # from fold to fold, how high, how sharp
 def _finer(A, t, near, most):                                                                     # every edge that is too long is cut in the middle: neighbours decide alike, so no gap opens
     P = A['pos']; e = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1); u, inv = np.unique(e, axis=0, return_inverse=True); inv = inv.reshape(3, -1).T; m = (P[u[:, 0]] + P[u[:, 1]]) / 2; cut = (np.linalg.norm(P[u[:, 0]] - P[u[:, 1]], axis=1) > most) & near(m); n = len(P); at = np.full(len(u), -1); at[cut] = n + np.arange(cut.sum()); a, b = u[cut].T; mid = lambda v: (v[a].astype(float) + v[b]) / 2
     bones = np.zeros((len(a), 57)); r = np.arange(len(a))
@@ -56,8 +56,9 @@ def _soft(N, w, n): s = np.zeros((n, 3)); np.add.at(s, w, N); return (s / np.max
 def _faces(P, t, w, n): f = np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]]); N = np.zeros((len(P), 3)); [np.add.at(N, t[:, i], f) for i in range(3)]; return _soft(N, w, n)
 def _waves(P, size, seed): r = np.random.default_rng(seed); k = r.normal(size=(20, 3)); k /= np.linalg.norm(k, axis=1, keepdims=True); return np.sin(P @ (k * r.uniform(.6, 1.5, (20, 1)) * 2 * np.pi / size).T + r.uniform(0, 6.28, 20)).sum(1) / 4.5
 def sleeves(A, t, bind, kind):
-    lam, high, sharp = CLOTH[kind]; b = np.asarray(bind).reshape(-1, 3); ss = lambda a, b_, x: (lambda q: q * q * (3 - 2 * q))(np.clip((x - a) / (b_ - a), 0, 1)); near = lambda P: np.minimum(np.linalg.norm(P - (b[13] * .5 + b[12] * .5), axis=1), np.linalg.norm(P - (b[9] * .5 + b[8] * .5), axis=1)) < .24
-    for q in range(3): A, t = _finer(A, t, near, max(.0135, lam * .55))
+    lam, high, sharp = CLOTH[kind]; b = np.asarray(bind).reshape(-1, 3); ss = lambda a, b_, x: (lambda q: q * q * (3 - 2 * q))(np.clip((x - a) / (b_ - a), 0, 1)); near = lambda r, k: lambda P: np.minimum(np.linalg.norm(P - (b[13] * k + b[12] * (1 - k)), axis=1), np.linalg.norm(P - (b[9] * k + b[8] * (1 - k)), axis=1)) < r
+    for q in range(3): A, t = _finer(A, t, near(.24, .5), lam * .5)
+    for q in range(2): A, t = _finer(A, t, near(.115, .9), max(.0075, lam * .24))
     P, N = A['pos'].astype(float), A['nor'] / np.maximum(np.linalg.norm(A['nor'], axis=1, keepdims=True), 1e-9); _, w = np.unique(np.round(P / 5e-5).astype(np.int64), axis=0, return_inverse=True); w = w.reshape(-1); n = w.max() + 1; h = np.zeros(len(P)); before = _faces(P, t, w, n); dirs = _soft(N, w, n)
     for el, wr, up, seed in ((b[12], b[13], b[11], 1), (b[8], b[9], b[7], 2)):
         L = np.linalg.norm(el - wr); d = (el - wr) / L; q = P - wr; s = q @ d; mine = (np.linalg.norm(q - np.outer(np.clip(s, -.05, L + .1), d), axis=1) < .13) & (np.sign(P[:, 0]) == np.sign(wr[0])); a1 = np.cross(d, [0, 0, 1.]); a1 /= np.linalg.norm(a1); a2 = np.cross(d, a1); ph = np.arctan2(q @ a2, q @ a1); e = _waves(P, .05, seed * 7); f = _waves(P, .021, seed * 11); ridge = lambda x: (.5 + .5 * np.cos(2 * np.pi * x)) ** sharp - .35
@@ -67,4 +68,4 @@ def sleeves(A, t, bind, kind):
         inner = np.clip((N @ (((wr - el) + (up - el)) / np.linalg.norm((wr - el) + (up - el)) if np.linalg.norm((wr - el) + (up - el)) > .02 else np.array([0, 0, -1.]))) * .6 + .55, 0, 1); bend = ridge((s - L + .010 * np.sin(ph * 2) + .005 * f) / (lam * .85)) * np.exp(-((s - L) / .055) ** 2) * inner * 1.15
         seam = -.55 * np.exp(-((x - .019) / .0022) ** 2); hem = .35 * ss(.019, .012, x)                          # the hem of the cuff and its stitching
         h = np.where(mine, (rings + long_ + bend) * high + (seam + hem) * .0016 + .00035 * f, h)
-    s_ = np.zeros(n); c_ = np.zeros(n); np.add.at(s_, w, h); np.add.at(c_, w, 1); h = (s_ / c_)[w]; Q = P + dirs * h[:, None]; after = _faces(Q, t, w, n); M = N + (after - before) * 1.05; A = dict(A, pos=Q, nor=M / np.maximum(np.linalg.norm(M, axis=1, keepdims=True), 1e-9)); return A, t
+    s_ = np.zeros(n); c_ = np.zeros(n); np.add.at(s_, w, h); np.add.at(c_, w, 1); h = (s_ / c_)[w]; Q = P + dirs * h[:, None]; after = _faces(Q, t, w, n); M = N + (after - before) * .9; A = dict(A, pos=Q, nor=M / np.maximum(np.linalg.norm(M, axis=1, keepdims=True), 1e-9)); return A, t

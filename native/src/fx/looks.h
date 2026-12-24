@@ -12,14 +12,14 @@ enum LookId : u32 { GunSmoke, GunGas, DustPuff, DustRing, DirtSmoke, Column, Scr
     HangIn, HangOut, Roll, Trickle, StepDust, SprayMist, WaterSheet, BloodSheet, DripDrop, SplashCrown, RippleRing, ArcBolt, SparkFine, SparkBig, MudClot, GlassBig, GlassDust, Mist_, TyreSmoke, LeafRun, SteamJet, Lint, Looks };
 inline const Look looks[Looks] = {
     // drag grav wind bounce  size0 size1 grow alpha  fadeIn fadeOut book flags          colour              glow    speed var spread life var spin jitter stretch turb scale frames thick shape cool lift sink
-    /* GunSmoke   */ {1.6f, 0, .8f, -1, .10f, 1.5f, .55f, .16f, .05f, .25f, Puff, Once, {.62f, .63f, .65f}, 0, 1.6f, .7f, .5f, 3.6f, .35f, .5f, .02f, 0, .55f, 1.3f, 1, .25f, 0, 0, .10f, 0},
-    /* GunGas     */ {9, 0, .5f, -1, .06f, .75f, .4f, .30f, .02f, .15f, Puff, Once, {.60f, .60f, .60f}, 0, 9, .6f, .28f, .55f, .3f, 1, .01f, 0, .4f, 1.5f, .8f, .2f, 0, 0, .1f, 0},
+    /* GunSmoke   */ {1.6f, 0, .8f, -1, .10f, 1.5f, .55f, .16f, .05f, .25f, Puff, Once | Shred, {.62f, .63f, .65f}, 0, 1.6f, .7f, .5f, 3.6f, .35f, .5f, .02f, 0, .55f, 1.3f, 1, .25f, 0, 0, .10f, 0},
+    /* GunGas     */ {9, 0, .5f, -1, .06f, .75f, .4f, .30f, .02f, .15f, Puff, Once | Shred, {.60f, .60f, .60f}, 0, 9, .6f, .28f, .55f, .3f, 1, .01f, 0, .4f, 1.5f, .8f, .2f, 0, 0, .1f, 0},
     /* DustPuff   */ {2.6f, 0, .7f, -1, .12f, 1.3f, .45f, .34f, .02f, .15f, Puff, Once | Shred, {.34f, .29f, .22f}, 0, 2.4f, .8f, .55f, 2.4f, .4f, .6f, .05f, 0, .35f, .9f, 1, .3f, 0, 0, 0, .12f},
     /* DustRing   */ {1.5f, 0, .6f, -1, .5f, 4.6f, .45f, .42f, .01f, .15f, Puff, Flat | Once | Shred, {.36f, .31f, .24f}, 0, 11, .5f, .30f, 4.6f, .35f, .3f, .3f, .8f, .5f, .4f, 1, .3f, 0, 0, .1f, .1f},
     /* DirtSmoke  */ {1.3f, 0, .7f, -1, .5f, 3.8f, .5f, .5f, .02f, .25f, Puff, Once | Shred, {.22f, .19f, .15f}, 0, 6, .7f, .6f, 5, .4f, .3f, .3f, .5f, .6f, .4f, .9f, .3f, 0, 0, .25f, .1f},
     /* Column     */ {.9f, 0, 1, -1, .5f, 4.4f, .75f, .42f, .10f, .35f, Puff, Once | Shred, {.17f, .165f, .16f}, 0, .8f, .5f, .35f, 11, .25f, .22f, .15f, 0, .55f, .35f, .95f, .3f, 0, 0, 1.9f, 0},
-    /* Screen     */ {1.2f, 0, .9f, -1, .5f, 5.2f, .5f, .62f, .04f, .45f, Puff, Once, {.78f, .78f, .77f}, 0, 2.2f, .6f, 1.1f, 15, .25f, .16f, .2f, 0, .45f, .3f, .8f, .35f, 0, 0, .12f, 0},
-    /* Steam      */ {1.6f, 0, .9f, -1, .10f, 1.3f, .6f, .30f, .06f, .2f, Puff, Once, {.85f, .86f, .88f}, 0, 1.2f, .5f, .3f, 1.8f, .3f, .6f, .03f, 0, .5f, 1, 1, .3f, 0, 0, .9f, 0},
+    /* Screen     */ {1.2f, 0, .9f, -1, .5f, 5.2f, .5f, .62f, .04f, .45f, Puff, Once | Shred | Coarse | Shaft, {.78f, .78f, .77f}, 0, 2.2f, .6f, 1.1f, 15, .25f, .16f, .2f, 0, .45f, .3f, .8f, .35f, 0, 0, .12f, 0},
+    /* Steam      */ {1.6f, 0, .9f, -1, .10f, 1.3f, .6f, .30f, .06f, .2f, Puff, Once | Shred, {.85f, .86f, .88f}, 0, 1.2f, .5f, .3f, 1.8f, .3f, .6f, .03f, 0, .5f, 1, 1, .3f, 0, 0, .9f, 0},
     /* Breath     */ {2.6f, 0, .8f, -1, .05f, .55f, .6f, .10f, .12f, .15f, Puff, Once | Shred, {.85f, .87f, .9f}, 0, 1.1f, .3f, .18f, 1.5f, .25f, .5f, .01f, 0, .25f, 1.6f, 1, .2f, 0, 0, .16f, 0},
     /* Exhaust    */ {2.2f, 0, .8f, -1, .08f, .9f, .6f, .10f, .08f, .15f, Puff, Once | Shred, {.55f, .56f, .6f}, 0, 1.4f, .4f, .25f, 1.6f, .35f, .5f, .02f, 0, .5f, 1.2f, 1, .25f, 0, 0, .25f, 0},
     /* FlashFire  */ {14, 0, 0, -1, .8f, 1.1f, .4f, 0, .001f, .3f, Ball, Once, {.5f, .45f, .4f}, 26000, 7, .5f, .22f, .032f, .3f, 0, .01f, 0, 0, 1, .22f, .1f, 0, 0, 0, 0},
@@ -65,7 +65,7 @@ inline const Look looks[Looks] = {
     // ---- what the world gives off (world.inl). Dust that hangs: under a roof the wind hardly moves it, it stands in the light of doors and windows for a quarter of a minute and longer; out of doors it goes with the wind
     /* HangIn     */ {1.6f, 0, .03f, -1, .55f, 3.4f, .45f, .20f, .06f, .35f, Puff, Once | Shred | Coarse | Shaft, {.40f, .36f, .30f}, 0, .9f, .8f, .9f, 17, .35f, .08f, .3f, 0, .10f, .5f, 1, .4f, 0, 0, .02f, .015f},
     /* HangOut    */ {1.4f, 0, .80f, -1, .55f, 4.6f, .55f, .20f, .05f, .20f, Puff, Once | Shred | Coarse | Shaft, {.38f, .34f, .27f}, 0, 1.2f, .8f, .8f, 7.5f, .35f, .12f, .3f, 0, .35f, .5f, 1, .4f, 0, 0, .05f, .02f},
-    /* Roll       */ {1.7f, 0, .55f, -1, .50f, 3.6f, .48f, .50f, .015f, .12f, Puff, Once | Shred | Coarse | Shaft, {.38f, .33f, .26f}, 0, 5.5f, .7f, .55f, 5.2f, .35f, .25f, .25f, .5f, .55f, .5f, 1, .35f, 0, 0, .15f, .05f},
+    /* Roll       */ {1.7f, 0, .55f, -1, .50f, 3.6f, .48f, .50f, .015f, .12f, Puff, Once | Shred | Coarse | Shaft, {.38f, .33f, .26f}, 0, 5.5f, .7f, .22f, 5.2f, .35f, .25f, .25f, .5f, .55f, .5f, 1, .35f, 0, 0, .15f, .05f},
     /* Trickle    */ {2.2f, 3.4f, .05f, -1, .05f, .62f, .6f, .46f, .03f, .30f, Puff, Once | Shred | Shaft, {.42f, .39f, .34f}, 0, .5f, .6f, .10f, 1.9f, .3f, .2f, .03f, 3.2f, .10f, 1.2f, 1, .2f, 0, 0, 0, .4f},
     /* StepDust   */ {3.4f, 0, .5f, -1, .06f, .62f, .5f, .26f, .02f, .10f, Puff, Once | Shred, {.38f, .33f, .26f}, 0, .9f, .7f, .8f, 1.5f, .4f, .3f, .03f, .3f, .22f, 1.1f, 1, .15f, 0, 0, .04f, .05f},
     // water: the fog behind a wheel, the sheet that is thrown and tears into strings, a drop from a roof, the crown and the rings it makes
@@ -86,7 +86,7 @@ inline const Look looks[Looks] = {
     /* Mist       */ {.8f, 0, .55f, -1, 7.5f, 11, 1, .16f, .30f, .60f, Puff, Upright | Once | Shred | Lies | Shaft, {.80f, .83f, .87f}, 0, 0, 0, .1f, 16, .3f, 0, 0, 0, .06f, .1f, .85f, .25f, 0, 0, 0, 0},
     /* TyreSmoke  */ {2.0f, 0, .75f, -1, .22f, 2.6f, .5f, .40f, .03f, .12f, Puff, Once | Shred | Coarse, {.62f, .62f, .64f}, 0, 1.8f, .7f, .7f, 2.8f, .35f, .4f, .05f, .3f, .5f, .8f, 1, .3f, 0, 0, .30f, 0},
     /* LeafRun    */ {3.4f, 6.5f, 1.05f, .12f, .080f, .080f, 1, 1, .01f, .92f, 0, Hard | Leafy | Rest, {.17f, .090f, .040f}, 0, 1.4f, .8f, .8f, 11, .4f, 9, .3f, 0, .9f, .8f, 1, .95f, Leaf, 0, 0, 0},
-    /* SteamJet   */ {4.2f, 0, .55f, -1, .035f, 1.15f, .62f, .52f, .03f, .06f, Puff, Once | Shred, {.85f, .87f, .90f}, 0, 7.5f, .7f, .10f, .95f, .35f, .5f, .01f, 2.6f, .6f, 1.4f, 1, .2f, 0, 0, .8f, 0},
+    /* SteamJet   */ {4.2f, 0, .55f, -1, .045f, 1.6f, .55f, .60f, .03f, .30f, Puff, Once | Shred, {.85f, .87f, .90f}, 0, 9.5f, .75f, .08f, 1.15f, .35f, .5f, .01f, 2.6f, .6f, 1.4f, 1, .2f, 0, 0, .8f, 0},
     /* Lint       */ {6, 9.8f, .7f, 0, .010f, .010f, 1, .8f, .01f, .8f, 0, Hard | Leafy, {.50f, .46f, .38f}, 0, .8f, .8f, .9f, 6, .4f, 4, .2f, 0, .6f, 1.4f, 1, .5f, Strip, 0, 0, 0},
 };
 }

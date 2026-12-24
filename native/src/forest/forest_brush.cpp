@@ -1,6 +1,7 @@
 // Shrubs: highbush and lowbush blueberry, witch hazel, hobblebush, juniper, raspberry canes, meadowsweet, winterberry, young beech, hemlock, spruce, maple and oak sprouts, bare twigs.
 // The first version forgot them: its table of the middle storey had no entry for blueberry and brambles, and left out open ground, the edge of the road and the ground round the van altogether.
 // Shapes are grown while loading (not a byte in the packs, the pictures are those of the leaf sheet); places are decided once from the ground, the same in every game. They hide (cover, bush), rustle, bend, and break under wheels, trunks and blasts.
+#include "../deep/deep.h"
 #include "grower.h"
 #include "wood.h"
 #include "../land/land.h"
@@ -139,9 +140,9 @@ void brushStep() {
 // at the start of an evening: all stand again; none in a house, in a door, in the way of the rounds; what they take from a view goes into the grid that cover() and bush() read
 void brushStart() {
     nGoing = 0; if (!planned) return; auto& w = wood(); u32 out = 0; std::vector<u8> bad(sets.size(), 0);
-    for (auto& s : farm::structures()) { if (s.sort == farm::Sort::Wire || s.box.lo.x > s.box.hi.x) continue; bool thin = s.sort == farm::Sort::Fence || s.sort == farm::Sort::Wall || s.sort == farm::Sort::Rails; V3 m = s.box.mid(), h = s.box.half(); V3 c = s.at * m; f32 R = std::hypot(h.x, h.z); if (R > 60) continue; Pose in = inverse(s.at); around(c.x, c.z, R, [&](u32 i) { auto& q = sets[i]; V3 l = in * V3{q.p.x, c.y, q.p.z} - m; f32 r = thin ? .15f : .45f + .75f * sizeOf(q.kind).R * q.s; if (std::abs(l.x) < h.x + r && std::abs(l.z) < h.z + r) bad[i] = 1; }); }
+    for (auto& s : farm::structures()) { if (s.box.hi.y < 298.5f && s.name[0] == 'd') continue; /* halls below */ if (s.sort == farm::Sort::Wire || s.box.lo.x > s.box.hi.x) continue; bool thin = s.sort == farm::Sort::Fence || s.sort == farm::Sort::Wall || s.sort == farm::Sort::Rails; V3 m = s.box.mid(), h = s.box.half(); V3 c = s.at * m; f32 R = std::hypot(h.x, h.z); if (R > 60) continue; Pose in = inverse(s.at); around(c.x, c.z, R, [&](u32 i) { auto& q = sets[i]; V3 l = in * V3{q.p.x, c.y, q.p.z} - m; f32 r = thin ? .15f : .45f + .75f * sizeOf(q.kind).R * q.s; if (std::abs(l.x) < h.x + r && std::abs(l.z) < h.z + r) bad[i] = 1; }); }
     for (auto& c : farm::clearings()) around(c.x, c.z, std::hypot(c.hx, c.hz), [&](u32 i) { if (c.has(sets[i].p.x, sets[i].p.z)) bad[i] = 1; });   // the ground of the compound
-    auto clear = [&](V3 p, f32 r) { around(p.x, p.z, r, [&](u32 i) { auto& q = sets[i]; if (std::hypot(q.p.x - p.x, q.p.z - p.z) < r + .8f * sizeOf(q.kind).R * q.s) bad[i] = 1; }); };
+    auto clear = [&](V3 p, f32 r) { if (deep::below(p)) return; around(p.x, p.z, r, [&](u32 i) { auto& q = sets[i]; if (std::hypot(q.p.x - p.x, q.p.z - p.z) < r + .8f * sizeOf(q.kind).R * q.s) bad[i] = 1; }); };
     for (auto& r : farm::rounds()) for (size_t i = 0; i < r.at.size(); i++) { V3 a = r.at[i], b = r.at[(i + 1) % r.at.size()]; f32 L = std::min(120.f, dist(a, b)); for (f32 s = 0; s <= L; s += 1.5f) clear(mix(a, b, s / std::max(.1f, L)), .9f); } for (auto& d : farm::doors()) clear(d.at, 2.6f); for (auto& s : farm::spots()) clear(s.at, 1.4f); for (auto& c : farm::climbs()) clear(c.a, 1.2f); for (auto& c : farm::cover()) clear(c.p, .5f);
     for (u32 i = 0; i < sets.size(); i++) { auto& P = w.plants[w.firstBrush + i]; auto& q = sets[i]; P.p.y = land::height(q.p.x, q.p.z) - .03f; P.b &= ~255u; P.a = (P.a & 0xffffff) | u32(rnd(i, 3, 7) * 255.9f) << 24; P.c = (P.c & 0xff00ffff) | (bad[i] ? u32(Gone) << 16 : 0); out += bad[i]; if (!bad[i]) veilGive(q.p, sizeOf(q.kind).R * q.s, sizeOf(q.kind).H * q.s, denseOf(q.kind)); }
     w.dirty.assign(1, NONE); LOG("wood: %zu shrubs stand, %u were in the way of the farm", sets.size() - out, out);

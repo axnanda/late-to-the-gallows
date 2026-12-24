@@ -28,7 +28,7 @@ float4 cloudsIn(SkyInfo s, float3 d) {
     if (s.domeB.w > 0) { float3 q = float3(d.x * h / d.y - s.domeB.x, h, d.z * h / d.y - s.domeB.y); b = T2[s.tab2.y].SampleLevel(sClamp, domeUv(normalize(q)), 0); b.rgb *= light.x / s.domeB.z; }
     return lerp(a, b, s.drift.w);
 }
-float3 skyRadiance(float3 d) { SkyInfo s = skyInfo(); float3 c = T2[tabC.x].SampleLevel(sWrapSoft, skyUv(d), 0).rgb; float4 k = cloudsIn(s, d); c = c * k.a + k.rgb; return d.y < 0 ? lerp(c, skyDown.rgb * light.x, saturate(-d.y * 12)) : c; }
+float3 skyRadiance(float3 d) { SkyInfo s = skyInfo(); float3 c = T2[tabC.x].SampleLevel(sWrapSoft, skyUv(d), 0).rgb; float4 k = cloudsIn(s, d); c = c * k.a + k.rgb; if (skyUp.g <= 0) c = 0; /* the halls below: no sky in any mirror */ return d.y < 0 ? lerp(c, skyDown.rgb * light.x, saturate(-d.y * 12)) : c; }
 float skyGives() { return lerp(1, 8.3, light.w); }   // the night sky is painted darker than the light it gives (NIGHT_SKY = .12 in sky_draw.cpp): for rays that gather light, not for mirrors
 float2 lowLand(SkyInfo s, float2 xz) { return T2[s.tab.w].SampleLevel(sClamp, (xz + 1024) / 2048, 0).xy; }   // height of the ground, how much mist gathers
 // ---- the light grid (shaders/sky_grid.cs.hlsl): m = where the seen sky lies, v = how much of it, bounce = nits, pass = share of the sun that comes through
@@ -60,7 +60,11 @@ float3 paintOf(float3 world, uint face, float3 other) { if (!tabG.w) return othe
 float sunMapAt(float3 p) { if (!tabB.x) return 1; for (uint i = 0; i < 4; i++) { float3 q = mul(sunMat[i], float4(p, 1)).xyz; if (all(abs(q.xy - .5) < .485) && q.z > 0) return TA[tabB.x].SampleCmpLevelZero(sShadow, float3(q.xy, i), q.z + .0003); } return 1; }   // one read: hard edges, fine where many rays are averaged
 // Lamps on the things that send light on (light grid, traced light, mirrors): lux on a side n at p. The strongest dozen for this eye; no flashes, and what a hand moves (torches) only for rays, not for the grid, which is a quarter of a second old
 static bool torchesToo = true;
-float3 lampsOn(float3 p, float3 n) { float3 e = 0; if (!tabA.z) return 0; bool leaf = dot(n, n) < .5; for (uint k = 0; k < min(count.z, 12); k++) { Lamp l = lampAt(k); if (l.id == 0 || (!torchesToo && (l.kind & 3))) continue; float3 L, a = lampLight(l, p, L); float nl = leaf ? .3 : dot(n, L); if (nl <= 0 || max(a.r, a.b) <= 0) continue; e += a * (nl * lampLit(l.shadow, p + n * .06)); } return e; }
+float3 lampsOn(float3 p, float3 n) {
+#ifdef NO_LAMPS_ON   // for big programs where a mirror is a small part (panes): what a ray meets there shows sky, sun and bounce only
+    return 0;
+#endif
+    float3 e = 0; if (!tabA.z) return 0; bool leaf = dot(n, n) < .5; for (uint k = 0; k < min(count.z, 12); k++) { Lamp l = lampAt(k); if (l.id == 0 || (!torchesToo && (l.kind & 3))) continue; float3 L, a = lampLight(l, p, L); float nl = leaf ? .3 : dot(n, L); if (nl <= 0 || max(a.r, a.b) <= 0) continue; e += a * (nl * lampLit(l.shadow, p + n * .06)); } return e; }
 // nits that leave a thing at p towards the ray; n = 0: leaves and twigs, they stand at all angles
 float3 glowOf(SkyInfo s, float3 p, float3 n, float3 color) {
     Open o = openAt(s, p + n * .25); bool leaf = dot(n, n) < .5; float nl = leaf ? .3 : saturate(dot(n, sun.xyz)); float3 e = shLight(s, leaf ? float3(0, 1, 0) : n) * (leaf ? .5 * o.v : saturate((.5 * o.v + dot(o.m, n)) / (.56 + .5 * n.y)));

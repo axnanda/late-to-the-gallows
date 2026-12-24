@@ -88,7 +88,7 @@ static void lampsStep() {
 // Men and machines that nobody has tied into the graph yet
 void adopt() {
     auto& n = mind::nodes(); char b[28]; static const char* tn[] = {"Hand", "Dog", "Mule", "Sentry", "Hunter", "Thread", "Big Bird", "Hornet"};
-    for (auto& m : robots::all()) {
+    for (auto& m : robots::all()) { if (m.below) continue; /* no radio through rock */
         mind::Node* x = mind::nodeOf(m.id); u32 id = x ? x->id : NONE; if (!x) { if (n.size() + 2 > MaxNodes) return; mind::Node q{}; q.kind = mind::NodeKind::Body; q.body = m.id; q.at = m.p; q.trust = 80; id = mind::addNode(q); mind::addLink(id, g.mast, m.type == robots::Type::Thread ? mind::LinkType::Thread : mind::LinkType::Radio); link((u32)mind::links().size() - 1).beads.reserve(8); if (auto* w = robots::find(m.id)) w->node = id; }
         if (id < MaxNodes && !g.names[id][0]) { if (m.type == robots::Type::Bird) snprintf(b, sizeof b, "Big Bird"); else snprintf(b, sizeof b, "%s %u", tn[(int)m.type % 8], indexOf(m.id)); named(id, b); } }   // the same name on the wrist, on the map and in what WARDEN says
     for (auto& c : cars::all()) if ((c.type == cars::Type::Suv || c.type == cars::Type::Truck) && !mind::nodeOf(c.id)) { if (n.size() + 2 > MaxNodes) return; mind::Node q{}; q.kind = mind::NodeKind::Lamp; q.body = c.id; q.at = c.at.p; u32 id = mind::addNode(q); named(id, c.type == cars::Type::Suv ? "Officer's car" : "Their truck"); mind::addLink(id, g.mast, mind::LinkType::Radio); link((u32)mind::links().size() - 1).beads.reserve(8); }   // an order for lamps works on a car as well: lights and horn

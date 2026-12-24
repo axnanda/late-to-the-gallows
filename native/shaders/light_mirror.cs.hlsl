@@ -1,6 +1,6 @@
 // Mirrors of what is smooth but not sharp (wet boards, tin, glazed and painted things in rain), half the size: a mirror costs up to 18 reads of the depth and a ray of up to 41 steps through the box model, some 100 reads in all.
 // What is a little rough shows no sharp picture anyway, so one pixel in four is enough: which one changes from picture to picture (as in light_near), and the upscaler puts them together. What is smoother than
-// .12 (paint, tin, puddles) is still asked pixel by pixel in light_shade, unless the chip is short of time (fineness()).
+// .12 (paint, tin, puddles) first looks into the picture itself pixel by pixel in light_shade (unless the chip is short of time, fineness()) and takes from here only what the picture does not hold.
 // Result: rgb nits exposed, a = metres along the view, 0 = nothing was asked here.
 #include "light.hlsli"
 #include "mirror.hlsli"

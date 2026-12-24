@@ -1,4 +1,5 @@
 // Effects, the game side and the picture side. How it works and what it costs: docs/fx.md.
+#include "../deep/deep.h"
 #include "fx.h"
 #include "looks.h"
 #include "plume.h"
@@ -24,6 +25,7 @@
 #include "../render/scene.h"
 #include <bit>
 #include <cstring>
+struct Wreck;   // game/events.h
 namespace matter { void spill(V3 p, Liquid l, f32 litres); }   // inner.h: only for the pictures of --fx
 namespace fx {
 using phys::Mat;
@@ -53,6 +55,8 @@ static void cloud(V3 p, f32 r, f32 grow, f32 dens, f32 life, f32 warm = 0, f32 u
 static V4 hotAt; void heat(V3 at, f32 hot) { if (fine(at) && fine(hot)) hotAt = v4(at, clampf(hot)); }
 u32 grains(u32 look) { return look < Looks ? given[look] : 0; }   // since the start; for tests
 static V3 tintOf(u32 mat) { switch (Mat(mat)) { case Mat::Brick: return {1.12f, .88f, .82f}; case Mat::Concrete: case Mat::Rock: return {1.5f, 1.65f, 1.9f}; case Mat::Wood: case Mat::Board: case Mat::WoodLive: return {1.35f, 1.2f, 1}; case Mat::Glass: case Mat::Ice: return {2, 2.2f, 2.6f}; case Mat::Hay: return {1.5f, 1.35f, .8f}; case Mat::Paper: case Mat::Cloth: return {1.6f, 1.6f, 1.7f}; case Mat::Metal: case Mat::Sheet: case Mat::Rubber: case Mat::Plastic: return {.7f, .75f, .85f}; default: return {1, 1, 1}; } }
+static bool eyeBelow;   // he is in the halls: his eyes are used to the dark, whatever the sun does above (set in worldStep)
+static land::Spot soilAt(V3 p) { if (p.y < land::height(p.x, p.z) - 1.4f) { land::Spot s{}; s.kind = land::Rock; return s; } return land::spot(p.x, p.z); }   // under the ground there are floors, whatever grows and stands above
 static f32 dryness() { return 1 - .8f * clampf(W.weather.wetness * 1.2f + W.weather.rain); }
 
 // what a blow shakes out of the crowns above: leaves in the light, a moment later, slowly. Nothing under bare sky
@@ -88,8 +92,8 @@ static void clods(V3 g, f32 s, f32 ss, V4 soil) {
 // A blast is over before one has understood it: a flash of two pictures, arms of dust that shoot out, spikes of earth, a dirty ball of fire that its own soot swallows, smoke that the wind takes; clods still fall when all is over.
 // What it looks like depends on where it was: a charge in the ground throws earth and shows hardly a flame; fuel makes a rolling ball that climbs, black on its skin; something small in the air (a drone) is a crack, a puff and falling bits.
 static void blast(V3 at, f32 kg, f32 fire) {
-    f32 s = std::cbrt(std::max(kg, .02f)), ss = std::sqrt(s), dry = dryness(); land::Spot sp = land::spot(at.x, at.z); f32 ground = land::height(at.x, at.z), up = at.y - ground; bool low = up < .8f + .9f * s, fuel = fire > .25f, wet = sp.kind == land::Water || sp.water > .1f; V3 g{at.x, low ? ground + .03f : at.y, at.z}, w = wind(at);
-    f32 night = 1 - smooth(20, 4000, W.sunLux + W.skyLux);   // the eye is wide open at night: the true light would only make the picture white
+    f32 s = std::cbrt(std::max(kg, .02f)), ss = std::sqrt(s), dry = dryness(); land::Spot sp = soilAt(at); f32 ground = land::height(at.x, at.z); if (at.y < ground - 1.4f) { auto h = phys::ray(at + V3{0, .2f, 0}, at - V3{0, 6, 0}, phys::World); ground = h ? h.at.y : at.y - .5f; dry = 1; } /* in a hall */ f32 up = at.y - ground; bool low = up < .8f + .9f * s, fuel = fire > .25f, wet = sp.kind == land::Water || sp.water > .1f; V3 g{at.x, low ? ground + .03f : at.y, at.z}, w = wind(at);
+    f32 night = 1 - smooth(20, 4000, daylight());   // the eye is wide open at night: the true light would only make the picture white
     light(at + V3{0, .4f, 0}, V3{1, .80f, .55f} * (2.5e6f * s * s * (1 - .9996f * night)), 40 + 45 * s, .07f, .3f * s); f32 burnt = fuel ? 1.5f * ss : .35f; light(at + V3{0, 1.2f * s, 0}, V3{1, .50f, .18f} * (2.2e5f * std::max(fire, .12f) * s * s * (1 - .998f * night)), 26 + 30 * s, burnt, .8f * s);
     // the flash: a torn star, not a disc
     emit(FlashFire, at + V3{0, .3f * s, 0}, 1, {.speed = 0, .life = 1.5f, .size = 6.5f * s}); emit(FlashFire, at + V3{0, .3f * s, 0}, 4, {.radius = .5f * s, .speed = .4f, .life = 1.2f, .size = 3.2f * s});
@@ -167,7 +171,7 @@ void mark(Mark m, V3 at, V3 normal, f32 size, Id on, f32 turn, f32 strength) {
 }
 static void markOf(const Hit& h) {
     if (h.joule < 40 || h.cut) return; f32 s = .018f + .010f * std::sqrt(h.joule / 1000); switch (Mat(h.material)) { case Mat::Wood: case Mat::Board: case Mat::WoodLive: mark(HoleWood, h.at, h.normal, s * 2.2f, h.on); break; case Mat::Metal: case Mat::Sheet: mark(HoleMetal, h.at, h.normal, s * 1.7f, h.on); break; case Mat::Glass: case Mat::Ice: mark(HoleGlass, h.at, h.normal, .11f, h.on); break; case Mat::Rock: case Mat::Brick: case Mat::Concrete: mark(HoleStone, h.at, h.normal, s * 2.8f, h.on); break; case Mat::Earth: mark(HoleEarth, h.at, h.normal, s * 3, h.on); break;
-    case Mat::Flesh: { V3 to = h.at + norm(h.dir + V3{0, -.25f, 0}) * 3; if (auto r = phys::ray(h.at + h.dir * .3f, to, phys::World | phys::Moving, h.on)) mark(BloodMark, r.at, r.normal, .16f + .14f * rng.f(), r.owner); else { V3 g{h.at.x + h.dir.x * .5f, 0, h.at.z + h.dir.z * .5f}; g.y = land::height(g.x, g.z); mark(BloodMark, g, land::normal(g.x, g.z), .14f + .1f * rng.f()); } break; }
+    case Mat::Flesh: { V3 to = h.at + norm(h.dir + V3{0, -.25f, 0}) * 3; if (auto r = phys::ray(h.at + h.dir * .3f, to, phys::World | phys::Moving, h.on)) mark(BloodMark, r.at, r.normal, .16f + .14f * rng.f(), r.owner); else { V3 g{h.at.x + h.dir.x * .5f, 0, h.at.z + h.dir.z * .5f}; bool in = deep::under(h.at); g.y = deep::ground(g.x, g.z, h.at.y); mark(BloodMark, g, in ? V3{0, 1, 0} : land::normal(g.x, g.z), .14f + .1f * rng.f()); } break; }
     case Mat::Rubber: case Mat::Plastic: case Mat::Cloth: mark(HoleMetal, h.at, h.normal, s, h.on); break; default: break; }
 }
 
@@ -175,7 +179,7 @@ static void markOf(const Hit& h) {
 f32 smokeBetween(V3 a, V3 b) { f32 tau = 0; for (u32 i = 0; i < nClouds; i++) { const Cloud& c = clouds[i]; f32 k = c.age / c.life, r = c.r + c.grow * c.age / (1 + .12f * c.age); f32 u = alongSegment(c.p, a, b), d2 = dist2(c.p, a + (b - a) * u); if (d2 > 5 * r * r) continue; f32 in = clampf((dist(a, b) + .01f) / r); tau += c.dens * (1 - k * k) * std::exp(-d2 / (r * r * .7f)) * in * (u <= 0 || u >= 1 ? .6f : 1); } tau += plumeThick(a, b); return 1 - std::exp(-1.6f * tau); }
 void start() { worldStart(); carHot = {}; woundsStart(); firing = 0; hotAt = {}; lickLeft = 24; lickAsked = 0; lickShare = 1; for (auto& g : given) g = 0; nEmits = 0; nClouds = 0; markHead = markCount = 0; glowHead = 0; for (auto& g : glows) g = {}; for (auto& s : srcs) { if (s.lamp) draw::drop(s.lamp); u8 l = s.life; s = {}; s.life = u8(l + 1) ? u8(l + 1) : 1; } plumeStart(W.seed); for (auto& b : blockEnd) b = 0; now = drawnAt = W.time; rng = Rng(W.seed * 31 + 5); breathIn = 2; leafDue = 0; }
 static void leavesFall(f32 dt) { // a leaf here and there, more in a gust
-    V3 e = player::me().p; if (len2(e) == 0) e = draw::camera().at.p; f32 g = len(wind(e + V3{0, 10, 0})); leafDue += dt * (2.6f + 1.1f * g * g * .35f) * (1 - .6f * W.weather.rain); if (leafDue < 1) return; leafDue -= 1; leafDue = std::min(leafDue, 8.f); f32 a = rng.f() * TAU, r = 3 + 26 * std::sqrt(rng.f()); V3 p{e.x + std::cos(a) * r, 0, e.z + std::sin(a) * r}; if (forest::roof({p.x, land::height(p.x, p.z) + 1, p.z}) < .12f && land::spot(p.x, p.z).kind != land::Leaves) return; p.y = land::height(p.x, p.z) + rng.range(5, 13); f32 c = rng.f(); emit(LeafDead, p, 1, {.dir = {0, -1, 0}, .speed = .2f, .life = 1.2f, .size = rng.range(.7f, 1.15f), .tint = c < .5f ? V4{1, 1, 1, 1} : c < .8f ? V4{1.7f, 1.35f, .8f, 1} : V4{2.2f, 2.3f, 1.1f, 1}});
+    V3 e = player::me().p; if (len2(e) == 0) e = draw::camera().at.p; if (deep::under(e)) return; f32 g = len(wind(e + V3{0, 10, 0})); leafDue += dt * (2.6f + 1.1f * g * g * .35f) * (1 - .6f * W.weather.rain); if (leafDue < 1) return; leafDue -= 1; leafDue = std::min(leafDue, 8.f); f32 a = rng.f() * TAU, r = 3 + 26 * std::sqrt(rng.f()); V3 p{e.x + std::cos(a) * r, 0, e.z + std::sin(a) * r}; if (forest::roof({p.x, land::height(p.x, p.z) + 1, p.z}) < .12f && land::spot(p.x, p.z).kind != land::Leaves) return; p.y = land::height(p.x, p.z) + rng.range(5, 13); f32 c = rng.f(); emit(LeafDead, p, 1, {.dir = {0, -1, 0}, .speed = .2f, .life = 1.2f, .size = rng.range(.7f, 1.15f), .tint = c < .5f ? V4{1, 1, 1, 1} : c < .8f ? V4{1.7f, 1.35f, .8f, 1} : V4{2.2f, 2.3f, 1.1f, 1}});
 }
 // the body of smoke follows its source, and the nearest fire under it lights it
 static void fires(Src& s) {

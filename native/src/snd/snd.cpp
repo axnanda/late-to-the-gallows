@@ -1,4 +1,6 @@
+#include "../deep/deep.h"
 #include "desk.h"
+#include "words.h"
 #include "../forest/forest.h"
 #include "../land/land.h"
 #include "../phys/phys.h"
@@ -15,12 +17,13 @@ static One ones[MANY]; static u32 slotGens[mixer::SLOTS]; static i32 slotOf[mixe
 static One* of(Voice v) { u32 i = v.v & 511; return v && i < MANY && ones[i].used && ones[i].gen == v.v >> 9 ? &ones[i] : nullptr; }
 f32 between(V3 p, Id by) { // rays are few: asked in turn, remembered
     V3 a = E.at.p, d = p - a; f32 l = len(d); if (l < 1.5f) return 0; rays++; f32 o = 0; V3 q = p + V3{0, .25f, 0};
-    if (l > 14) { u32 n = std::min(14u, 3 + u32(l / 24)); f32 up = 0; for (u32 i = 1; i <= n; i++) { f32 t = f32(i) / f32(n + 1); V3 m = mix(a, q, t); up = std::max(up, land::height(m.x, m.z) - m.y); } if (up > .3f) o = clampf(.3f + up * .055f, .3f, .95f); } // just over the brow sound bends down to you, behind a real hill little is left
+    const bool ia = deep::under(a), ib = deep::under(q); if (ia != ib && l > 4) return .93f; /* rock between the halls and the day */
+    if (l > 14 && !ia) { u32 n = std::min(14u, 3 + u32(l / 24)); f32 up = 0; for (u32 i = 1; i <= n; i++) { f32 t = f32(i) / f32(n + 1); V3 m = mix(a, q, t); up = std::max(up, land::height(m.x, m.z) - m.y); } if (up > .3f) o = clampf(.3f + up * .055f, .3f, .95f); } // just over the brow sound bends down to you, behind a real hill little is left
     if (o < .6f && l < 160) { V3 stop = q - d * (std::min(.5f, l * .3f) / l); if (!phys::clear(a, stop, W.player, by)) { auto h = phys::ray(a, stop, phys::World | phys::Moving, W.player); f32 w = !h ? .3f : h.mat == phys::Mat::Glass ? .3f : h.mat == phys::Mat::Metal || h.mat == phys::Mat::Sheet || h.mat == phys::Mat::Board ? .5f : h.mat == phys::Mat::WoodLive ? .12f : .55f; if (h && h.owner == by && by) w = 0; o = std::max(o, w); } }
-    if (o < .5f && l > 15 && l < 320) o = std::max(o, .32f * forest::cover(a, q)); return o;
+    if (o < .5f && l > 15 && l < 320 && !ia) o = std::max(o, .32f * forest::cover(a, q)); return o;
 }
 static f32 locate(const One& v, mixer::Where& w) { // -> dB at the ear
-    w.a = v.a; w.b = v.b; w.c = v.c; w.thin = v.p.thin; f32 g = v.gain * v.level; w.pitch = v.pitch;
+    w.a = v.a; w.b = v.b; w.c = v.c; w.thin = v.p.thin; w.grit = v.p.grit; f32 g = v.gain * v.level; w.pitch = v.pitch;
     if (!v.placed) { f32 p = clampf(v.p.pan, -1, 1); w.left = g * std::cos((p + 1) * PI / 4); w.right = g * std::sin((p + 1) * PI / 4); if (v.fam != NONE && bank.sounds[v.sound].channels > 1) w.left = g * std::min(1.f, 1 - p), w.right = g * std::min(1.f, 1 + p); w.cut = v.p.cut > 0 ? v.p.cut : 20000; w.wet = v.p.bus == 1 || v.p.bus == 2 || v.p.bus == 5 ? 0 : .35f * v.p.wet * v.wet * g; return 20 * std::log10(g / std::max(v.level, 1e-9f) + 1e-9f); }
     V3 d = v.p.at - E.at.p; f32 l = std::max(len(d), .001f); V3 n = d / l; f32 fall = (l < v.near_ ? 1 : v.near_ / l) * clampf((v.far_ - l) / (v.far_ * .3f)), o = v.p.bus == mixer::Bang ? v.occ * .45f /* a bang goes over the brow and round the trunk */ : v.occ; g *= fall * (1 - .62f * o);
     f32 air = std::max(0.f, l - v.near_ * .5f) * v.dull * .0013f; w.cut = std::min(20000.f, 1000 * std::pow(3 / (3.7f * air + 1e-6f), .602f)) * std::pow(.09f, o * (l < 12 ? .6f : 1)); w.cut = std::max(w.cut, 180.f); if (v.p.cut > 0) w.cut = std::min(w.cut, v.p.cut);
@@ -37,7 +40,7 @@ static bool begin(One& v, f32 fade) {
 }
 static Voice enter(u32 sound, u32 fam, const Play& p, f32 db, f32 nr, f32 fr, f32 dull, f32 pri, f32 wet, f32 dop, bool placed, f32 seconds) {
     asked++; One* v = nullptr; for (u32 i = 0; i < MANY && !v; i++) { One& o = ones[(turn + i) % MANY]; if (!o.used) { v = &o; turn = u32(&o - ones) + 1; } } if (!v) { dropped++; return {}; }
-    u32 gen = (v->gen + 1) & 0x7fffff; if (!gen) gen = 1; *v = One{}; v->gen = gen; if (sound == mixer::SynthEngine) v->a = 700; v->sound = sound; v->fam = fam; v->p = p; v->loop = p.loop; v->placed = placed; v->gain = p.gain; v->pitch = std::max(.02f, p.pitch * (1 + (R.f() * 2 - 1) * p.vary)); v->near_ = nr; v->far_ = fr; v->dull = dull; v->pri = pri + p.pri; v->wet = wet; v->dop = dop; v->level = lin((p.db != 0 ? p.db : db) - (fam != NONE ? bank.sounds[sound].level : -12)); v->ends = clockNow + p.delay + seconds / v->pitch + 12;
+    u32 gen = (v->gen + 1) & 0x7fffff; if (!gen) gen = 1; *v = One{}; v->gen = gen; if (sound == mixer::SynthEngine) v->a = 700; v->sound = sound; v->fam = fam; v->p = p; v->loop = p.loop; v->placed = placed; v->gain = p.gain; v->pitch = std::max(.02f, p.pitch * (1 + (R.f() * 2 - 1) * p.vary)); v->near_ = nr; v->far_ = fr; v->dull = dull; v->pri = pri + p.pri; v->wet = wet; v->dop = dop; v->level = lin((p.db != 0 ? p.db : db) - (sound & 0x80000000u ? -12 : bank.of(sound).level)); v->ends = clockNow + p.delay + seconds / v->pitch + 12;
     if (placed && !p.open) { f32 l2 = dist2(p.at, E.at.p); if (l2 < sq(fr)) v->occ = l2 < 4 ? 0 : rays < 6 ? between(p.at, p.by) : .2f; v->occAt = clockNow; }
     mixer::Where w; f32 raw = locate(*v, w); v->loud = raw; v->used = true; if (raw < -70) { if (!p.loop) { v->used = false; return {}; } v->quietSince = clockNow - 9; return {v->gen << 9 | u32(v - ones)}; } // loops may become loud later
     if (!begin(*v, p.loop && p.fade == 0 ? .05f : p.fade) && !p.loop) { v->used = false; return {}; } return {v->gen << 9 | u32(v - ones)};
@@ -69,13 +72,15 @@ static f32 dull_ = 0, ringing = 0; void bang(f32 k) { dull_ = std::max(dull_, cl
 void ring(f32 k) { k = clampf(k); ringing = std::max(ringing, k); bang(k); if (k > .45f) self("ring", k * k * 1.2f); }
 void ears(const Pose& h, V3 vel, f32 deaf, f32 under, f32 indoors) { E.at = h; E.vel = vel; E.deaf = deaf; E.under = under; E.closed = indoors; E.set = true; }
 void headphones(bool on) { cans = on; } void volume(f32 a, f32 m) { volAll = clampf(a); volMusic = clampf(m); } void pause(bool on) { paused.store(on); }
-void load() { bank.load(); isBang.assign(bank.nFamilies, 0); for (u32 i = 0; i < bank.nFamilies; i++) { std::string_view n = bank.nameOfFamily(i); for (std::string_view b : {"shot_", "tail_", "mid_", "far_", "blast_", "crack", "crash_l", "crash_m", "bang", "hit_", "ricochet", "whizz", "tree_"}) if (n.substr(0, b.size()) == b && n != "hit_leaves" && n != "mid_quiet" && n != "shot_bow" && n != "shot_xbow" && n != "shot_sling") isBang[i] = 1; } for (auto& s : slotOf) s = -1; }
+Voice sentence(u32 id, const Play& p, f32 db, f32 nr, f32 fr, f32 dull) { if (!bank.there(id)) return {}; std::lock_guard l(door); return enter(id, NONE, p, db, nr, fr, dull, 7, 1, 0, !p.inHead, f32(bank.of(id).frames) / bank.of(id).rate); }
+void load() { bank.load(); loadSpeech(); isBang.assign(bank.nFamilies, 0); for (u32 i = 0; i < bank.nFamilies; i++) { std::string_view n = bank.nameOfFamily(i); for (std::string_view b : {"shot_", "tail_", "mid_", "far_", "blast_", "crack", "crash_l", "crash_m", "bang", "hit_", "ricochet", "whizz", "tree_"}) if (n.substr(0, b.size()) == b && n != "hit_leaves" && n != "mid_quiet" && n != "shot_bow" && n != "shot_xbow" && n != "shot_sling") isBang[i] = 1; } for (auto& s : slotOf) s = -1; }
 void startGame() {
     { std::lock_guard l(door); mixer::Cmd c; c.op = mixer::Silence; mixer::post(c); for (auto& o : ones) { o.used = false; o.slot = -1; } for (u32 i = 0; i < mixer::SLOTS; i++) slotOf[i] = slotOf[i] == -1 ? -1 : -2; } E = {}; dull_ = ringing = 0; desk = {}; startWorld(); startThings(); startYou(); startMusic();
 }
+void voices(f32 dt);
 void step() {
     f32 dt = W.dt > 0 ? W.dt : 1.f / 60; clockNow += dt; rays = 0; if (!E.set) { E.at = player::eyes(); E.vel = player::me().v; E.deaf = player::me().deaf; } E.right = rot(E.at.q, {1, 0, 0}); E.up = rot(E.at.q, {0, 1, 0}); E.ahead = rot(E.at.q, {0, 0, -1});
-    dull_ = std::max(0.f, dull_ - dt * (dull_ > .6f ? .45f : .22f)); ringing = std::max(0.f, ringing - dt * .22f); if (bank.nSounds) { within = true; stepWorld(dt); stepThings(dt); stepYou(dt); stepMusic(dt); within = false; }
+    dull_ = std::max(0.f, dull_ - dt * (dull_ > .6f ? .45f : .22f)); ringing = std::max(0.f, ringing - dt * .22f); if (bank.nSounds) { within = true; stepWorld(dt); stepThings(dt); stepYou(dt); stepMusic(dt); within = false; } else voices(dt); /* without any sound there is still what people say, written */
     std::lock_guard l(door); One* oldest[4]{}; for (auto& v : ones) if (v.used && v.placed && !v.p.open && v.slot >= 0) { for (int k = 0; k < 4; k++) if (!oldest[k] || v.occAt < oldest[k]->occAt) { for (int j = 3; j > k; j--) oldest[j] = oldest[j - 1]; oldest[k] = &v; break; } }
     for (auto* v : oldest) if (v && clockNow - v->occAt > .15) { f32 o = dist2(v->p.at, E.at.p) > sq(v->far_) ? 0 : between(v->p.at, v->p.by); v->occ += (o - v->occ) * .7f; v->occAt = clockNow; }
     for (u32 i = 0; i < mixer::SLOTS; i++) if (slotOf[i] == -2 && mixer::over(i, slotGens[i])) slotOf[i] = -1;

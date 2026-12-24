@@ -10,6 +10,10 @@ struct Out { float4 pos : SV_Position; float3 p : P; float inside : I; };
 #endif
     }
     if (inside < 1) h = lerp(farSmooth(w), h, inside) + (1 - inside) * (10 + (t.cell > 1.5 ? roofBumps(w, t.cell, m) : 0));                                                      // outside the map the surface is the roof of the wood
+    if (t.cell < .4) [loop] for (uint k = 0; k < 4; k++) {                        // the hatches of the halls below: here the ground is not. Its edge hangs down behind the lining of the shaft
+        float2 d = w - holeAt[k].xy, a = float2(d.x * holeTurn[k].x - d.y * holeTurn[k].y, d.x * holeTurn[k].y + d.y * holeTurn[k].x);
+        if (holeTurn[k].w > 0 && all(abs(a) <= holeAt[k].zw) && h < holeTurn[k].z) h -= 90;
+    }
     Out o; o.p = float3(w.x, h, w.y); o.inside = inside;
 #ifdef SUN
     o.pos = mul(sunVP, float4(o.p - float3(0, asfloat(lower) + .10 * t.cell, 0), 1));

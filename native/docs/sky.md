@@ -51,7 +51,7 @@ Looking at all this without the wood: `tests/sky_shots.cpp` (LF_SKY=folder, LF_S
 
 Order: the light grid runs at the start of `sky::haze` (after the sun maps, which its bounce asks). Lit cells: a solid cell sends back the colour the eye saw on it (paint), lit by sun map, sky and the grid of before. The near part is counted fully the first time and filled fast when the box has moved more than 40 m.
 
-Dust: air that the light grid calls closed (seen sky under .6 of the open) is thicker: 13 per km more in rooms to about 40 m, up to 2 per km under crowns while the sun stands low, a fifth of it in rain. That makes the beams between boards and trunks; fields and roads stay clear. No extra reads (the grid was read there before).
+Dust: air that the light grid calls closed (seen sky under .6 of the open) is thicker: 13 per km more in rooms to about 40 m, up to 2 per km under crowns while the sun stands low (to about 50 m: farther off it turned an evening to sulphur), a fifth of it in rain. That makes the beams between boards and trunks; fields and roads stay clear. No extra reads (the grid was read there before).
 
 Lamps in the haze: beams are cut by the shadow maps of the lamps (`lampLit`). A torch or a headlight is scattered by at least 2.2 per km near the eye, others by the air as it is; the air of rooms farther than 18 m gets no lamp light, because a cell there is as thick as the house and the light stood as fog before the wall.
 

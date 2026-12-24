@@ -88,6 +88,17 @@ def all_():
      'brick': lambda: plain('brick', 'red_brick_03', (.150, .082, .062), .85, px=1024, soft=.5, rough=(.70, .27)),
      'plaid': lambda: cloth('plaid', 'fabric_pattern_07'), 'gingham': lambda: cloth('gingham', 'gingham_check', sat=.8), 'linen': lambda: cloth('linen', 'rough_linen', (.60, .60, .60), 0.), 'paper': paper,
      'rustskin': rustskin}
+# ---- the halls underneath: scans as they are (only the big light and dark goes, and what is wet gets darker and smoother). tools/cook_farm.py, SKINS: a part with the tag 'skin:<name>' wears one. name: scan, points, soft, how wet
+HALLS = {'quarry': ('quarry_wall', 2048, .5, 0), 'quarrywet': ('dark_rock', 2048, .5, .55), 'rawrock': ('rock_face_03', 2048, .5, 0), 'concraw': ('concrete_layers_02', 1024, .4, 0), 'concfloor': ('hangar_concrete_floor', 1024, .4, 0), 'concwet': ('concrete_floor_worn_001', 1024, .3, .5), 'concgreen': ('painted_concrete', 1024, .4, 0), 'concbroken': ('rebar_reinforced_concrete', 1024, .3, 0),
+ 'tilefloor': ('interior_tiles', 1024, .4, 0), 'tilered': ('dirty_tiles', 1024, .4, 0), 'tilewhite': ('white_bricks', 1024, .4, 0), 'rustplate': ('metal_plate_02', 1024, .5, 0), 'steelblue': ('rusty_metal_sheet', 1024, .5, 0), 'pipeskin': ('rusty_metal_04', 1024, .5, 0), 'tread': ('metal_plate', 1024, .4, 0), 'dirt': ('dirt', 1024, .5, 0), 'mud': ('brown_mud_03', 1024, .5, .4), 'rubble': ('concrete_debris', 1024, .4, 0), 'frost': ('snow_floor', 1024, .5, 0)}
+def fetch(n):
+    import json, urllib.request; get = lambda u: urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'asset-tool'}), timeout=90).read(); d = json.loads(get(f'https://api.polyhaven.com/files/{n}')); RAW.mkdir(parents=True, exist_ok=True)
+    for k, q in (('c', 'Diffuse'), ('n', 'nor_gl'), ('r', 'Rough'), ('o', 'AO'), ('d', 'Displacement')):
+        if q in d: (RAW / f'{n}.{k}.jpg').write_bytes(get(d[q]['2k']['jpg']['url']))
+def asis(name):
+    n, px, soft, wet = HALLS[name]; fetch(n); s = scan(n); c = s['c']; low = nd.gaussian_filter(c @ GREY, len(c) / 8, mode='wrap'); c = c / (1 + soft * (low[..., None] / low.mean() - 1)); h = s['h'] - nd.gaussian_filter(s['h'], len(c) / 20, mode='wrap'); h = np.clip(h / max(4 * h.std(), 1e-4) * .5 + .5, 0, 1); r = s['r']
+    if wet: k = np.clip(1.25 - h, 0, 1) * wet; c = c * (1 - .5 * k[..., None]); r = r * (1 - k) + .12 * k      # water stands in the low places
+    c, n2, h, o, r = (size(x, px, px) for x in (c, s['n'], h, s['o'], r)); write(name, c, np.clip(n2, -1, 1), h, o, np.clip(r, .05, 1)); [f.unlink() for f in RAW.glob(n + '.*.jpg')]
 if __name__ == '__main__':
-    A = all_()
-    for n in sys.argv[3:] or A: A[n]()
+    A = all_(); L = list(HALLS) if sys.argv[3:] == ['halls'] else sys.argv[3:]
+    for n in L or A: A[n]() if n in A else asis(n) if not (OUT / f'{n}_s.webp').exists() else None

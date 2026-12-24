@@ -5,6 +5,7 @@
 //   Raised  nothing for a long while      two and a machine go on looking, everybody else stands where he will want to go: goal, his car, ways out. It does not end: nobody forgets him tonight
 // Nothing here looks at the player: only seenWhere(), heardLast(), the map of belief, and what fell silent. Without the mast there is no common plan, only voices. Every plan is a sentence on the horns, and a line in the log with its reason.
 #include "crew.h"
+#include "../farm/farm.h"
 #include "../cars/cars.h"
 #include "../forest/forest.h"
 #include "../guns/guns.h"
@@ -61,7 +62,7 @@ u32 holds(Duty d) { u32 n = 0; for (auto& m : crew()) n += can(m) && brainOf(m).
 bool without(const Man& m) { return brainOf(m).duty == Duty::None; }
 
 // ---- machines: first into the danger, because nobody has to go home and tell its mother
-bool usable(const robots::Machine& r) { using robots::Does; return r.drive != robots::Drive::Off && r.drive != robots::Drive::Lost && r.drive != robots::Drive::Player && r.type != robots::Type::Bird && r.does != Does::Out && r.does != Does::Down && r.does != Does::Rack && r.does != Does::Charge && r.does != Does::Dock && r.does != Does::Hold && r.does != Does::Sit && r.does != Does::Home; }
+bool usable(const robots::Machine& r) { using robots::Does; return !r.below && r.drive != robots::Drive::Off && r.drive != robots::Drive::Lost && r.drive != robots::Drive::Player && r.type != robots::Type::Bird && r.does != Does::Out && r.does != Does::Down && r.does != Does::Rack && r.does != Does::Charge && r.does != Does::Dock && r.does != Does::Hold && r.does != Does::Sit && r.does != Does::Home; }
 void command(Id id, V3 at, u8 what, f64 again = 7) { Told* o = &P.told[0]; for (auto& t : P.told) if (t.id == id) { o = &t; break; } else if (t.t < o->t) o = &t; if (o->id == id && o->what == what && W.time - o->t < again && dist(flat(o->at), flat(at)) < 7) return; *o = {id, at, W.time, what}; orderTo(id, at, what); }
 enum : u8 { SWEEP = 5, ATTACK, TRACK, SHIELD };
 void machines(V3 T, u8 what, u32 hands, u32 dogs, u32 flyers, u32 walls) { // the nearest of each kind
@@ -182,14 +183,15 @@ struct Stop { V3 at; f32 fx, fz; f32 hold; const char* says; }; struct Beat { u8
 constexpr Beat ROUND = {4, {{{-96.7f, YARD, 384.1f}, -101.8f, 384.7f, 9, nullptr}, {{-94.5f, YARD, 386.9f}, -96, 394, 16, "drive.ok"}, {{-84.2f, YARD, 394}, -62, 410, 24, nullptr}, {{-86.5f, YARD, 373.5f}, -80, 345, 18, nullptr}}};   // the officer, with the drive in his care: a look at the cabinets, his desk, then once round outside
 constexpr Beat BEATS[] = {
     {2, {{{-74, YARD, 401}, -92, 396, 16, nullptr}, {{-63, YARD, 388}, -40, 372, 14, nullptr}}}, {2, {{{-66, YARD, 356}, -56, 330, 15, nullptr}, {{-89, YARD, 352}, -92, 326, 15, nullptr}}}, {2, {{{-127, YARD, 398}, -160, 392, 16, nullptr}, {{-119, YARD, 420}, -140, 440, 14, nullptr}}},
-    {1, {{{-52, YARD, 368}, -30, 345, 60, nullptr}}}, {2, {{{-96, YARD, 428}, -110, 455, 15, nullptr}, {{-70, YARD, 436}, -60, 460, 15, nullptr}}}, {2, {{{-55, YARD, 394}, -40, 420, 20, nullptr}, {{-66, YARD, 420}, -50, 440, 14, nullptr}}}};
+    {1, {{{-52, YARD, 368}, -30, 345, 60, nullptr}}}, {2, {{{-96, YARD, 428}, -110, 455, 15, nullptr}, {{-70, YARD, 436}, -60, 460, 15, nullptr}}}, {2, {{{-55, YARD, 394}, -40, 420, 20, nullptr}, {{-66, YARD, 420}, -50, 440, 14, nullptr}}},
+    /* only where the new houses stand */ {2, {{{-112, YARD, 351}, -104, 372, 15, nullptr}, {{-124, YARD, 341}, -150, 330, 14, nullptr}}}, {2, {{{-10, YARD, 380}, 8, 350, 16, nullptr}, {{-24, YARD, 416}, -5, 440, 16, nullptr}}}, {2, {{{-150, YARD, 389}, -170, 410, 18, nullptr}, {{-148, YARD, 374}, -165, 360, 14, nullptr}}}, {2, {{{-84, YARD, 330}, -90, 300, 15, nullptr}, {{-59, YARD, 328}, -40, 310, 15, nullptr}}}};
 void beat(Man& m, Brain& b, const Beat& q, u32 no, f32 k) { // k: how long he stands, by level
     auto& w = P.walk[no % 24]; w.at = u8(w.at % q.n); const Stop& s = q.s[w.at]; bool there = b.duty == Duty::Guard && m.doing == Do::Post && b.inPlace && dist(flat(m.p), flat(s.at)) < 3.2f; if (!there) w.in = -1; else if (w.in < 0) w.in = W.time;
     if (there && W.time - w.in > s.hold * k) { if (s.says) say(m.id, m.p, s.says, 45, 24); w.at = u8((w.at + 1) % q.n); w.in = -1; } const Stop& t = q.s[w.at]; V3 at = standAt(t.at, .4f); at.y = floorAt(at.x, at.z); part(m, Duty::Guard, Do::Post, at, {t.fx, at.y, t.fz});
 }
 bool atEase(const Man& m) { return m.doing == Do::Look && W.time < brainOf(m).lookTill; }   // he has gone to see what that was: nobody calls him back
 void theirBeats() { // nobody leads them: they know by themselves what has to be watched
-    static const f32 stand[] = {1.25f, 1, .8f, .7f}; bool has[24] = {}; constexpr u32 N = (u32)std::size(BEATS); for (auto& m : crew()) { auto& b = brainOf(m); if (!can(m) || m.knows >= Alarm::Hunt || b.duty != Duty::Guard) continue; if (b.slot < 0 || b.slot >= 24 || has[b.slot]) b.slot = -1; else has[b.slot] = true; }
+    static const f32 stand[] = {1.25f, 1, .8f, .7f}; bool has[24] = {}; const u32 N = farm::structure("hangar") >= 0 ? (u32)std::size(BEATS) : 6u; for (auto& m : crew()) { auto& b = brainOf(m); if (!can(m) || m.knows >= Alarm::Hunt || b.duty != Duty::Guard) continue; if (b.slot < 0 || b.slot >= 24 || has[b.slot]) b.slot = -1; else has[b.slot] = true; }
     for (auto& m : crew()) { auto& b = brainOf(m); if (!can(m) || m.knows >= Alarm::Hunt || atEase(m)) continue; if (b.duty != Duty::Guard || b.slot < 0) { u32 k = 0; f32 bd = 1e9f; for (u32 i = 0; i < 2 * N; i++) if (!has[i]) { f32 d = dist(flat(BEATS[i % N].s[i / N % BEATS[i % N].n].at), flat(m.p)) + (i >= N ? 400.f : 0.f); if (d < bd) bd = d, k = i; } b.slot = (i8)k; has[k] = true; P.walk[k] = {u8(k / N), -1}; } beat(m, b, BEATS[(u32)b.slot % N], (u32)b.slot, stand[H()]); }
 }
 void hisRound(Man& m, Brain& b) { // the officer after something has happened: he does not sit down to his book again. Twenty seconds inside, then once round outside, and the barn is empty that long

@@ -7,7 +7,6 @@
 #include "../core/log.h"
 #include "../guns/guns.h"
 #include "../hack/hack.h"
-#include "../mind/lines.h"
 #include "../mind/mind.h"
 #include "../mission/mission.h"
 #include "../phys/phys.h"
@@ -19,7 +18,7 @@ namespace ui {
 constexpr V2 MID{W_ / 2, H_ / 2}; constexpr f32 RING = 318;
 struct Eye { Id who; V3 at; f32 k = 0, shown = 0; char why = 'e'; f64 last = -9; }; static Eye eyes_[6];
 struct Pain { f32 yaw, t; bool hurt = true; }; static Pain pain[4]; static f32 hitShow, hitHard, gunShow, gunWas; static u32 magWas, spareWas, slotWas; static f64 whyAt = -99; static std::string whyLine, bodyLine; static f64 bodyAt = -99; static f32 bledWas; static std::string bodyWas;
-struct Voice { std::string who, text; V3 at; f64 from, until; bool head; }; static Voice voices[3]; static u32 voiceCount;
+
 static V4 meaning(V4 bad) { switch (set().colour) { case 1: return {.45f, .65f, .95f, 1}; case 2: return {.95f, .40f, .55f, 1}; default: return bad; } }   // the one colour that says danger, for eyes that mix red and green, or blue and yellow
 static f32 around(V3 at) { auto& m = player::me(); V3 d = at - m.p; return wrapAngle(std::atan2(-d.x, -d.z) - m.yaw); }                                       // 0 ahead, positive to the left
 // signs drawn with lines, 26 across: an eye, an ear, a flame, a nose, a mast
@@ -77,22 +76,21 @@ static void glass() { // a sight that thinks: distance, and where to hold so tha
     auto& r = guns::mine(); auto* si = guns::heldSight(); V4 k{.72f, .86f, .62f, .9f}; if (si && si->kind == 3 && r.aim > .9f && r.sol.on) { V2 p; if (toScreen(r.sol.at, p)) { f32 g = r.sol.sure ? 4.f : 8.f; line({p.x - g - 9, p.y}, {p.x - g, p.y}, 2, k); line({p.x + g, p.y}, {p.x + g + 9, p.y}, 2, k); line({p.x, p.y + g}, {p.x, p.y + g + 9}, 2, k); if (r.sol.sure) rect({p.x - 1.5f, p.y - 1.5f, 3, 3}, k, 1.5f); } char u_[48]; snprintf(u_, sizeof u_, "%.0f", r.sol.range); text({MID.x + 150, MID.y + 92}, u_, 27, k, Font::Mono); if (std::fabs(r.sol.wind) > .8f) { snprintf(u_, sizeof u_, "wind %.0f", std::fabs(r.sol.wind)); text({MID.x + 150, MID.y + 126}, u_, 25, a_(k, .8f)); f32 d = r.sol.wind > 0 ? 1.f : -1.f, x = MID.x + 262, y = MID.y + 143; line({x - 12 * d, y}, {x + 12 * d, y}, 2, k); line({x + 12 * d, y}, {x + 5 * d, y - 6}, 2, k); line({x + 12 * d, y}, {x + 5 * d, y + 6}, 2, k); } if (r.held) { f32 w = 40; line({MID.x - w, MID.y + 60}, {MID.x + w, MID.y + 60}, 2, a_(k, .4f)); } }
     if (r.power > .02f && C.leftUse.down) { V3 pts[40]; Pose e = player::eyes(); V3 d = norm(rot(e.q, {0, 0, -1}) + V3{0, .16f, 0}); u32 n = guns::arc(e.p + rot(e.q, {-.18f, .02f, -.25f}), d * mix(7.f, 17.5f, r.power) + player::me().v * .7f, pts, 40); V2 a, b; bool have = false; for (u32 i = 0; i < n; i++) { bool ok = toScreen(pts[i], b); if (ok && have && i % 2) line(a, b, 2.4f, a_(INK, .55f * (1 - f32(i) / f32(n + 8)))); a = b; have = ok; } if (have) frame({b.x - 9, b.y - 4, 18, 9}, a_(BLAZE, .9f), 2, 4.5f); }
 }
-static const char* nameOfVoice(Id who) { if (auto* m = mind::man(who)) return m->name; if (kindOf(who) == Kind::Robot || kindOf(who) == Kind::Drone) return "Machine"; if (kindOf(who) == Kind::Player) return "You"; return "WARDEN"; }
 // a round that passed close: a pale arc towards where it came from, one for each direction, fainter than the red one of a wound and never in its place
 static void passed(const NearMiss& n) { if (n.to != W.player || len2(n.dir) < .5f) return; f32 y = around(player::me().p - n.dir * 10); Pain* p = nullptr; for (auto& x : pain) if (x.t > 0 && std::fabs(wrapAngle(x.yaw - y)) < .35f) { if (!x.hurt) x = {y, 1, false}; return; } for (auto& x : pain) if (x.t <= 0 || (!x.hurt && (!p || x.t < p->t))) p = &x; if (p) *p = {y, 1, false}; }
 void gameStep() { // once per step of the game: events live for one step only
-    ev::each<Said>([](const Said& s) { const char* t = s.key ? snd::text(s.key) : nullptr; if (s.key && (!t || !*t)) t = mind::line(s.key); if (!t || !*t) t = s.key && std::strchr(s.key, ' ') ? s.key : nullptr; if (!t) return; f32 d = dist(s.at, player::me().p); if (d > std::max(12.f, s.loud * 1.4f) && kindOf(s.who) != Kind::Structure) return; Voice v{nameOfVoice(s.who), t, s.at, clock_, clock_ + 1.5 + .055 * f64(strlen(t)), kindOf(s.who) == Kind::Player}; for (u32 i = 0; i < voiceCount; i++) if (voices[i].text == v.text) { voices[i].until = v.until; return; } if (voiceCount == 3) { std::move(voices + 1, voices + 3, voices); voiceCount--; } voices[voiceCount++] = std::move(v); });
     ev::each<Hit>([](const Hit& h) { if (h.on == W.player && h.on) { f32 y = around(player::me().p - h.dir * 10); Pain* p = &pain[0]; for (auto& x : pain) if (x.t < p->t) p = &x; *p = {y, 1}; } else if (h.by == W.player && h.by && (kindOf(h.on) == Kind::Person || kindOf(h.on) == Kind::Robot || kindOf(h.on) == Kind::Drone || kindOf(h.on) == Kind::Dog)) hitShow = 1, hitHard = kindOf(h.on) == Kind::Person ? 0.f : 1.f; });
     ev::each<NearMiss>(passed);
 }
 void hudStep(f32 dt) { for (auto& p : pain) p.t = std::max(0.f, p.t - dt * 1.1f); hitShow = std::max(0.f, hitShow - dt * 5); }
 V2 whySaid{W_, H_}; // the same for the line that says why he was seen
 V2 spoken{W_, H_}; // the left end and the top of the lines of speech in the last picture: notes and lessons keep above them
-void subtitles() {
-    f32 left = W_, top = H_; bool full = false; if (!set().subtitles) { voiceCount = 0; spoken = {W_, H_}; return; } f32 z = 31 * set().textSize, y = H_ - 78 - set().hudSafe * 40; for (int i = (int)voiceCount - 1; i >= 0; i--) { auto& v = voices[i]; if (clock_ > v.until) { std::move(voices + i + 1, voices + voiceCount, voices + i); voiceCount--; continue; } f32 a = clampf(f32(v.until - clock_) * 4) * clampf(f32(clock_ - v.from) * 8); V2 n = measure((v.who + "  ").c_str(), z, Font::Bold), m = measure(v.text.c_str(), z, Font::Body, 1000); full |= top < H_ && y - m.y - 6 < H_ - 90 - set().hudSafe * 40 - z * 4.9f; if (full) continue; /* room for three short lines; the oldest goes first */ y -= m.y + 6; f32 x = W_ / 2 - (n.x + m.x) * .5f; left = std::min(left, x - 40); top = std::min(top, y - 2); rect({x - 40, y - 2, n.x + m.x + 58, m.y + 4}, {.03f, .032f, .03f, .52f * a}, 6);
-        if (!v.head && game::running()) { f32 q = -PI / 2 - around(v.at); V2 c{x - 20, y + z * .63f}, d{std::cos(q), std::sin(q)}, s{-d.y, d.x}; line({c.x + d.x * 8, c.y + d.y * 8}, {c.x - d.x * 5 + s.x * 6, c.y - d.y * 5 + s.y * 6}, 2.4f, a_(BLAZE, a)); line({c.x + d.x * 8, c.y + d.y * 8}, {c.x - d.x * 5 - s.x * 6, c.y - d.y * 5 - s.y * 6}, 2.4f, a_(BLAZE, a)); }
-        text({x, y}, v.who.c_str(), z, a_({.80f, .77f, .68f, 1}, a), Font::Bold); text({x + n.x, y}, v.text.c_str(), z, a_(INK, a), Font::Body, Align::Left, 1000); }
-    spoken = {left, top}; if (top < H_) shows(TextKind::Voice);
+void subtitles() { // one speaker at a time, and only what he can really make out (snd::caption): the fainter he hears it the fainter it is written, small, in one or two lines
+    spoken = {W_, H_}; static char name[40], words[260]; static V3 at; static f32 seen = 0; static bool ear, loud, radio; static f64 was = 0; const f32 dt = clampf(f32(clock_ - was), 0, .1f); was = clock_; if (!set().subtitles) { seen = 0; return; }
+    const snd::Line* l = snd::caption(); if (l && seen > .05f && strncmp(words, l->text, sizeof words - 1)) seen = std::max(0.f, seen - dt * 9); else if (l) { snprintf(name, sizeof name, "%s", l->name); snprintf(words, sizeof words, "%s", l->text); at = l->at; ear = l->inEar; loud = l->loud; radio = l->radio; seen += (l->clear - seen) * std::min(1.f, dt * 10); } else seen = std::max(0.f, seen - dt * 4); if (seen < .03f || !words[0]) return;
+    const f32 z = 26 * set().textSize, a = .25f + .75f * seen, fade = clampf(seen * 6); const Font f = loud ? Font::Bold : Font::Body; const V2 n = measure(name, z * .86f, Font::Bold), m = measure(words, z, f, 860); const bool arrow = !ear && game::running(); const f32 lead = arrow ? 26.f : 0.f, w = lead + n.x + 14 + m.x, x = W_ / 2 - w * .5f, y = H_ - 74 - set().hudSafe * 40 - m.y;
+    shadow({x - 18, y - 2, w + 36, m.y + 4}, {.02f, .022f, .02f, .5f * a * fade}, 20); if (arrow) { f32 q = -PI / 2 - around(at); V2 c{x + 8, y + z * .66f}, d{std::cos(q), std::sin(q)}, s{-d.y, d.x}; line({c.x + d.x * 7, c.y + d.y * 7}, {c.x - d.x * 4 + s.x * 5, c.y - d.y * 4 + s.y * 5}, 2.2f, a_(BLAZE, a * fade)); line({c.x + d.x * 7, c.y + d.y * 7}, {c.x - d.x * 4 - s.x * 5, c.y - d.y * 4 - s.y * 5}, 2.2f, a_(BLAZE, a * fade)); }
+    text({x + lead, y + z * .1f}, name, z * .86f, a_(radio ? V4{.62f, .78f, .74f, 1} : V4{.80f, .75f, .62f, 1}, a * fade), Font::Bold); text({x + lead + n.x + 14, y}, words, z, a_(INK, a * fade), f, Align::Left, 860); spoken = {x - 18, y - 2}; shows(TextKind::Voice);
 }
 // What to do now: one line at the top with the way to it and how far. It comes when there is something new, when the map was open, and again after a while without anything happening; then it goes, and the picture is his
 static void goalLine(f32 dt) {

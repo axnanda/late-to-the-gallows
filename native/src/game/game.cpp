@@ -4,6 +4,7 @@
 #include "../cars/cars.h"
 #include "../core/clock.h"
 #include "../core/here.h"
+#include "../deep/deep.h"
 #include "../farm/farm.h"
 #include "../farm/extra.h"
 #include "../core/jobs.h"
@@ -36,7 +37,7 @@ static const PartOf parts[] = {
     {"sky", sky::start, sky::step, sky::save, sky::load}, {"land", land::start, land::step, land::save, land::load}, {"forest", forest::start, forest::step, forest::save, forest::load}, {"people begin", people::start, nullptr, nullptr, nullptr}, {"physics", phys::start, nullptr, nullptr, nullptr}, {"farm", farm::start, farm::step, farm::save, farm::load}, {"matter", matter::start, matter::step, matter::save, matter::load},
     {"furniture", farm::propsStart, farm::propsStep, farm::propsSave, farm::propsLoad},
     {"mission", mission::start, mission::step, mission::save, mission::load}, {"cars", cars::start, cars::step, cars::save, cars::load}, {"player", player::start, player::step, player::save, player::load}, {"guns", guns::start, guns::step, guns::save, guns::load}, {"hack", hack::start, hack::step, hack::save, hack::load},
-    {"mind", mind::start, mind::step, mind::save, mind::load}, {"robots", robots::start, robots::step, robots::save, robots::load}, {"animals", wild::start, wild::step, wild::save, wild::load}, {"tales", tales::start, tales::step, tales::save, tales::load}, {"compound", yard::start, yard::step, yard::save, yard::load}, {"people", nullptr, people::step, nullptr, nullptr}, {"physics step", nullptr, phys::step, nullptr, nullptr}, {"effects", fx::start, fx::step, nullptr, nullptr}, {"sound", snd::startGame, snd::step, nullptr, nullptr}, {"interface", nullptr, ui::gameStep, nullptr, nullptr},
+    {"mind", mind::start, mind::step, mind::save, mind::load}, {"robots", robots::start, robots::step, robots::save, robots::load}, {"animals", wild::start, wild::step, wild::save, wild::load}, {"tales", tales::start, tales::step, tales::save, tales::load}, {"compound", yard::start, yard::step, yard::save, yard::load}, {"halls below", deep::start, deep::step, deep::save, deep::load}, {"people", nullptr, people::step, nullptr, nullptr}, {"physics step", nullptr, phys::step, nullptr, nullptr}, {"effects", fx::start, fx::step, nullptr, nullptr}, {"sound", snd::startGame, snd::step, nullptr, nullptr}, {"interface", nullptr, ui::gameStep, nullptr, nullptr},
 };
 void startMission(u32 seed, Hard hard) { W = {}; whole = {"whole step", 0}; W.seed = seed; W.rng = Rng(seed); W.hard = hard; W.player = makeId(Kind::Player, 1); onHill = false; cost.clear(); for (auto& p : parts) { cost.push_back({p.name, 0}); f64 a = clk::now(); here::set(p.name); if (p.start) p.start(); if (f64 s = clk::now() - a; s > .1) LOG("start of %s took %.2f s", p.name, s); } on = true; }
 void showHill(u32 seed, Hard hard) { startMission(seed, hard); on = false; onHill = true; ev::turn(); } bool hill() { return onHill; } bool takeHill(Hard hard) { if (!onHill || W.hard != hard) return false; onHill = false; on = true; W.time = 0; return true; }

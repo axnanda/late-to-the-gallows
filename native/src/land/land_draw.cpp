@@ -1,4 +1,5 @@
 // Drawing the ground: rings of tiles round the eye, each ring's cells twice as wide as the last, .0625 m at the feet and 64 m at the hills. The chip reads the heights itself; we only say which tiles.
+#include "../deep/deep.h"
 #include "land_data.h"
 #include "land_draw.h"
 #include "../core/jobs.h"
@@ -7,7 +8,7 @@ namespace land {
 using namespace gpu;
 Chip chip; static Pso pLand, pSun, pPatch; static Buf quads; static std::vector<V4> tiles; static u32 seenVersion = 0, seenVersionPic = 0; static bool made = false; static V3 at0;
 constexpr u32 TC = 32, RING = 4, LEVELS = 12; constexpr f32 CELL0 = .0625f;                 // a tile has 32 x 32 cells; a ring is 8 x 8 tiles less its hole
-struct LandCB { u32 height, normal, kindsA, kindsB, road, yard, noise, color, relief, far_, farN, stain; V4 yardAt, stainMap, misc, splash[8]; };
+struct LandCB { u32 height, normal, kindsA, kindsB, road, yard, noise, color, relief, far_, farN, stain; V4 yardAt, stainMap, misc, splash[8], holeAt[4], holeTurn[4]; };
 Tex picture(const char* name, const char* what) {                                              // a .lft out of the packs, all layers and mips, now
     auto f = pack::find(name); if (!f) { WARN("%s is missing", name); return {}; } auto h = f.as<u32>(); u32 fmt = h[1], w = h[2], hh = h[3], d = std::max(1u, h[4]), m = std::max(1u, h[5]); Tex t = make(TexDesc{w, hh, d, m, Fmt(fmt), 0, {}, what}); u64 one = h[7] / d; for (u32 l = 0; l < d; l++) fill(t, f.bytes.subspan(32 + l * one, one), l); return t;
 }
@@ -39,7 +40,8 @@ static u32 rings(V3 eye, const Frustum& f, u32 least, u32 most) {
         hx = x0; hz = z0; hw = w; }
     return (u32)tiles.size();
 }
-void bindLand(Cmd& c) { LandCB k{srv(chip.height), srv(chip.normal), srv(chip.kindsA), srv(chip.kindsB), srv(chip.road), chip.yard ? srv(chip.yard) : 0, srv(chip.noise), srv(chip.color), srv(chip.relief), srv(chip.farH), farN(), chip.stain ? srv(chip.stain) : 0, {-80, 400, chip.yard ? 1.f / 128 : 0, 1.f / 108}, chip.stainMap, {HALF, FAR_HALF, 1, f32(std::fmod(W.time, 3600))}, {}}; ringsFor(k.splash); c.pass(tmp(k)); }
+void bindLand(Cmd& c) { LandCB k{srv(chip.height), srv(chip.normal), srv(chip.kindsA), srv(chip.kindsB), srv(chip.road), chip.yard ? srv(chip.yard) : 0, srv(chip.noise), srv(chip.color), srv(chip.relief), srv(chip.farH), farN(), chip.stain ? srv(chip.stain) : 0, {-80, 400, chip.yard ? 1.f / 128 : 0, 1.f / 108}, chip.stainMap, {HALF, FAR_HALF, 1, f32(std::fmod(W.time, 3600))}, {}}; ringsFor(k.splash); u32 n = 0; for (auto& h : deep::holes()) { if (n >= 4) break; k.holeAt[n] = {h.x, h.z, h.hx, h.hz}; k.holeTurn[n++] = {std::cos(h.yaw), std::sin(h.yaw), std::min(h.below, 9000.f), 1}; } c.pass(tmp(k)); }
+void cullBelow(Cmd& c) { if (!made || map().empty()) return; if (seenVersion != mapVersion()) sendAll(); patches(c); prepareWater(); }
 void cull(Cmd& c, const View& v) { if (!made || map().empty()) return; if (seenVersion != mapVersion()) sendAll(); patches(c); at0 = v.eye; cullStones(c, v); prepareWater(); drawStains(c, v.eye); }
 static void go(Cmd& c, Pso p, u32 n, const M4* sun, f32 lower) {
     if (!n) return; Tmp t = tmp(std::span<const V4>(tiles)); c.use(p); bindLand(c); struct { u32 t, at; f32 lower; u32 spare; M4 m; } k{t.srv, t.at, lower, 0, sun ? *sun : M4{}}; c.push(k); c.index(quads, 0, false); c.drawIndexed(TC * TC * 6, n);

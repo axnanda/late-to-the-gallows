@@ -1,5 +1,9 @@
 #include "extra.h"
 #include "../core/pack.h"
+#if __has_include("../deep/deep.h")
+#include "../deep/deep.h"
+#define HALLS_BELOW 1
+#endif
 #include "../fx/fx.h"
 #include "../game/events.h"
 #include "../land/land.h"
@@ -16,7 +20,7 @@ std::span<const u8> block(const char* tag) {
 template <class T> std::span<const T> table(const char* tag) { auto b = block(tag); return {(const T*)b.data(), b.size() / sizeof(T)}; }
 struct DProp { u32 name; f32 x, y, z, yaw; };
 struct Kind_ { res::ModelId model; V3 half{.2f, .2f, .2f}, mid{}; f32 mass = 10, health = 400; bool bodyless = false, hung = false, soft = false; const char* bits = "slat"; u32 nBits = 2; phys::Mat mat = phys::Mat::Metal; };
-struct Prop { u32 kind = 0; Pose home, at, was; draw::Obj obj; phys::Body body; f32 health = 0; u8 state = 0 /* 0 stands, 1 moves by itself, 2 gone */; };
+struct Prop { u32 kind = 0; Pose home, at, was; draw::Obj obj; phys::Body body; f32 health = 0; u8 state = 0 /* 0 stands, 1 moves by itself, 2 gone */, below = 2 /* 1 in the halls under the ground, 2 not asked yet */; bool far_ = false; };
 std::vector<Kind_> kinds_; std::vector<std::string> names; std::vector<Prop> all; std::vector<Parked> wheels; u32 moved = 0;
 struct Known { const char* name; f32 mass, health; phys::Mat mat; const char* bits; u32 n; bool hung; };
 constexpr Known KNOWN[] = {   // what is not in here is steel of middling weight
@@ -61,7 +65,14 @@ void propsStep() {
     ev::each<Blast>([&](const Blast& b) { f32 r = 5.5f * std::cbrt(std::max(.01f, b.kg)); u32 most = 24; for (u32 i = 0; i < all.size() && most; i++) { auto& p = all[i]; if (p.state == 2) continue; auto& k = kinds_[p.kind]; V3 m = (p.state == 1 && p.body ? phys::pose(p.body) : p.at) * k.mid; f32 d = len(m - b.at); if (d > r) continue; f32 f = sq(1 - d / r); V3 dir = norm(m - b.at + V3{0, .35f * d + .1f, 0}); most--; p.health -= f * b.kg * 5200 * (k.half.x * k.half.y + k.half.y * k.half.z) * 4; if (p.health <= 0) shatter(i, dir, b.by); else if (f * b.kg * 900 > k.mass * 2) loosen(i, m, dir * std::min(k.mass * 9, f * b.kg * 1500)); } });
     for (auto& t : phys::touches()) { if (t.impulse < 45) continue; for (int e = 0; e < 2; e++) { phys::Body a = e ? t.b : t.a, o = e ? t.a : t.b; Id w = phys::owner(a); if (!mine(w)) continue; f32 v = e ? t.va : t.vb; if (v < 1.2f) continue; Id by = phys::owner(o); V3 n = t.normal * (e ? 1.f : -1.f); u32 i = indexOf(w); auto& k = kinds_[all[i].kind]; if (t.impulse > 260 && t.impulse > k.health * .35f) shatter(i, n * -1.f, by); else if (all[i].state == 0) loosen(i, t.at, n * -std::min(t.impulse * .3f, k.mass * 2)); } }
 }
-void propsShow(f32) { if (!moved) return; for (auto& p : all) if (p.state == 1 && p.body && p.obj) draw::move(p.obj, phys::shown(p.body)); }
+// furniture of the halls is drawn only for an eye that may see it, like the halls themselves (farm.cpp, showDeep)
+static void showBelow() {
+#ifdef HALLS_BELOW
+    if (!deep::any()) return; V3 e = draw::camera().at.p; bool in = deep::under(e);
+    for (auto& p : all) { if (p.state == 2 || !p.obj || !p.below) continue; if (p.below == 2) { p.below = deep::under(p.home.p + V3{0, .1f, 0}); if (!p.below) continue; } f32 dx = p.at.p.x - e.x, dz = p.at.p.z - e.z, d = dx * dx + dz * dz, up = std::abs(p.at.p.y - e.y); bool off = in ? d > 52 * 52 || up > 14 : d > 10 * 10 || up > 13; if (off != p.far_) { p.far_ = off; draw::show(p.obj, !off); } }
+#endif
+}
+void propsShow(f32) { showBelow(); if (!moved) return; for (auto& p : all) if (p.state == 1 && p.body && p.obj) draw::move(p.obj, phys::shown(p.body)); }
 u32 propsStanding() { u32 n = 0; for (auto& p : all) n += p.state == 0; return n; } u32 propsMoved() { return moved; }
 void propsSave(Out& o) { u32 n = 0; for (auto& p : all) n += p.state != 0 || p.health < kinds_[p.kind].health; o.put((u32)all.size()); o.put(n); for (u32 i = 0; i < all.size(); i++) { auto& p = all[i]; if (!p.state && p.health >= kinds_[p.kind].health) continue; o.put(i); o.put(p.state); o.put(p.health); o.put(p.state == 1 && p.body ? phys::pose(p.body) : p.at); } }
 void propsLoad(In& in) {

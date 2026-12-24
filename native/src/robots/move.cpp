@@ -1,10 +1,12 @@
 // How machines get along: rolling and walking to a place, between trunks, over ground; flying with weight and wind; falling. One machine at a time, on any thread: reads the world, writes only its own unit.
+#include "../deep/deep.h"
 #include "unit.h"
 #include "../forest/forest.h"
 #include "../land/land.h"
 namespace robots {
 static thread_local f32 floorHere = -1e9f; void setFloor(f32 y) { floorHere = y; }
-f32 groundAt(f32 x, f32 z, f32 y) { f32 g = land::height(x, z); return floorHere > g && floorHere < y + .6f ? floorHere : g; }
+static f32 landUnder(V3 p) { return deep::ground(p.x, p.z, p.y); }
+f32 groundAt(f32 x, f32 z, f32 y) { f32 g = deep::ground(x, z, y + .25f); return floorHere > g && floorHere < y + .6f ? floorHere : g; }
 static f32 yawOf(V3 d) { return std::atan2(-d.x, -d.z); }
 
 // between trunks: tries directions round the wanted one and takes the freest. s: how far it looks
@@ -50,18 +52,18 @@ static void ground(Machine& m, Unit& u, const Spec& S, f32 dt) {
         } else u.hes = 0;
         f32 turn = clampf(wrapAngle(face - m.yaw) * (st > .5f ? 3.4f : 6), -S.turn, S.turn); if (still) turn = m.does == Does::Charge && u.bay >= 0 ? clampf(wrapAngle(u.face - m.yaw) * 3, -S.turn * .6f, S.turn * .6f) : 0; /* in its bay it turns its back to the plug */ if (st > .5f) { mv.turn += (turn - mv.turn) * (1 - std::exp(-7 * dt)); } else mv.turn = toward(mv.turn, turn, (std::abs(turn) < std::abs(mv.turn) ? 16.f : 8.f) * dt);   // gathers way before it spins, and does not swing past
         m.yaw = wrapAngle(m.yaw + mv.turn * dt);
-        f32 a = S.accel; vf = st < .5f ? toward(vf, want, a * dt) : vf + (want - vf) * (1 - std::exp(-a * .7f * dt)); f32 slope = land::normal(m.p.x, m.p.z).y; if (slope < .8f) vf *= .6f; m.p += (fwd(m.yaw) * vf + u.shove) * dt;
+        f32 a = S.accel; vf = st < .5f ? toward(vf, want, a * dt) : vf + (want - vf) * (1 - std::exp(-a * .7f * dt)); f32 slope = m.below ? 1.f : land::normal(m.p.x, m.p.z).y; if (slope < .8f) vf *= .6f; m.p += (fwd(m.yaw) * vf + u.shove) * dt;
         if (d > u.stop && want > .3f) { f32 made = len(flat(m.p - old)) / dt; u.stuck = made < .15f ? u.stuck + dt : std::max(0.f, u.stuck - dt); } else u.stuck = 0;
     }
     if (u.leap == 2 && m.type == Type::Dog) { if (phys::sweep(old + V3{0, .55f, 0}, old + V3{0, .55f, 0} + u.leapV * (dt * 2) + norm(u.leapV, {}) * .4f, .16f, phys::World | phys::Moving, m.id)) u.leapV = {}; m.p = old + u.leapV * dt; u.hopV -= 9.81f * dt; u.hop = std::max(0.f, u.hop + u.hopV * dt); m.yaw = len2(u.leapV) > 1 ? yawOf(u.leapV) : m.yaw; } else u.hop = std::max(0.f, u.hop - 3 * dt);
-    pushOut(u, m.p, S.radius, m.p.y); setFloor(u.floorY); m.p.y = groundAt(m.p.x, m.p.z, m.p.y); setFloor(-1e9f);
+    pushOut(u, m.p, S.radius, m.p.y); if (m.below) { /* along the walls, never through */ V3 e{m.p.x, old.y, m.p.z}; if (!deep::clear(old, e)) { if (V3 x{e.x, old.y, old.z}; deep::clear(old, x)) m.p.z = old.z; else if (V3 z{old.x, old.y, e.z}; deep::clear(old, z)) m.p.x = old.x; else { V3 n = deep::nearest(old, 2), to = flat(n - old); const f32 l = len(to); m.p.x = old.x; m.p.z = old.z; if (l > .02f) { m.p.x += to.x / l * std::min(l, dt); m.p.z += to.z / l * std::min(l, dt); } u.stuck += dt * 2; } } } setFloor(u.floorY); m.p.y = groundAt(m.p.x, m.p.z, m.p.y); setFloor(-1e9f);
     m.v = flat(m.p - old) * (1 / dt); m.v.y = 0; if (len(m.v) > S.run * 1.5f && !u.leap) m.v = m.v * (S.run * 1.5f / len(m.v)); V3 a = (m.v - oldV) * (1 / dt); f32 k = 1 - std::exp(-10 * dt); mv.accel += (clampf(dot(a, fwd(m.yaw)), -12, 12) - mv.accel) * k; mv.side += (clampf(dot(a, V3{std::cos(m.yaw), 0, -std::sin(m.yaw)}), -12, 12) - mv.side) * k; 
 }
 
 // ---- flying: weight, wind, and never closer than an arm to a trunk
 static void hover(Machine& m, Unit& u, const Spec& S, f32 dt) {
-    body::Move& mv = u.mv; mv.style = toward(mv.style, m.drive == Drive::Rider || m.drive == Drive::Player ? 1.f : 0.f, dt * 2); f32 g = land::height(m.p.x, m.p.z), low = m.type == Type::Hunter ? .089f : .109f; bool parked = m.does == Does::Charge || m.does == Does::Rack || (m.does == Does::Out && u.fall != Fall::Falling); if (parked) { m.v = {}; mv.v = {}; m.p.y = std::max(m.p.y, g + low); m.motor = toward(m.motor, 0, dt); m.q = nlerp(m.q, axisAngle({0, 1, 0}, m.yaw), std::min(1.f, dt * 4)); return; }
-    V3 to = u.to - m.p; f32 d = len(flat(to)), agl = u.floorY /* how high it wants to be: robots.cpp */, ahead = land::height(m.p.x + m.v.x * 1.4f, m.p.z + m.v.z * 1.4f), y = std::max(g, ahead) + agl; bool under = agl < 6 && u.headT != -77; f32 top = -1e9f; for (u32 i = 0; i < u.trunks; i++) top = std::max(top, u.trunk[i].w); if (!under && agl > 4 && top + 2.2f > y) y = top + 2.2f; if (m.does == Does::Dock && d < 1.2f) y = u.to.y + low + std::max(0.f, d * 3 - .1f);
+    body::Move& mv = u.mv; mv.style = toward(mv.style, m.drive == Drive::Rider || m.drive == Drive::Player ? 1.f : 0.f, dt * 2); f32 g = landUnder(m.p), low = m.type == Type::Hunter ? .089f : .109f; bool parked = m.does == Does::Charge || m.does == Does::Rack || (m.does == Does::Out && u.fall != Fall::Falling); if (parked) { m.v = {}; mv.v = {}; m.p.y = std::max(m.p.y, g + low); m.motor = toward(m.motor, 0, dt); m.q = nlerp(m.q, axisAngle({0, 1, 0}, m.yaw), std::min(1.f, dt * 4)); return; }
+    V3 to = u.to - m.p; f32 d = len(flat(to)), agl = u.floorY /* how high it wants to be: robots.cpp */, ahead = deep::ground(m.p.x + m.v.x * 1.4f, m.p.z + m.v.z * 1.4f, m.p.y), y = std::max(g, ahead) + agl; bool under = agl < 6 && u.headT != -77; f32 top = -1e9f; for (u32 i = 0; i < u.trunks; i++) top = std::max(top, u.trunk[i].w); if (!under && agl > 4 && top + 2.2f > y) y = top + 2.2f; if (m.does == Does::Dock && d < 1.2f) y = u.to.y + low + std::max(0.f, d * 3 - .1f);
     V3 dir = d > .01f ? flat(to) * (1 / d) : V3{}; f32 want = std::min(u.speed, d * 1.1f); if (m.drive == Drive::Player) { dir = norm(flat(u.goal), {}); want = len(flat(u.goal)); } if (under || m.p.y < top + 1) { if (want > .2f) dir = between(u, m.p, dir, want * 1.5f + 2.2f, S.radius + .25f, m.p.y - .4f); if (under) want = std::min(want, 5.5f); } if (!under && y > m.p.y + 2) want = std::min(want, 2.5f);
     V3 wish = dir * want; wish.y = clampf((y - m.p.y) * 1.6f, m.does == Does::Dock && m.p.y - g < 3 ? -1.1f : -2.6f, 3.2f); if (mv.style > .5f) wish += V3{body::noise(mv.time * .7f, mv.seed + 3), body::noise(mv.time * .9f, mv.seed + 4) * .4f, body::noise(mv.time * .8f, mv.seed + 5)} * .35f;
     V3 a = (wish - m.v) * 2.6f; f32 al = len(a); if (al > S.accel) a = a * (S.accel / al); V3 air = wind(m.p) * (m.does == Does::Dock && d < 3 ? 0.f /* over the pad it leans into the wind until it stands still: otherwise it hangs half a metre beside it until the battery is empty */ : under ? .35f : 1) - m.v; V3 drag = air * (.10f + .03f * std::min(8.f, len(air))); m.v += (a + drag) * dt; V3 from = m.p; m.p += m.v * dt; pushOut(u, m.p, S.radius, m.p.y);
@@ -70,10 +72,10 @@ static void hover(Machine& m, Unit& u, const Spec& S, f32 dt) {
 }
 static void wing(Machine& m, Unit& u, const Spec& S, f32 dt) {   // circles round u.goal; its note drops when it feels something
     V3 r = flat(m.p - u.goal); f32 d = len(r), R = u.stop; V3 out = d > 1 ? r * (1 / d) : V3{1, 0, 0}, tangent{out.z, 0, -out.x}; V3 dir = norm(tangent - out * clampf((d - R) / 60, -1, 1)); f32 want = yawOf(dir), bank = clampf(wrapAngle(want - m.yaw) * 1.6f, -.6f, .6f); u.mv.side += (bank - u.mv.side) * (1 - std::exp(-1.6f * dt)); f32 v = m.sure > .4f ? 17.f : S.walk; f32 sp = len(flat(m.v)); if (sp < 5) sp = v; sp = toward(sp, v, 2 * dt);
-    m.yaw = wrapAngle(m.yaw + 9.81f * std::tan(u.mv.side) / sp * dt); f32 y = std::max(land::height(m.p.x, m.p.z), land::height(m.p.x + m.v.x * 4, m.p.z + m.v.z * 4)) + u.floorY; f32 vy = clampf((y - m.p.y) * .25f, -3, 3); V3 w = wind(m.p); m.v = fwd(m.yaw) * sp; m.v.y = u.lastV.y + (vy - u.lastV.y) * dt; m.p += (m.v + flat(w) * .5f) * dt; m.motor += ((m.sure > .4f ? .62f : 1.f) - m.motor) * (1 - std::exp(-1.5f * dt)); m.q = yawPitchRoll(m.yaw, m.v.y / sp, u.mv.side); u.lastV = m.v;
+    m.yaw = wrapAngle(m.yaw + 9.81f * std::tan(u.mv.side) / sp * dt); f32 y = std::max(landUnder(m.p), deep::ground(m.p.x + m.v.x * 4, m.p.z + m.v.z * 4, m.p.y)) + u.floorY; f32 vy = clampf((y - m.p.y) * .25f, -3, 3); V3 w = wind(m.p); m.v = fwd(m.yaw) * sp; m.v.y = u.lastV.y + (vy - u.lastV.y) * dt; m.p += (m.v + flat(w) * .5f) * dt; m.motor += ((m.sure > .4f ? .62f : 1.f) - m.motor) * (1 - std::exp(-1.5f * dt)); m.q = yawPitchRoll(m.yaw, m.v.y / sp, u.mv.side); u.lastV = m.v;
 }
 static void crash(Machine& m, Unit& u, f32 dt) {   // a flyer without lift: it falls, turns, bounces and lies
-    if (u.fall != Fall::Falling) return; m.v.y -= 9.81f * dt; m.v = m.v * (1 - (m.type == Type::Bird ? .15f : .3f) * dt); if (u.netted) m.v = m.v * (1 - 1.5f * dt); m.p += m.v * dt; m.q = norm(axisAngle(u.spinAx, u.spinV * dt) * m.q); f32 g = land::height(m.p.x, m.p.z) + (m.type == Type::Bird ? .16f : .07f); m.motor = toward(m.motor, 0, dt * .8f);
+    if (u.fall != Fall::Falling) return; m.v.y -= 9.81f * dt; m.v = m.v * (1 - (m.type == Type::Bird ? .15f : .3f) * dt); if (u.netted) m.v = m.v * (1 - 1.5f * dt); m.p += m.v * dt; m.q = norm(axisAngle(u.spinAx, u.spinV * dt) * m.q); f32 g = landUnder(m.p) + (m.type == Type::Bird ? .16f : .07f); m.motor = toward(m.motor, 0, dt * .8f);
     if (m.p.y < g) { m.p.y = g; f32 hit = -m.v.y; if (hit > 1.2f) { u.thud = std::max(u.thud, clampf(hit / 9)); m.v = {m.v.x * .45f, hit * .22f, m.v.z * .45f}; u.spinV *= .5f; } else { m.v = {}; u.spinV = 0; u.fall = Fall::Lies; V3 up = rot(m.q, {0, 1, 0}); if (std::abs(up.y) < .8f) m.q = nlerp(m.q, axisAngle({0, 1, 0}, m.yaw), .8f); } }
 }
 

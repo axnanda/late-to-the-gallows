@@ -2,6 +2,7 @@
 #ifndef FX_HLSLI
 #define FX_HLSLI
 #include "frame.hlsli"
+#include "lamps.hlsli"
 cbuffer Fx : register(b2) {
     uint4 fxBuf;       // particles, instances (soft), keys, arguments : UAV numbers
     uint4 fxBuf2;      // instances (hard) UAV; looks, block list, emit list : SRV numbers
@@ -45,7 +46,7 @@ float3 heatColor(float t) { return float3(1, .40 * pow(saturate(t), .75) + .06 *
 #define BOOK_FLAMES 2
 #define BOOK_THROWN 3
 // what the steady lamps give at p, in lux, before the cosine. i < fxN.x
-float3 spotAt(uint i, float3 p, out float3 L) { float4 a = fxSpots[i * 3], b = fxSpots[i * 3 + 1], c = fxSpots[i * 3 + 2]; float3 d = a.xyz - p; float r2 = max(dot(d, d), .02), r = sqrt(r2); L = d / r; float w = sq(saturate(1 - sq(r2 / sq(a.w)))), q = b.w < -.99 ? 1 : sq(saturate((dot(-L, c.xyz) - b.w) / max(c.w - b.w, 1e-3))); return b.rgb * (w * q / r2); }
+float3 spotAt(uint i, float3 p, out float3 L, bool shadowed = true) { Lamp l = lampAt(uint(fxSpots[i * 3].x)); float3 e = lampLight(l, p, L); if (shadowed && e.r + e.g + e.b > 1e-4) e *= lampLit(l.shadow, p); return e; }
 // wind made by things: cars that pass, rotors, a blast, a door in the draught. m/s
 float3 pushAt(float3 p) { float3 v = 0; for (uint i = 0; i < fxN.y; i++) { float4 a = fxPush[i * 3], b = fxPush[i * 3 + 1], c = fxPush[i * 3 + 2]; float3 d = p - a.xyz; float q = dot(d, d) / (a.w * a.w); if (q >= 1) continue; float w = sq(1 - q) * c.y, l = max(length(d.xz), .05); v += (b.xyz + d / max(sqrt(dot(d, d)), .05) * b.w + float3(-d.z, 0, d.x) / l * c.x) * w; } return v; }
 float sunAt(float3 p) { if (tabB.x == 0) return 1; for (uint i = 0; i < 4; i++) { float3 q = mul(sunMat[i], float4(p, 1)).xyz; if (all(abs(q.xy - .5) < .49)) return TA[tabB.x].SampleCmpLevelZero(sShadow, float3(q.xy, i), saturate(q.z)); } return 1; }

@@ -30,6 +30,10 @@ wrecking bar, "crowbar_01", Alexander Otterbeck, polyhaven.com/a/crowbar_01, CC0
 cutting torch, "propane_torch", Jan W, polyhaven.com/a/propane_torch, CC0 1.0
 throw-away tube, satchel, cutting tape, door strip, line charge, fire bottle, mortar bomb, bed post with its gun ring, pedal box, nothing: drawn by our own scripts (tools/arsenal), this game, ours
 
+# Voices
+All voices are made voices, nobody's own: recorded with Kokoro 82M, by hexgrad. Apache License 2.0. Its ONNX form by thewh1teagle. MIT.
+Shouting, whispering, pain and breath: WORLD, by Masanori Morise. Modified BSD. Its Python form by Jeremy Hsu. MIT.
+
 # Sound
 AcousticMemory: freesound.org/people/AcousticMemory/sounds/353936/. CC BY 3.0. By way of github.com/Fris0uman/CDDA-Soundpacks
 amether: www.freesound.org/people/amether/sounds/189237/. CC BY 3.0. By way of github.com/karolpiczak/ESC-50

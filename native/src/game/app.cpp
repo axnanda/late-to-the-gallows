@@ -45,7 +45,7 @@ static void posed(const Input& in) {
     static std::string gun, at = plat::option("at"), left, third, body, lamp;
     if (auto l = plat::option("lamp"); l != lamp) { lamp = l; player::lamp(l == "1"); }
     if (auto l = plat::option("left"); l != left) { left = l; auto b = player::build(); b.left = l == "1"; player::setBuild(b); } if (auto t = plat::option("third"); t != third) { third = t; player::write().third = t == "1"; } if (auto b = plat::option("body"); b != body) { body = b; ui::set().bodycam = b == "1"; }
-    if (auto a = plat::option("at"); a != at) { at = a; f32 x, z, yaw; if (sscanf(a.c_str(), "%f,%f,%f", &x, &z, &yaw) == 3) player::teleport({x, land::height(x, z), z}, yaw); }
+    if (auto a = plat::option("at"); a != at) { at = a; f32 x, z, yaw; f32 y = 0; if (int n = sscanf(a.c_str(), "%f,%f,%f,%f", &x, &z, &yaw, &y); n >= 3) player::teleport({x, n > 3 ? y /* over the sea: for the halls below */ : land::height(x, z), z}, yaw); }
     if (auto g = plat::option("gun"); g != gun) { gun = g; if (auto* s = guns::find(g.substr(0, g.find('+')))) { u32 k = s->place == 4 ? 0u : std::min(u32(s->place), 2u); guns::give(g, k); guns::need(k); for (int i = 0; i < 150; i++) { game::readControls(in, 1.f / 60, 2.6f, .0022f, false); game::step(in); } /* it is taken up and, with LT held by the script, aimed, before the next picture */ } }
 }
 bool ready() { return loaded; }

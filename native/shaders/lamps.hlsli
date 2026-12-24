@@ -12,7 +12,7 @@ float torchShape(Lamp l, float3 d) {
     float c = dot(d, l.dir); if (c <= l.cosOut) return 0; float3 x = normalize(cross(l.dir, abs(l.dir.y) > .95 ? float3(1, 0, 0) : float3(0, 1, 0))), y = cross(x, l.dir); float2 q = float2(dot(d, x), dot(d, y)); float n = dot(q, q); q *= rsqrt(max(n, 1e-8));
     float two = q.x * q.x - q.y * q.y, twice = 2 * q.x * q.y, three = q.x * (4 * q.x * q.x - 3), five = two * three - twice * q.y * (3 - 4 * q.y * q.y);
     float r = sqrt(max(1 - c, 0) / max(1 - l.cosIn, 1e-5)); r *= 1 + (.045 * two + .03 * three + .02 * five) * saturate(r);
-    float hot = 1.45 * exp(-r * r * 1.1), corona = .45 * exp(-r * r * .11), rim = (c - l.cosOut) / max(1 - l.cosOut, 1e-4) + .035 * two + .025 * five; float spill = .035 * smoothstep(.0, .22, rim) * (1 + .35 * smoothstep(.34, .2, rim) /* the edge of the reflector shows as a little brighter band */);
+    float hot = 1.45 * exp(-r * r * 1.1), corona = .45 * exp(-r * r * .11), rim = (c - l.cosOut) / max(1 - l.cosOut, 1e-4) + .035 * two + .025 * five; float spill = .040 * sq(smoothstep(.0, .85, rim)) * (1 + .15 * sin(rim * 21) * smoothstep(.1, .3, rim)) /* it goes out slowly over 25 degrees: the ground at his feet has no edge */;
     return (hot + corona) * (1 + .055 * sin(r * 6.5) * exp(-r * .35)) + spill; }
 // A headlight, dipped: wide to both sides, cut off just under the horizon, the cut rises to the right; a little stray light above it
 float headShape(Lamp l, float3 d) {

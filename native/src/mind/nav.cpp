@@ -1,6 +1,7 @@
 // The way for everybody who walks: 2 km x 2 km in cells of 1 m. Costs from slope, ground, water, trunks and the walls of the farm; every 8 m tile knows its connected parts (regions).
 // A way is a quick search over regions, then an exact one inside that corridor, then pulled tight. Asked in one step, worked on by the workers during the rest of it, collected at the start of the next.
 // Nothing here looks at the clock: the same questions give the same ways.
+#include "../deep/deep.h"
 #include "inner.h"
 #include "../farm/extra.h"
 #include "../core/clock.h"
@@ -16,6 +17,7 @@ std::span<const FarmBox> boxes() { return farmBoxes; } std::span<const FarmDoor>
 V3 spotAt(const char* id, V3 other) { for (auto& s : farmSpots) if (!strcmp(s.id, id)) return {s.x, YARD + s.y, s.z}; return other; } const FarmPost* postAt(const char* id) { for (auto& s : farmPosts) if (!strcmp(s.id, id)) return &s; return nullptr; }
 f32 floorAt(f32 x, f32 z) { f32 h = land::height(x, z); if (std::abs(x + 80) > 100 || std::abs(z - 400) > 100) return h; for (auto& f : farm::walkFloors()) { f32 rx = x - f.x, rz = z - f.z, lx = rx * f.c - rz * f.s, lz = rx * f.s + rz * f.c; if (lx > f.x0 && lx < f.x1 && lz > f.z0 && lz < f.z1) return std::max(h, YARD + f.y); } for (auto& f : farmFloors) { f32 rx = x - f.x, rz = z - f.z, lx = rx * f.c - rz * f.s, lz = rx * f.s + rz * f.c; if (lx > f.x0 && lx < f.x1 && lz > f.z0 && lz < f.z1) return std::max(h, YARD + f.y); } return h; }
 
+bool shaftNear(V3 a, V3 b, V3& top, V3& foot) { f32 best = 1e9f; for (auto& c : farm::climbs()) { V3 f = c.a, t = c.b; if (!deep::under(f + V3{0, .4f, 0}) || deep::under(t + V3{0, 1.2f, 0})) continue; f32 d = dist(flat(a), flat(t)) + dist(flat(b), flat(t)); if (d < best) { best = d; top = t; foot = f; } } return best < 1e8f; }
 constexpr i32 N = 2048, T = 256, FN = 192, FX = -176 + 1024, FZ = 304 + 1024; constexpr u32 REG = 4, SLOTS = 1400, CONTEXTS = 4, WAYS = 160; constexpr u8 BLOCK = 0;
 static std::vector<u8> base /* never changes in a mission but where walls fall */, cost, wide /* 0 = only for the slim */, reg /* part of its tile, 255 none */, open_ /* 1 = no cover */; static std::vector<u8> regs /* parts per tile */, tileCost; static std::vector<i8> offX, offZ; static std::vector<u8> link; // farm window: where one stands in the cell, which neighbours can be reached
 static std::vector<u16> near_[(FN / 8) * (FN / 8)]; static std::vector<u8> fallen; static std::vector<FarmBox> walls; /* the table's boxes, and the pieces left standing beside a hole */ static bool made; static f64 madeIn;
@@ -74,7 +76,9 @@ static bool lineOk(f32 x0, f32 z0, f32 x1, f32 z1, bool big, f32 most) { // stra
     if (std::max(x0, x1) > FX - 1024 && std::min(x0, x1) < FX - 1024 + FN && std::max(z0, z1) > FZ - 1024 && std::min(z0, z1) < FZ - 1024 + FN) return wallsClear(x0, z0, x1, z1, big ? .5f : .27f); return true;
 }
 static f32 step(u32 q, bool quiet) { f32 c = cost[q] * .1f; if (quiet && open_[q]) c *= 2.6f; return c; }
-static bool search(Mind_& D, const Ask& A, Way& w) {
+// The halls below have a grid of their own (src/deep/ways.cpp). Whoever wants down goes to the nearest shaft first, and climbs there (men.cpp: shaftNear); whoever wants up the same from below.
+static bool search(Mind_& D, const Ask& ask, Way& w) {
+    Ask A = ask; if (deep::any()) { const bool ua = deep::under(A.a + V3{0, .3f, 0}), ub = deep::under(A.b + V3{0, .3f, 0}); if (ua != ub) { V3 at, foot; if (!shaftNear(A.a, A.b, at, foot)) { w.pts.clear(); return false; } A.b = ua ? foot : at; } if (ua) { w.pts.clear(); return deep::way(A.a, A.b, w.pts, A.r); } }
     i32 si, sj, gi, gj; bool big = A.r > .45f; w.pts.clear(); if (!freeNear(A.a, A.r, si, sj) || !freeNear(A.b, A.r, gi, gj)) return false;
     if (lineOk(A.a.x, A.a.z, A.b.x, A.b.z, big, A.quiet ? 13.f : 26.f)) { w.pts.push_back(A.b); w.pts[0].y = floorAt(A.b.x, A.b.z); return true; }
     // over regions
@@ -143,8 +147,8 @@ u32 findWay(V3 a, V3 b, f32 r, bool quiet) { for (u32 i = 0; i < WAYS; i++) if (
 static i32 slotOf(u32 h) { u32 i = h & 0xffff; return h == NONE || i >= WAYS || asks[i].life != h >> 16 || !asks[i].state || asks[i].state == 4 ? -1 : (i32)i; }
 const Way* way(u32 h) { i32 i = slotOf(h); return i < 0 ? nullptr : &ways[i]; } /* not ready: still thinking; null: no such question */
 void dropWay(u32 h) { i32 i = slotOf(h); if (i < 0) return; if (asks[i].state == 2) { asks[i].state = 4; return; } if (asks[i].state == 1) for (size_t k = 0; k < queue.size(); k++) if (queue[k] == (u32)i) { queue.erase(queue.begin() + (std::ptrdiff_t)k); break; } asks[i].state = 0; }
-bool openLine(V3 a, V3 b, f32 r) { return !made || lineOk(a.x, a.z, b.x, b.z, r > .45f, 60); }
+bool openLine(V3 a, V3 b, f32 r) { if (deep::under(a + V3{0, .3f, 0})) return deep::clear(a, b.y == 0 ? V3{b.x, a.y, b.z} : b); if (deep::under(b + V3{0, .3f, 0})) return false; return !made || lineOk(a.x, a.z, b.x, b.z, r > .45f, 60); }
 void blockWay(V3 p, f32 r, bool on) { if (changes.size() < changes.capacity()) changes.push_back({p, r, u8(on)}); } void wallGone(V3 p, f32 r) { if (changes.size() < changes.capacity()) changes.push_back({p, r, 2}); }
 bool stands(f32 x, f32 z) { i32 i = cellOf(x), j = cellOf(z); return !made || (inside(i, j) && cost[at(i, j)] != BLOCK); } f32 cellCost(f32 x, f32 z) { i32 i = cellOf(x), j = cellOf(z); return !made ? 10.f : inside(i, j) ? cost[at(i, j)] : 0.f; }
-V3 standAt(V3 p, f32 r) { i32 i, j; if (!made || (stands(p.x, p.z) && lineOk(p.x, p.z, p.x, p.z, r > .45f, 255)) || !freeNear(p, r, i, j)) return {p.x, floorAt(p.x, p.z), p.z}; f32 x = px(i, j), z = pz(i, j); return {x, floorAt(x, z), z}; }
+V3 standAt(V3 p, f32 r) { if (deep::under(p + V3{0, .3f, 0})) return deep::nearest(p); i32 i, j; if (!made || (stands(p.x, p.z) && lineOk(p.x, p.z, p.x, p.z, r > .45f, 255)) || !freeNear(p, r, i, j)) return {p.x, floorAt(p.x, p.z), p.z}; f32 x = px(i, j), z = pz(i, j); return {x, floorAt(x, z), z}; }
 }

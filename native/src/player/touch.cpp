@@ -1,6 +1,6 @@
 // What his hands touch while they do not lie on a gun: rungs, the edge he climbs over, a wall beside him, wet branches, a door, the thing he works on, his own wounds, the water he swims in. And what stays on them: earth, blood, wet, cold.
 // It asks the world for at most three rays every tenth of a second, changes nothing in the world and hands its wishes to people::reach(). A hand never jumps: place, turn and weight each ease.
-#include "parts.h"
+#include "motion.h"
 #include "../anim/people.h"
 #include "../farm/farm.h"
 #include "../hack/hack.h"
@@ -103,11 +103,12 @@ void soils(f32 dt) {
 void touchStart() { hb = {}; sd[0] = sd[1] = {}; st = {}; handWet = rayT = branch = branchT = trip = 0; last = 0; }
 const Stains& stains() { return st; } void stainsPut(const Stains& s) { st = s; handWet = s.wet; }
 void bloody(f32 k) { st.blood = std::max(st.blood, clampf(k)); }
+f32 touches(int h, V3& at, V3& palm, V3& along, anim::Grip& grip) { const Side& s = sd[h]; if (s.k < .012f) return 0; const Pose home{L.p, axisAngle(UP, S.inCar ? 0.f : bodyYaw())}; at = home * s.p; palm = rot(home.q, s.palm); along = rot(home.q, s.along); grip = s.grip; return smooth(0, 1, s.k); }
 // once a picture, before the arms are bent. gun: both hands lie on one now, only the free (left) hand may leave it for a moment
 void touchShow(u32 him, f32 yaw, bool gun) {
     static const std::string shown = plat::option("habit"); if (!shown.empty()) { const char c = shown[0]; if (c >= '1' && c <= '3') { guns::need(3); hb.what = c - '0'; hb.t = c == '2' ? 1.2f : 3.2f; hb.still = 9; } f32 v[5] = {}; if (shown.size() > 2 && sscanf(shown.c_str() + 2, "%f,%f,%f,%f,%f", v, v + 1, v + 2, v + 3, v + 4) > 0) { st = {v[0], v[1], v[2], v[3], v[4]}; handWet = v[2]; } }   // --habit=2,mud,blood,wet,cold,cuts: for pictures
     const f32 dt = clampf(f32(W.time - last), 0, .1f); last = W.time; if (dt > 0) soils(dt); people::stain(him, st); if (S.dead) return;
-    Wish w[2]; bool seek = (rayT -= dt) <= 0; if (seek) rayT = .1f; const bool hold = S.held || S.asDead || hack::deck().hand || carrying();
+    Wish w[2]; bool seek = (rayT -= dt) <= 0; if (seek) rayT = .1f; const bool hold = S.held || S.asDead || hack::deck().hand || carrying() || acting() /* acts.cpp has them */ || (!gun && armsWork() > .35f && L.mode == Mode::Walk && L.tripT <= 0);
     if (hold) {} else if (L.mode == Mode::Climb) onRungs(w); else if (L.mode == Mode::Over) onEdge(w); else if (L.mode == Mode::Swim) swims(w, yaw); else if (tending()) tends(w, yaw);
     else if (!S.down) { Wish a[2]; alongWalls(w, yaw, gun, dt, seek); auto over = [&] { for (int h = 0; h < 2; h++) { if (a[h].k > w[h].k) w[h] = a[h]; a[h] = {}; } }; throughBrush(a, yaw, gun, dt); over(); if (!gun) { catches(a, yaw, dt); over(); } works(a, yaw, gun); over(); const bool full = people::busyHand(him) > .1f; if (full) w[who.left ? 1 : 0].k *= L.mode == Mode::Walk ? 0.f : 1.f; if (!gun && !full && S.shake < .4f && std::max(w[0].k, w[1].k) < .05f) habits(w, yaw, dt); else { hb.still = 0; hb.what = 0; } }
     if (S.inCar) return; const Pose home{L.p, axisAngle(UP, yaw)}, back = inverse(home);

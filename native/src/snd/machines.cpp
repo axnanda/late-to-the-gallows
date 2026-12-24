@@ -1,4 +1,5 @@
 // Feet, engines, rotors, motors. With your eyes shut you can tell what is out there, where it goes, and whether a program (even as a clock), WARDEN (square and mute) or a person (overshoots, fidgets, breathes) drives it.
+#include "../deep/deep.h"
 #include "desk.h"
 #include "../cars/cars.h"
 #include "../hack/hack.h"
@@ -15,7 +16,7 @@ extern f32 frost;
 enum Under { Leaves, LeavesWet, Frost, Needles, Moss, Gravel, Grass, Dirt, Mud, Water, Wade, Wood, Metal, Rock, Concrete, Snow, Hay, Unders };
 struct UnderInfo { const char* step; f32 loud, hard; bool litter; }; static const UnderInfo UNDER[Unders] = {{"step_leaves", 1, 0, true}, {"step_leaves_wet", .55f, 0, true}, {"step_frost", .95f, 0, true}, {"step_needles", .42f, 0, false}, {"step_moss", .3f, 0, false}, {"step_gravel", 1.05f, .5f, false}, {"step_grass", .5f, 0, false}, {"step_dirt", .5f, .35f, false}, {"step_mud", .7f, 0, false}, {"step_water", 1, 0, false}, {"step_wade", 1.25f, 0, false}, {"step_wood", .9f, 1, false}, {"step_metal", 1.15f, 1, false}, {"step_rock", .6f, 1, false}, {"step_concrete", .65f, 1, false}, {"step_snow", .8f, 0, false}, {"step_hay", .6f, 0, true}};
 static Under under(V3 p) {
-    auto s = land::spot(p.x, p.z); f32 h = land::height(p.x, p.z); if (p.y > h + .12f) { if (auto r = phys::ray(p + V3{0, .35f, 0}, p - V3{0, .5f, 0}, phys::World | phys::Moving)) switch (r.mat) { case phys::Mat::Wood: case phys::Mat::Board: case phys::Mat::WoodLive: return Wood; case phys::Mat::Metal: case phys::Mat::Sheet: return Metal; case phys::Mat::Rock: return Rock; case phys::Mat::Brick: case phys::Mat::Concrete: return Concrete; case phys::Mat::Hay: return Hay; default: return Wood; } }
+    auto s = land::spot(p.x, p.z); f32 h = deep::under(p + V3{0, .1f, 0}) ? -1e9f : land::height(p.x, p.z); if (h < 0) s.kind = land::Rock, s.water = 0; if (p.y > h + .12f) { if (auto r = phys::ray(p + V3{0, .35f, 0}, p - V3{0, .5f, 0}, phys::World | phys::Moving)) switch (r.mat) { case phys::Mat::Wood: case phys::Mat::Board: case phys::Mat::WoodLive: return Wood; case phys::Mat::Metal: case phys::Mat::Sheet: return Metal; case phys::Mat::Rock: return Rock; case phys::Mat::Brick: case phys::Mat::Concrete: return Concrete; case phys::Mat::Hay: return Hay; default: return Wood; } }
     if (s.water > .32f) return Wade; if (s.water > .025f) return Water; f32 wet = std::max(s.wet, W.weather.wetness * .8f); bool icy = frost > .3f && R.f() < frost && wet < .6f;
     switch (s.kind) { case land::Leaves: return icy ? Frost : wet > .45f ? LeavesWet : Leaves; case land::Needles: return Needles; case land::Grass: case land::Field: return icy ? Frost : Grass; case land::Moss: return Moss; case land::Mud: return icy ? Dirt : Mud; case land::Gravel: return Gravel; case land::Asphalt: return Concrete; case land::Rock: return Rock; case land::Water: return Water; case land::Snow: return Snow; case land::Boards: return Wood; case land::Hay: return Hay; default: return wet > .7f ? Mud : Dirt; }
 }

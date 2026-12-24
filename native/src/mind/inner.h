@@ -7,7 +7,7 @@ struct FarmBox { f32 x, z, yaw, hx, hz, y0, y1; u8 flags; }; struct FarmDoor { c
 struct FarmFloor { f32 x, z, c, s, y, x0, x1, z0, z1; }; struct FarmCover { f32 x, z, r; u8 high; }; struct FarmSpot { const char* id; f32 x, z, y; };
 constexpr f32 YARD = 298.9f;                                              // height of the yard the tables are measured from
 std::span<const FarmBox> boxes(); std::span<const FarmDoor> doors(); std::span<const FarmPost> posts(); std::span<const FarmRoute> routes(); std::span<const FarmCover> covers(); V3 spotAt(const char* id, V3 other); const FarmPost* postAt(const char* id);
-f32 floorAt(f32 x, f32 z);                                                // land or the floor of a building
+bool shaftNear(V3 a, V3 b, V3& top, V3& foot) /* the ladder between above and below that is the least way round */; f32 floorAt(f32 x, f32 z);                                                // land or the floor of a building
 // nav.cpp
 void navStart(); void navBegin() /* first in the step: collects the finished ways, changes the grid */; void navEnd() /* last: sends new questions to the workers */; bool stands(f32 x, f32 z); f32 cellCost(f32 x, f32 z); f64 navSeconds(); void navCount(u32& cells, u32& tiles) /* opened since the last call */;
 void wallGone(V3 at, f32 r);                                              // a piece of wall broke: is there a way through now?

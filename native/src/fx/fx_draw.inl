@@ -28,7 +28,7 @@ void startDraw() {
 // steady lamps for the air, what pushes it, swarms
 static u32 nAir;
 static void airRows(FxCB& f, const View& v) {
-    u32 n = 0; for (auto& l : scene::lamps()) { if (n >= 10) break; if (!l.id || l.range < 2.5f || l.color.x + l.color.y + l.color.z < 4) continue; if (dist2(l.p, v.eye) > sq(55 + l.range)) continue; bool ours = false; for (auto& s : srcs) ours |= s.on && s.lamp.id == l.id; if (ours) continue; f.spots[n * 3] = v4(l.p, l.range); f.spots[n * 3 + 1] = v4(l.color, l.cosOut); f.spots[n * 3 + 2] = v4(l.dir, l.cosIn); n++; } f.n.x = n;
+    u32 n = 0, at = 0; for (auto& l : scene::lamps()) { u32 row = at++; if (n >= 10) break; if (!l.id || l.range < 2.5f || l.color.x + l.color.y + l.color.z < 4) continue; if (dist2(l.p, v.eye) > sq(55 + l.range)) continue; bool ours = false; for (auto& s : srcs) ours |= s.on && s.lamp.id == l.id; if (ours) continue; f.spots[n * 3] = {(f32)row, 0, 0, 0}; /* the row in the lamps' own table: shape and shadow come from there (shaders/lamps.hlsli) */ n++; } f.n.x = n;
     u32 p = 0; for (auto& s : shoves) if (s.left > 0) { f32 k = clampf(s.left / s.all * 1.6f); f.push[p * 3] = v4(s.at, s.r + s.grow * (1 - s.left / s.all)); f.push[p * 3 + 1] = v4(s.v, s.out); f.push[p * 3 + 2] = {s.round, k, 0, 0}; p++; } f.n.y = p;
     for (u32 i = 0; i < nSwarms; i++) { auto& s = swarms[i]; f.bugs[i * 2] = v4(s.at, s.r); f.bugs[i * 2 + 1] = {s.kind, s.n, s.size, s.seed}; } f.n.z = nSwarms; Under u = roofOver(v.eye); f32 in = u.in ? 1.f : 0.f; f.air = {in, dustIn, 0, clampf(W.weather.wetness)}; nAir = nSwarms * 32;
 }

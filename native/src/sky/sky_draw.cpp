@@ -1,4 +1,5 @@
 // The sky on the chip: tables, haze, sky and haze over the picture. What it costs: docs/sky.md
+#include "../deep/deep.h"
 #include "sky_in.h"
 #include "stars.h"
 #include "../core/jobs.h"
@@ -61,7 +62,7 @@ static void clouds(Cmd& c, const View& v) {
 }
 void prepare(Cmd& c, const View& v) {
     if (!lowSent && !lowMap.empty()) { lowSent = true; std::vector<u8> b(lowMap.size() * 8); memcpy(b.data(), lowMap.data(), b.size()); fill(tLow, b); }
-    gridSend(); gridInfo(I); V3 moonOut = V3{.96f, .985f, 1.03f} * (.726f * std::pow(S.b.moonFull, 1.6f)); I.sunOut = v4(air::SUN_LUX, 0); I.moonOut = v4(moonOut * NIGHT_SKY, S.b.moonFull); I.sunDir = v4(S.b.sun, 0); I.moonDir = v4(S.b.moon, 0); for (int k = 0; k < 9; k++) I.sh[k] = v4(S.all.c[k], 0);
+    gridSend(); gridInfo(I); V3 moonOut = V3{.96f, .985f, 1.03f} * (.726f * std::pow(S.b.moonFull, 1.6f)); I.sunOut = v4(air::SUN_LUX, 0); I.moonOut = v4(moonOut * NIGHT_SKY, S.b.moonFull); I.sunDir = v4(S.b.sun, 0); I.moonDir = v4(S.b.moon, 0); const f32 day = 1 - deep::closed(v.eye); /* in the halls below the light of the sky ends */ for (int k = 0; k < 9; k++) I.sh[k] = v4(S.all.c[k] * day, 0);
     for (int k = 0; k < 3; k++) I.star[k] = v4(S.b.skyRow[k], 0); I.cloud = {W.weather.cloud, CLOUD_LOW, CLOUD_HIGH, COVER_M}; I.drift = {S.drift.x, S.drift.y, clampf(W.weather.cloud * .85f), I.drift.w}; I.haze = {mistNow(), 2.6f, Z0, std::log(Z1 / Z0)}; I.tab = {srv(tThrough), srv(tMany), srv(tCover), srv(tLow)};
     I.cloudLit = v4(S.up * mix(1.f, NIGHT_SKY, S.night), 0); I.tab2.z = srv(tNoise); I.tab5 = {srv(tIce), srv(tDeck), 0, 0}; { static V2 was, a, b; static f32 way = 0; V2 d = S.drift - was; f32 l = len(d); was = S.drift; if (l > 200) a = b = {}, l = 0, d = {}; f32 p0 = std::fmod(way / 260, 1.f), q0 = std::fmod(way / 260 + .5f, 1.f); way = std::fmod(way + l, 260 * 64.f); f32 p1 = std::fmod(way / 260, 1.f), q1 = std::fmod(way / 260 + .5f, 1.f); a = p1 < p0 ? V2{} : a + d; b = q1 < q0 ? V2{} : b + d; I.rag = {a.x, a.y, b.x, b.y}; I.high = {W.weather.ice, W.weather.deck, std::abs(2 * p1 - 1), 0}; } for (int k = 0; k < 3; k++) I.cloudSun[k] = v4(S.cloudSun[k] * (S.cloudMoon ? MOON_CLOUDS : 1.f), 0); I.cloudWay = v4(S.cloudWay, S.cloudMoon ? 1.f : 0.f); I.hazeN = {hazeN.x, hazeN.y, hazeN.z, I.hazeN.w};
     c.copyTmp(info, 0, tmp(I), sizeof(I)); c.read({info}); c.read({tThrough, tMany, tCover, tLow, tNoise, tIce, tDeck});
@@ -78,7 +79,7 @@ void apply(Cmd& c, const View& v, Shots& s) {
     c.read({s.depth}); c.targets({s.hdr}); c.viewport(0, 0, f32(v.size.x), f32(v.size.y)); c.scissor(0, 0, (i32)v.size.x, (i32)v.size.y); c.frameVa(v.cb); { GPU_PASS(c, "sky full"); c.use(pApply); struct { u32 depth, sharp; } k{srv(s.depth), 1}; c.push(k); c.draw(3); }
     // dust that floats in beams of sun and lamps: more of it with Ultra, none when the chip is short of time
     if (u32 grains = render::options().fine < 1 ? 0u : caps().waveMax < 32 ? 2500u : render::options().fog > 2 || fine ? 6000u : 3000u) { c.targets({s.hdr}, s.depth, 0, true); c.viewport(0, 0, f32(v.size.x), f32(v.size.y)); c.scissor(0, 0, (i32)v.size.x, (i32)v.size.y); GPU_PASS(c, "dust in the light"); c.use(pMotes); struct { u32 seed; f32 wide; } k{4711, fine ? 6.f : 4.5f}; c.push(k); c.draw(6, grains); }
-    bool night = S.b.sun.y < -.05f && W.weather.cloud < .97f; u32 lamps = S.b.sun.y < .10f ? (u32)std::min<size_t>(scene::lamps().size(), 256) : 0; if (!night && !lamps) return;
+    if (deep::closed(v.eye) >= 1) return; bool night = S.b.sun.y < -.05f && W.weather.cloud < .97f; u32 lamps = S.b.sun.y < .10f ? (u32)std::min<size_t>(scene::lamps().size(), 256) : 0; if (!night && !lamps) return;
     c.read({stars}); c.targets({s.hdr}, s.depth, 0, true); c.viewport(0, 0, f32(v.size.x), f32(v.size.y)); c.scissor(0, 0, (i32)v.size.x, (i32)v.size.y); c.use(pStars); struct { u32 stars, lamps; } q{srv(stars), 0}; if (night) { GPU_PASS(c, "stars"); c.push(q); c.draw(6, starCount); }
     if (lamps) { GPU_PASS(c, "lamps far"); q.lamps = 1; c.push(q); c.draw(6, lamps); }                // every lamp in sight is a point of light with a glow round it, however far: from the hill one sees where they sit
 }

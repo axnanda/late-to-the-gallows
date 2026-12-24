@@ -1,5 +1,6 @@
 // The heart: the Jolt system, its layers, bodies, rays, joints, blasts and the step.
 #include "inside.h"
+#include "../deep/deep.h"
 #include <Jolt/Core/Factory.h>
 #include <Jolt/Core/FixedSizeFreeList.h>
 #include <Jolt/Core/JobSystemWithBarrier.h>
@@ -114,7 +115,7 @@ static void makeGround() {
     if (n < 65) { u32 m = 129; std::vector<f32> o(size_t(m) * m); f32 k = f32(n - 1) / (m - 1); for (u32 y = 0; y < m; y++) for (u32 x = 0; x < m; x++) { f32 u = x * k, w = y * k; u32 i = std::min(n - 2, (u32)u), j = std::min(n - 2, (u32)w); u -= i; w -= j; o[y * m + x] = mix(mix(h[j * n + i], h[j * n + i + 1], u), mix(h[(j + 1) * n + i], h[(j + 1) * n + i + 1], u), w); } cell *= k; n = m; h.swap(o); }
     bool same = gshape && n == gn && cell == gcell && corner == gcorner && h == gh; if (!same) {
         gh.swap(h); gn = n; gcell = cell; gInv = 1 / cell; gcorner = corner; f32 lo = 1e30f, hi = -1e30f; for (f32 v : gh) { lo = std::min(lo, v); hi = std::max(hi, v); }
-        J::HeightFieldShapeSettings s; s.mSampleCount = n; s.mOffset = {corner.x, corner.y, corner.z}; s.mScale = {cell, 1, cell}; s.mHeightSamples.assign(gh.begin(), gh.end()); s.mMinHeightValue = lo - 8; s.mMaxHeightValue = hi + 8; s.mBlockSize = GBlock; s.mBitsPerSample = 10; s.mUserData = u64(Mat::Earth) << 32; s.SetEmbedded();
+        J::HeightFieldShapeSettings s; s.mSampleCount = n; s.mOffset = {corner.x, corner.y, corner.z}; s.mScale = {cell, 1, cell}; s.mHeightSamples.assign(gh.begin(), gh.end()); if (!stage.on) for (auto& q : deep::holes()) for (i32 z = i32(std::floor((q.z - 6 - corner.z) * gInv)); z <= i32((q.z + 6 - corner.z) * gInv); z++) for (i32 x = i32(std::floor((q.x - 6 - corner.x) * gInv)); x <= i32((q.x + 6 - corner.x) * gInv); x++) if (x >= 0 && z >= 0 && u32(x) < n && u32(z) < n && deep::hole(corner.x + x * cell, corner.z + z * cell, gh[size_t(z) * n + x])) s.mHeightSamples[size_t(z) * n + x] = J::HeightFieldShapeConstants::cNoCollisionValue; s.mMinHeightValue = lo - 8; s.mMaxHeightValue = hi + 8; s.mBlockSize = GBlock; s.mBitsPerSample = 10; s.mUserData = u64(Mat::Earth) << 32; s.SetEmbedded();
         auto r = s.Create(); CHECK(r.IsValid(), "height field"); gshape = const_cast<J::HeightFieldShape*>(static_cast<const J::HeightFieldShape*>(r.Get().GetPtr()));
     }
     J::BodyCreationSettings b(gshape, J::Vec3::sZero(), J::Quat::sIdentity(), J::EMotionType::Static, LWorld); b.mFriction = infos[(int)Mat::Earth].friction; b.mRestitution = .03f; J::Body* g = born(b); CHECK(g); bi().AddBody(g->GetID(), J::EActivation::DontActivate);
@@ -123,7 +124,7 @@ static void makeGround() {
 static void dugIn(f32 ax, f32 az, f32 bx, f32 bz) {
     if (!gshape || !gn) return; auto down = [&](f32 v) { return (i32)std::floor(v * gInv / GBlock) * (i32)GBlock; }; i32 top = i32(gshape->GetSampleCount()); i32 x0 = std::max(0, down(ax - gcell - gcorner.x)), z0 = std::max(0, down(az - gcell - gcorner.z)), x1 = std::min(top, down(bx + gcell - gcorner.x) + (i32)GBlock), z1 = std::min(top, down(bz + gcell - gcorner.z) + (i32)GBlock); if (x1 <= x0 || z1 <= z0) return;
     static std::vector<f32> part; u32 w = x1 - x0, d = z1 - z0; part.resize(size_t(w) * d); f32 deep = 0;
-    for (u32 k = 0; k < d; k++) for (u32 i = 0; i < w; i++) { u32 x = x0 + i, z = z0 + k; if (x >= gn || z >= gn) { part[k * w + i] = J::HeightFieldShapeConstants::cNoCollisionValue; continue; } f32 h = stage.on ? stage.h[size_t(z) * gn + x] : land::bed(gcorner.x + x * gcell, gcorner.z + z * gcell); f32& o = gh[size_t(z) * gn + x]; deep = std::max(deep, std::abs(o - h)); o = h; part[k * w + i] = h - gcorner.y; }
+    for (u32 k = 0; k < d; k++) for (u32 i = 0; i < w; i++) { u32 x = x0 + i, z = z0 + k; if (x >= gn || z >= gn) { part[k * w + i] = J::HeightFieldShapeConstants::cNoCollisionValue; continue; } f32 h = stage.on ? stage.h[size_t(z) * gn + x] : land::bed(gcorner.x + x * gcell, gcorner.z + z * gcell); f32& o = gh[size_t(z) * gn + x]; deep = std::max(deep, std::abs(o - h)); o = h; part[k * w + i] = !stage.on && deep::hole(gcorner.x + x * gcell, gcorner.z + z * gcell, h) ? J::HeightFieldShapeConstants::cNoCollisionValue : h - gcorner.y; }
     { Temp t; J::Vec3 com = gshape->GetCenterOfMass(); gshape->SetHeights(x0, z0, w, d, part.data(), w, t); bi().NotifyShapeChanged(bodyId(groundBody), com, false, J::EActivation::DontActivate); } if (deep > .03f) { f32 y = groundY((ax + bx) * .5f, (az + bz) * .5f); bi().ActivateBodiesInAABox(J::AABox(J::Vec3(ax - 1, y - 12, az - 1), J::Vec3(bx + 1, y + 12, bz + 1)), {}, OAsk(1 << LMoving | 1 << LDoll)); }
 }
 void dug(V3 p, f32 r) { dugIn(p.x - r, p.z - r, p.x + r, p.z + r); }
@@ -308,8 +309,8 @@ void step() {
     // what is awake: trunks near it, water under it, and nothing falls out of the world
     J::uint32 an = S.ps->GetNumActiveBodies(J::EBodyType::RigidBody); const J::BodyID* act = S.ps->GetActiveBodiesUnsafe(J::EBodyType::RigidBody); moved.clear(); for (u32 k = 0; k < an; k++) moved.push_back(hid(act[k])); bool woods = !trunks.empty();
     for (u32 v : moved) { J::BodyID id = bodyId(v); Info& i = S.info[id.GetIndex()]; if (i.id != v || (i.flags & FDriven)) continue; V3 p = i.now.p; auto ol = nb.GetObjectLayer(id); if (woods && ol != LSmall) needAround(p, to(nb.GetLinearVelocity(id)));
-        f32 w = land::waterLevel(p.x, p.z); if (w > p.y - 2) { J::BodyLockWrite l(S.ps->GetBodyLockInterfaceNoLock(), id); if (l.Succeeded() && l.GetBody().IsDynamic()) { f32 vol = l.GetBody().GetShape()->GetVolume(), buoy = i.mass > 0 ? clampf(vol * 1000 / i.mass, 0, 4) : 1; if (i.flags & FCar) buoy = .8f; l.GetBody().ApplyBuoyancyImpulse({p.x, w, p.z}, J::Vec3::sAxisY(), buoy, .6f, .15f, J::Vec3::sZero(), S.ps->GetGravity(), Dt); } }
-        if (gn) { f32 g = groundY(p.x, p.z); if (p.y < g - 7) { Pose q = i.now; q.p.y = g + .4f; setPose({v}, q); nb.SetLinearAndAngularVelocity(id, J::Vec3::sZero(), J::Vec3::sZero()); } } }
+        f32 w = deep::water(p.x, p.z, p.y); if (w > p.y - 2) { J::BodyLockWrite l(S.ps->GetBodyLockInterfaceNoLock(), id); if (l.Succeeded() && l.GetBody().IsDynamic()) { f32 vol = l.GetBody().GetShape()->GetVolume(), buoy = i.mass > 0 ? clampf(vol * 1000 / i.mass, 0, 4) : 1; if (i.flags & FCar) buoy = .8f; l.GetBody().ApplyBuoyancyImpulse({p.x, w, p.z}, J::Vec3::sAxisY(), buoy, .6f, .15f, J::Vec3::sZero(), S.ps->GetGravity(), Dt); } }
+        if (gn) { f32 g = groundY(p.x, p.z); if (p.y < g - 7 && !deep::below(p)) { Pose q = i.now; q.p.y = g + .4f; setPose({v}, q); nb.SetLinearAndAngularVelocity(id, J::Vec3::sZero(), J::Vec3::sZero()); } } }
     dropCells();
     u32 work = an + (u32)jlive.size() / 4; js->begin(std::min(S.helpers, work < 24 ? 0u : work < 60 ? 1u : 64u)); auto err = S.ps->Update(Dt, 1, temp, js); js->end(); if (err != J::EPhysicsUpdateError::None) { static u32 said; if (said++ < 5) WARN("physics: too much at once (%u)", (u32)err); }
     for (u32 v : lastMoved) { Info& i = S.info[bodyId(v).GetIndex()]; if (i.id == v) i.prev = i.now; }

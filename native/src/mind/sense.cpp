@@ -1,6 +1,7 @@
 // The law of signs: k = sign x (what lies between) x receiver / distance; below 1 nothing. Eyes fill up in base / clamp((k - 1) / 1.5). The only code that looks at the player.
 #include "inner.h"
 #include "../core/jobs.h"
+#include "../deep/deep.h"
 #include "../forest/forest.h"
 #include "../fx/fx.h"
 #include "../hack/hack.h"
@@ -35,7 +36,7 @@ void senseShare() { // once per step, before anybody looks
 }
 static f32 windK(V3 from, V3 to) { V3 w = wind(from); f32 l = len(flat(w)); if (l < .4f) return 1; f32 c = dot(norm(flat(to - from), {0, 0, 0}), w * (1 / l)), k = clampf(l / 3); return c > 0 ? 1 + .25f * c * k : 1 + .35f * c * k; }
 f32 earAt(V3 ear, f32 keen, const Heard& h) { // k of one sound at one ear
-    f32 d = std::max(.6f, dist(ear, h.at)); f32 k = h.loud * keen / d; if (k * 1.25f < 1) return 0; k *= windK(h.at, ear); f32 m = snd::masking(ear); k *= 1 - .7f * m; if (k < 1) return 0; if (d > 3 && h.loud < 400 && !phys::clear(ear, h.at + V3{0, .8f, 0}, h.by, {})) k *= .45f; return k >= 1 ? k : 0;
+    f32 d = std::max(.6f, dist(ear, h.at)); f32 k = h.loud * keen / d; if (k * 1.25f < 1) return 0; k *= windK(h.at, ear); f32 m = snd::masking(ear); k *= 1 - .7f * m; if (k < 1) return 0; if (deep::any() && deep::under(ear) != deep::under(h.at + V3{0, .3f, 0})) { k *= .15f; if (k < 1) return 0; } /* rock between them */ if (d > 3 && h.loud < 400 && !phys::clear(ear, h.at + V3{0, .8f, 0}, h.by, {})) k *= .45f; return k >= 1 ? k : 0;
 }
 f32 hears(V3 ear, f32 keen, V3& where) { f32 best = 0; for (auto& h : loud) { f32 k = earAt(ear, keen, h); if (k > best) { best = k; where = h.at; } } return best; }
 f32 sees(Id who, V3 eye, V3 dir, const Sense& s) {

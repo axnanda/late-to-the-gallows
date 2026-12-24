@@ -7,6 +7,7 @@
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include "../land/land.h"
+#include "../deep/deep.h"
 namespace phys {
 struct Walking { bool used = false, player = false; u16 life = 0; Id owner; f32 h = 1.8f, r = .3f, mass = 80; J::Ref<J::CharacterVirtual> ch; Body body; WalkState s; i32 closeFor = 0, fine = 0; u32 toldAt = 0; bool synced = false; f32 bodyH = 0; };
 static Walking wk[MaxWalkers]; static u32 top;
@@ -41,12 +42,12 @@ void size(Walker w, f32 height) { Walking* k = wof(w); if (!k || std::abs(height
 struct Close final : J::CollideShapeBodyCollector { u32 mine; Id me; bool got = false; void AddHit(const J::BodyID& b) override { const Info& i = S.info[b.GetIndex()]; if (i.id == mine || (i.flags & (FGround | FWalker)) || (i.owner && i.owner == me)) return; got = true; ForceEarlyOut(); } };
 // walkers do not block each other: who stands in somebody is moved out of him over some steps, the lighter one more. Reads only places of the last step
 static V3 apart(const Walking& k) { V3 o; for (u32 i = 0; i < top; i++) { const Walking& q = wk[i]; if (!q.used || &q == &k) continue; const Info& f = S.info[bodyId(q.body.v).GetIndex()]; V3 d = k.s.p - f.now.p; f32 m = k.r + q.r; if (std::abs(d.x) >= m || std::abs(d.z) >= m || d.y > q.h || d.y < -k.h) continue; f32 l = std::sqrt(d.x * d.x + d.z * d.z); if (l >= m) continue; V3 n = l > 1e-3f ? V3{d.x / l, 0, d.z / l} : (i < u32(&k - wk) ? V3{1, 0, 0} : V3{-1, 0, 0}); o += n * ((m - l) * .5f * q.mass / (q.mass + k.mass)); } return o; }
-static void land_(Walking& k) { f32 w = land::waterLevel(k.s.p.x, k.s.p.z); k.s.water = std::max(0.f, w - k.s.p.y); }
+static void land_(Walking& k) { f32 w = deep::water(k.s.p.x, k.s.p.z, k.s.p.y); k.s.water = std::max(0.f, w - k.s.p.y); }
 WalkState walk(Walker wh, V3 want, bool jump, f32 dt) {
     Walking* kp = wof(wh); if (!kp || !S.ps) return {}; Walking& k = *kp; WalkState& s = k.s; dt = clampf(dt, 1e-4f, 1 / 20.f); if (!isNumber(want.x + want.y + want.z)) want = {}; f32 up_ = jump ? (want.y > 0 ? std::min(want.y, 12.f) : 3.2f) : 0; want = {want.x, 0, want.z}; f32 speed = len(want); if (speed > 20) want *= 20 / speed; V3 extra = apart(k); want += extra / dt;
     if (!k.player) { // is anything but the ground near?
         f32 m = k.r + .15f; V3 st = want * dt; J::AABox box(to(s.p + min3(st, {}) - V3{m, .45f, m}), to(s.p + max3(st, {}) + V3{m, k.h + .15f, m})); Close c; c.mine = k.body.v; c.me = k.owner; S.ps->GetBroadPhaseQuery().CollideAABox(box, c, BAsk(CloseB), OAsk(Solid)); if (c.got) k.closeFor = 12; else if (k.closeFor > 0) k.closeFor--;
-        if (k.closeFor <= 0) {
+        if (k.closeFor <= 0 && !deep::under(s.p + V3{0, .2f, 0})) {
             V3 from = s.p; k.synced = false; f32 g0 = groundY(s.p.x, s.p.z);
             if (s.ground && !jump) {
                 V3 go = want; V3 n = groundN(s.p.x + go.x * .05f, s.p.z + go.z * .05f); if (n.y < .643f) { V3 down = norm(flat(n)); f32 up = -dot(go, down); if (up > 0) go += down * up; go += down * 2.2f; }   // steeper than 50 degrees: nobody climbs that
@@ -63,7 +64,7 @@ WalkState walk(Walker wh, V3 want, bool jump, f32 dt) {
     c.SetLinearVelocity(to(nv)); J::CharacterVirtual::ExtendedUpdateSettings e; e.mStickToFloorStepDown = {0, jump ? 0.f : -.42f, 0}; e.mWalkStairsStepUp = {0, k.h < 1.f ? .25f : .42f, 0}; e.mWalkStairsMinStepForward = .03f; e.mWalkStairsStepForwardTest = k.r * .5f;
     V3 from = s.p, was = s.v; c.ExtendedUpdate(dt, J::Vec3(0, -9.81f, 0), e, bf, of, nf, {}, t); V3 p = to(c.GetPosition()); if (!isNumber(p.x + p.y + p.z)) { p = from; c.SetPosition(to(p)); c.SetLinearVelocity(J::Vec3::sZero()); }
     if (S.stepNo - k.toldAt > 20 || !k.toldAt) for (auto& a : c.GetActiveContacts()) if (a.mHadCollision && a.mMotionTypeB == J::EMotionType::Dynamic && !a.mBodyB.IsInvalid()) { const Info& i = S.info[a.mBodyB.GetIndex()]; V3 n = to(a.mContactNormal); f32 in = dot(to(a.mLinearVelocity) - was, n); if (in > 1.2f && std::abs(n.y) < .8f) { k.toldAt = S.stepNo; tellTouch(std::min(i.id, k.body.v), std::max(i.id, k.body.v), to(a.mPosition), i.id < k.body.v ? n : -n, in / (1 / std::max(i.mass, .01f) + 1 / k.mass)); break; } }   // hit by something that moves
-    V3 vv = to(c.GetLinearVelocity()); bool moved = trunkPush(p, k.r, k.h, &vv); f32 g = groundY(p.x, p.z); if (p.y < g - .6f && p.y > g - 3.f) { p.y = g; moved = true; vv.y = 0; }   // fell through a crack of the world
+    V3 vv = to(c.GetLinearVelocity()); bool moved = trunkPush(p, k.r, k.h, &vv); f32 g = groundY(p.x, p.z); if (p.y < g - .6f && !deep::below(p) && (p.y > g - 3.f || deep::any())) { p.y = g; moved = true; vv.y = 0; }   // fell through a crack of the world
     if (moved) { c.SetPosition(to(p)); c.SetLinearVelocity(to(vv)); } s.p = p; auto gs = c.GetGroundState(); s.ground = gs == J::CharacterBase::EGroundState::OnGround; V3 real = (p - from) / dt; s.v = {real.x, s.ground ? clampf(real.y, -8, 8) : vv.y, real.z};
     s.groundN = s.ground ? to(c.GetGroundNormal()) : V3{0, 1, 0}; s.stands = {}; s.on = Mat::Earth; if (s.ground) { J::BodyID b = c.GetGroundBodyID(); if (!b.IsInvalid()) { const Info& i = S.info[b.GetIndex()]; if (i.flags & FGround) s.on = groundMat(p.x, p.z); else { s.stands = {i.id}; Mat m = Mat(bi().GetShape(b)->GetSubShapeUserData(c.GetGroundSubShapeID()) >> 32); s.on = m == Mat::None ? i.mat : m; if (i.flags & FTrunk) s.on = i.mat; } } }
     land_(k); drive(k.body, {s.p, {}}); return s;

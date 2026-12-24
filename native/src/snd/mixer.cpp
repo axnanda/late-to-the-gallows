@@ -1,5 +1,6 @@
 #include "mixer.h"
 #include "bank.h"
+#include "spoken.h"
 #include "../core/clock.h"
 #include "../core/log.h"
 #include <bit>
@@ -26,7 +27,7 @@ struct Biquad { f32 b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0; void
     void bell(f32 hz, f32 q, f32 dB) { f32 A = std::pow(10.f, dB / 40), w = TAU * hz / RATE, c = std::cos(w), al = std::sin(w) / (2 * q), k = 1 / (1 + al / A); b0 = (1 + al * A) * k; b1 = a1 = -2 * c * k; b2 = (1 - al * A) * k; a2 = (1 - al / A) * k; } };
 // ---- one voice
 struct Play { bool on = false, stopping = false, fresh = true; u32 gen = 0, sound = 0; u8 bus = 0; i64 wait = 0; f64 pos = 0; f32 step = 1, rate = 1; Where w, want; f32 fade = 1, fadeBy = 0; Biquad lp[2], pin[2], hp[2]; f32 hist[2][HIST]{}; f32 xL = 0, yL = 0, xR = 0, yR = 0, bk[2]{}; f32 s[24]{}; u32 seed = 1; };
-static Play play[SLOTS]; static All all, now; static f64 clockOff = 0; static bool synced; static i64 played; static f32 bus[Buses][2][BLOCK], wet[2][BLOCK];
+static Play play[SLOTS]; static spoken::Mouth mouths[SLOTS]; /* who speaks: each sentence is unpacked while it sounds */ static All all, now; static f64 clockOff = 0; static bool synced; static i64 played; static f32 bus[Buses][2][BLOCK], wet[2][BLOCK];
 alignas(32) static f32 srcL[HIST + BLOCK + 8], srcR[HIST + BLOCK + 8];
 // a stretch of the recording at any speed: cubic (Hermite), eight at a time. p(i) = at + i * s0 + i * i * ds
 static void resample(const i16* x, f32 at, f32 s0, f32 ds, u32 n, f32* out) {
@@ -51,17 +52,18 @@ static void ear(const f32* x, f32 l0, f32 l1, f32 a0, f32 a1, f32& zx, f32& zy, 
 static f32 bangWet = 0, restWet = 0;                                   // energy that bangs, and all the rest, have sent into the room lately
 static void voice(u32 id, u32 n) {
     Play& v = play[id]; u32 off = 0; if (v.wait >= n) { v.wait -= n; if (v.stopping) { v.on = false; ended[id].store(v.gen, std::memory_order_release); } return; } off = (u32)v.wait; v.wait = 0; n -= off;
-    const f32 k = v.fresh ? 1 : 1 - std::exp(-f32(n) / (RATE * .014f)); Where a = v.w; auto go = [&](f32 Where::*m) { v.w.*m += (v.want.*m - v.w.*m) * k; }; for (auto m : {&Where::left, &Where::right, &Where::sideL, &Where::sideR, &Where::lateL, &Where::lateR, &Where::back, &Where::wet, &Where::pitch, &Where::a, &Where::b, &Where::c}) go(m); v.w.cut *= std::pow(std::max(v.want.cut, 40.f) / std::max(v.w.cut, 40.f), k); v.w.notch = v.want.notch; v.w.thin = v.want.thin; if (v.fresh) a = v.w; const Where& b = v.w;
+    const f32 k = v.fresh ? 1 : 1 - std::exp(-f32(n) / (RATE * .014f)); Where a = v.w; auto go = [&](f32 Where::*m) { v.w.*m += (v.want.*m - v.w.*m) * k; }; for (auto m : {&Where::left, &Where::right, &Where::sideL, &Where::sideR, &Where::lateL, &Where::lateR, &Where::back, &Where::wet, &Where::pitch, &Where::a, &Where::b, &Where::c}) go(m); v.w.cut *= std::pow(std::max(v.want.cut, 40.f) / std::max(v.w.cut, 40.f), k); v.w.notch = v.want.notch; v.w.thin = v.want.thin; v.w.grit = v.want.grit; if (v.fresh) a = v.w; const Where& b = v.w;
     f32 f0 = v.fade, f1 = clampf(v.fade + v.fadeBy * f32(n)); v.fade = f1; bool last = v.stopping && f1 <= 0; u32 chans = 1; f32* L = srcL + HIST; f32* R = srcR + HIST;
     if (v.sound & 0x80000000u) synth(v.sound, a, b, v.s, v.seed, L, n);
     else {
-        const Sound& s = bank.sounds[v.sound]; chans = s.channels; f32 r = f32(s.rate) / RATE, s0 = clampf(r * a.pitch, .02f, 5.5f), s1 = clampf(r * b.pitch, .02f, 5.5f), ds = (s1 - s0) / f32(2 * n); i64 base = (i64)std::floor(v.pos); f32 at = f32(v.pos - f64(base)); f64 went = f64(s0) * n + f64(ds) * n * n; u32 m = u32(at + went) + 12; static i16 tmp[BLOCK * 6 + 64]; m = std::min<u32>(m, BLOCK * 6 + 40);
-        for (u32 c = 0; c < chans; c++) { bank.fetch(v.sound, c, base - 1, m, tmp); resample(tmp, at, s0, ds, n, c ? R : L); } // tmp[0] is the sample before
+        const Sound& s = bank.of(v.sound); chans = s.channels; f32 r = f32(s.rate) / RATE, s0 = clampf(r * a.pitch, .02f, 5.5f), s1 = clampf(r * b.pitch, .02f, 5.5f), ds = (s1 - s0) / f32(2 * n); i64 base = (i64)std::floor(v.pos); f32 at = f32(v.pos - f64(base)); f64 went = f64(s0) * n + f64(ds) * n * n; u32 m = u32(at + went) + 12; static i16 tmp[BLOCK * 6 + 64]; m = std::min<u32>(m, BLOCK * 6 + 40);
+        for (u32 c = 0; c < chans; c++) { if (v.sound & SPOKEN) mouths[id].fetch(base - 1, m, tmp); else bank.fetch(v.sound, c, base - 1, m, tmp); resample(tmp, at, s0, ds, n, c ? R : L); } // tmp[0] is the sample before
         v.pos += went; if (s.loops) { while (v.pos >= s.frames) v.pos -= s.frames; } else if (v.pos >= f64(s.frames) + 2) last = true;
     }
     memcpy(srcL, v.hist[0], sizeof v.hist[0]); if (chans > 1) memcpy(srcR, v.hist[1], sizeof v.hist[1]);
     f32 cut = std::sqrt(a.cut * b.cut); if (cut < 19000 || a.back > .01f || b.notch > 0 || v.lp[0].z1 != 0) { for (u32 c = 0; c < chans; c++) { f32* x = c ? R : L; v.lp[c].low(cut); v.lp[c].run(x, n); if (b.notch > 0) { v.pin[c].bell(b.notch, 1.6f, -9 * (1 - b.back)); v.pin[c].run(x, n); } if (b.back > .01f || a.back > .01f) { f32 q = 1 - std::exp(-TAU * 2600 / RATE), z = v.bk[c], h = 1 - .42f * b.back; for (u32 i = 0; i < n; i++) { z += (x[i] - z) * q; x[i] = z + (x[i] - z) * h; } v.bk[c] = z; } } }
     if (b.thin > 0) for (u32 c = 0; c < chans; c++) { v.hp[c].high(b.thin, .8f); v.hp[c].run(c ? R : L, n); }
+    if (b.grit > 0) for (u32 c = 0; c < chans; c++) { f32* x = c ? R : L; const f32 g = 2 + 10 * b.grit, h = 1 / (1 + .62f * g * .3f); for (u32 i = 0; i < n; i++) { f32 y = x[i] * g; y = y / (1 + std::fabs(y)) * 1.15f; x[i] = x[i] + (y * h * .8f - x[i]) * std::min(1.f, b.grit * 1.6f); } }
     f32 (*to)[BLOCK] = bus[v.bus]; ear(L, a.lateL, b.lateL, a.sideL, b.sideL, v.xL, v.yL, a.left * f0, b.left * f1, n, to[0] + off); ear(chans > 1 ? R : L, a.lateR, b.lateR, a.sideR, b.sideR, v.xR, v.yR, a.right * f0, b.right * f1, n, to[1] + off);
     if (a.wet > 1e-5f || b.wet > 1e-5f) { f32 e = 0; for (u32 i = 0; i < n; i += 4) e += L[i] * L[i]; (v.bus == Bang ? bangWet : restWet) += e * b.wet * b.wet; f32 s0 = a.wet * f0, s1 = b.wet * f1, t0 = a.left + a.right + 1e-9f, t1 = b.left + b.right + 1e-9f; add(wet[0] + off, L, s0 * (.3f + 1.4f * a.left / t0), s1 * (.3f + 1.4f * b.left / t1), n); add(wet[1] + off, chans > 1 ? R : L, s0 * (.3f + 1.4f * a.right / t0), s1 * (.3f + 1.4f * b.right / t1), n); }
     memcpy(v.hist[0], srcL + n, sizeof v.hist[0]); if (chans > 1) memcpy(v.hist[1], srcR + n, sizeof v.hist[1]); v.fresh = false; if (last) { v.on = false; ended[id].store(v.gen, std::memory_order_release); }
@@ -99,7 +101,7 @@ static void take() {
         if (c.op == Silence) { for (u32 i = 0; i < SLOTS; i++) if (play[i].on) { play[i].on = false; ended[i].store(play[i].gen, std::memory_order_release); } continue; }
         if (c.slot >= SLOTS) continue; Play& v = play[c.slot];
         if (c.op == Start) {
-            if (!(c.sound & 0x80000000u) && c.sound >= bank.nSounds) { ended[c.slot].store(c.gen, std::memory_order_release); continue; } u32 seed = c.gen * 2654435761u + c.slot * 97 + 1; v = Play{}; v.on = true; v.gen = c.gen; v.sound = c.sound; v.bus = c.bus < Buses ? c.bus : 0; v.want = v.w = c.w; v.seed = seed; if (!(c.sound & 0x80000000u)) v.pos = f64(c.from) * bank.sounds[c.sound].rate; if (c.fade > 0) { v.fade = 0; v.fadeBy = 1 / (c.fade * RATE); }
+            if (!(c.sound & 0x80000000u) && !bank.there(c.sound)) { ended[c.slot].store(c.gen, std::memory_order_release); continue; } u32 seed = c.gen * 2654435761u + c.slot * 97 + 1; v = Play{}; v.on = true; v.gen = c.gen; v.sound = c.sound; v.bus = c.bus < Buses ? c.bus : 0; v.want = v.w = c.w; v.seed = seed; if (!(c.sound & 0x80000000u)) { const Sound& s = bank.of(c.sound); v.pos = f64(c.from) * s.rate; if (c.sound & SPOKEN) mouths[c.slot].open(bank.spokenData + s.at, s.peak, s.frames); } if (c.fade > 0) { v.fade = 0; v.fadeBy = 1 / (c.fade * RATE); }
             // the game's steps come in lumps, the sound flows: shots keep the spacing of the game's clock, about 10 ms behind it
             f64 due = c.stamp * RATE + clockOff, best = f64(played) + 480; if (!synced || std::fabs(due - best) > 2400) { clockOff += best - due; due = best; synced = true; } else clockOff += (best - due) * .02; v.wait = std::max<i64>(0, i64(due) + i64(c.delay * RATE) - played); if (c.bus == Ui) v.wait = i64(c.delay * RATE);
         } else if (v.on && v.gen == c.gen) { if (c.op == Set) { f32 p = c.w.pitch; v.want = c.w; if (p <= 0) v.want.pitch = v.w.pitch; } else if (c.op == Stop && !v.stopping) { v.stopping = true; v.fadeBy = -1 / (std::max(c.fade, .002f) * RATE); } }

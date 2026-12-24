@@ -8,7 +8,7 @@ WORLD  'LFW1', number of blocks; per block '4s I' tag, bytes; padded to 16; bloc
   THNG name, title, place, blueprint, sort, flags, lamp, under; pose 7f     CABL a 3f, b 3f, sag, r, data, from, to, model       and ROOM COVR HIDE CLMB SPOT RNDS LOOS LITE: see the structs
 """
 import sys, os, json, gzip, zlib, math, struct, colorsys, collections, numpy as np
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import lf, farm_more, farm_yard
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import lf, farm_more, farm_yard, farm_fill, farm_deep
 # ---------------------------------------------------------------- surfaces: material of the first version -> picture, metres per tile, roughness, metal
 LAYERS = ['oldwood', 'pine', 'endgrain', 'logend', 'bark', 'plywood', 'galv', 'rust', 'paint', 'steel', 'smooth', 'brick', 'granite', 'concrete', 'soil', 'cloth', 'burlap', 'leather', 'leaves', 'hay']
 LOOK = {'wood': ('oldwood', .62, .9, 0), 'pine': ('pine', .8, .8, 0), 'greenwood': ('bark', .9, .95, 0), 'plywood': ('plywood', .7, .8, 0), 'steel': ('steel', 1.5, .5, .9), 'sheetmetal': ('galv', 1.6, .55, .7), 'iron': ('rust', .8, .85, .3), 'painted': ('steelpaint', .9, .55, .0), 'aluminium': ('steel', .8, .45, .9), 'copper': ('steel', .8, .4, 1),
@@ -19,6 +19,7 @@ DENS = {'wood': 480, 'pine': 460, 'greenwood': 780, 'plywood': 600, 'steel': 785
 STRONG = {'wood': 40, 'pine': 42, 'greenwood': 70, 'plywood': 45, 'steel': 2500, 'sheetmetal': 900, 'iron': 1500, 'painted': 2000, 'aluminium': 1200, 'copper': 900, 'glass': 3, 'brick': 25, 'stone': 60, 'concrete': 45, 'cloth': 400, 'canvas': 900, 'burlap': 500, 'wool': 350, 'leather': 900, 'rubber': 3000, 'plastic': 260, 'hay': 30, 'rope': 2500, 'tar': 50, 'wire': 4000, 'paper': 60, 'battery': 120, 'electronics': 60, 'leaf': 10, 'foam': 40, 'soil': 5, 'sand': 4, 'sandbag': 110, 'charge': 600}
 FAMILY = {'box': 'box', 'plank': 'box', 'beam': 'box', 'plate': 'box', 'panel': 'box', 'crate': 'box', 'glass': 'box', 'sheet': 'sheet', 'log': 'log', 'stick': 'log', 'cylinder': 'cyl', 'pipe': 'cyl', 'handle': 'cyl', 'rope': 'cyl', 'disc': 'cyl', 'ring': 'ring', 'wheel': 'wheel', 'can': 'can', 'bottle': 'bottle', 'bucket': 'bucket', 'sphere': 'ball', 'cone': 'cone', 'wedge': 'wedge', 'rock': 'rock', 'chunk': 'rock', 'shard': 'box', 'bag': 'bag', 'cloth': 'box', 'split60': 'split', 'split90': 'split', 'split180': 'split'}
 for _d, _v in ((LOOK, ('smooth', 1, .3, 0)), (DENS, 1000), (STRONG, 50)): _d.setdefault('water', _v); _d.setdefault('foam', _v)
+LOOK['ice'] = ('concrete', 2.6, .3, 0); PHYS['ice'] = 'Ice'; DENS['ice'] = 917; STRONG['ice'] = 12; FAMILY['crag'] = 'crag'
 PHYS.setdefault('water', 'Plastic'); PHYS.setdefault('foam', 'Plastic')
 ROUND = {'log', 'stick', 'cylinder', 'pipe', 'handle', 'rope', 'disc', 'ring', 'wheel', 'can', 'bottle', 'bucket', 'cone'}; BLOB = {'sphere', 'rock', 'chunk', 'bag'}
 def h01(*k): return (zlib.crc32(repr(k).encode()) & 0xffffff) / 0xffffff
@@ -104,6 +105,22 @@ def smooth_normals(P, I):
     t = I.reshape(-1, 3); n = np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]]); N = np.zeros_like(P)
     for k in range(3): np.add.at(N, t[:, k], n)
     return N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-12)
+def lattice(P, cell, seed):
+    """soft noise in space, 0..1, the same for every part that touches"""
+    q = P / cell; i = np.floor(q).astype(np.int64); f = q - i; f = f * f * (3 - 2 * f); out = np.zeros(len(P))
+    for c in range(8): d = np.array([c & 1, c >> 1 & 1, c >> 2 & 1]); w = np.prod(np.where(d, f, 1 - f), 1); out += w * hash3(i + d, seed)
+    return out
+def hash3(i, seed): h = (i[:, 0] * 374761393 + i[:, 1] * 668265263 + i[:, 2] * 2147483647 + seed * 1274126177) & 0xffffffff; h = ((h ^ h >> 13) * 1274126177) & 0xffffffff; return ((h ^ h >> 16) & 0xffff) / 65535.
+def crag(p, tags, lod):
+    """a face of broken rock: one side only, toward the room. Steps where blocks were split off, bulges, hollows; it lies behind the flat body it has for whoever walks into it"""
+    side = next(t for t in tags if len(t) == 2 and t[0] in 'xyz' and t[1] in '+-'); a = 'xyz'.index(side[0]); sg = 1 if side[1] == '+' else -1; s = p[6:9]; u, v = [i for i in range(3) if i != a]; calm = 'calm' in tags; g = (.30 if calm else .42, .7, 1.5, 3.)[lod]; nu, nv = max(1, round(s[u] / g)), max(1, round(s[v] / g)); A, B = np.meshgrid(np.linspace(-.5, .5, nu + 1) * s[u], np.linspace(-.5, .5, nv + 1) * s[v], indexing='ij')
+    def at(A, B):
+        P = np.zeros((A.size, 3)); P[:, u] = A.ravel(); P[:, v] = B.ravel(); R = rotm(p[9:13]); W = P @ R.T + np.array(p[3:6]); warp = W + (lattice(W, 2.3, 3)[:, None] - .5) * 1.1; step = hash3(np.floor(warp / [2.7, 1.9, 3.1]).astype(np.int64), 5); d = (.24 * step + .20 * lattice(W, 1.7, 1) + .07 * lattice(W, .55, 2)) if not calm else (.10 * lattice(W, 1.1, 1) + .06 * lattice(W, .45, 2) + .06 * step)
+        if a == 1 and sg < 0: d = d * .55
+        P[:, a] = -sg * s[a] / 2 + sg * (d - .02); return P
+    P = at(A, B); e = .06; pu = (at(A + e, B) - at(A - e, B)) / (2 * e); pv = (at(A, B + e) - at(A, B - e)) / (2 * e); N = np.cross(pu, pv); N *= np.sign(N[:, a] * -sg)[:, None] + (N[:, a] == 0)[:, None]; N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-9
+    i, j = np.meshgrid(np.arange(nu), np.arange(nv), indexing='ij'); q = (i * (nv + 1) + j).ravel(); T3 = np.concatenate([np.stack([q, q + nv + 1, q + 1], 1), np.stack([q + 1, q + nv + 1, q + nv + 2], 1)]); n = np.cross(P[T3[:, 1]] - P[T3[:, 0]], P[T3[:, 2]] - P[T3[:, 0]]); T3 = np.where((n[:, a] * -sg < 0)[:, None], T3[:, ::-1], T3)
+    P, N, uv, I = cubed(P, N, T3.ravel(), (p[3 + 0] % 7, p[5] % 7)); return P, N, uv, I, np.zeros(len(P))
 def cubed(P, N, I, off):
     """the picture from the side each triangle looks to; a corner between two sides is there twice. Chosen for every corner alone, whole triangles were pulled into streaks"""
     t = I.reshape(-1, 3); a = np.abs(np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]])).argmax(1); key = (t * 3 + a[:, None]).ravel(); u, back = np.unique(key, return_inverse=True); v, side = u // 3, u % 3; Q = P[v]; uv = np.where((side == 0)[:, None], Q[:, [2, 1]], np.where((side == 1)[:, None], Q[:, [0, 2]], Q[:, [0, 1]])) + off + side[:, None] * .37
@@ -258,6 +275,7 @@ def shape_of(p, tags, lod, seed):
             return box(s, 0 if big <= .05 or closed else bevel(p, seed), [(t, 1)] if 'far+' in tags else [(t, -1)] if 'far-' in tags else [(t, 1), (t, -1)], off, edges=False)
         return box(s, bevel(p, seed) if big > .05 else 0, off=off, edges=lod == 0)
     if fam == 'wedge': return wedge(s, off)
+    if fam == 'crag': return crag(p, tags, lod)
     if fam == 'split': return billet(int(kind[5:]), s, lod, seed)
     if fam in ('rock', 'bag'): return rock(s, (0 if big > .75 and fam == 'rock' or big > .3 and fam == 'bag' else 1) + lod, int(h01(seed, 3) * 1e6), off, fam == 'bag')
     if fam == 'ball': D, I = ico(max(0, (2 if big > .06 else 1) - lod)); P, D, uv, I = cubed(D * np.array(s) / 2, D, I, off); return P, D, uv, I, np.zeros(len(P))
@@ -281,6 +299,12 @@ def shape_of(p, tags, lod, seed):
 INPUTS = ['assets/matter/*.webp', 'assets/surface/*.webp']; FRESH = {'boards': 1.903, 'boardsin': 2.096, 'pine': 1.913, 'oldwood': .5, 'plywood': .5, 'galv': 1.1, 'rust': 2.2, 'granite': 1.8, 'concrete': 2.2, 'steelpaint': 1., 'plaster': 2., 'shingle': 1.4, 'brick': 1., 'paper': 1.06, 'linen': .27, 'plaid': .40, 'gingham': .28}; HAVE = set()
 BORDER = {'boards': [0, 323, 557, 880, 1030, 1195, 1517, 1677, 1826, 2048], 'boardsin': [0, 205, 425, 648, 942, 1169, 1379, 1610, 1829, 2048], 'pine': [0, 158, 315, 473, 630, 788, 945, 1103, 1260, 1418, 1575, 1733, 1890, 2048]}   # real boards side by side in one picture
 FINE = {'boards': ('oldwood', .16), 'boardsin': ('oldwood', .20), 'pine': ('oldwood', .24), 'oldwood': ('oldwood', .16), 'plywood': ('oldwood', .20), 'galv': ('tin', .30), 'rust': ('rust', .20), 'granite': ('rock', .40), 'concrete': ('concrete', .30), 'steelpaint': ('tin', .30), 'shingle': ('asphalt', .30), 'plaster': ('concrete', .30), 'brick': ('rock', .30), 'paper': ('concrete', .30)}   # grain close by, metres of its tile
+# surfaces a part wears when it carries the tag 'skin:<name>' (tools/export/surfaces.py, HALLS): metres per tile, metal, grain close by and metres of its tile. Only those that something wears go into the pack; without the pictures a part looks as its material says
+SKINS = {'quarry': (1.8, 0, 'rock', .40), 'quarrywet': (2.42, 0, 'rock', .40), 'rawrock': (2.7, 0, 'rock', .40), 'concraw': (2., 0, 'concrete', .30), 'concfloor': (2., 0, 'concrete', .30), 'concwet': (3., 0, 'concrete', .30), 'concgreen': (2., 0, 'concrete', .30), 'concbroken': (2., 0, 'concrete', .30), 'tilefloor': (1.9, 0, 'concrete', .30), 'tilered': (2.26, 0, 'concrete', .30),
+         'tilewhite': (1.5, 0, 'concrete', .30), 'rustplate': (2., .5, 'rust', .20), 'steelblue': (2., 0, 'tin', .30), 'pipeskin': (2., 0, 'rust', .20), 'tread': (.5, .5, 'tin', .30), 'dirt': (2., 0, 'rock', .40), 'mud': (1.3, 0, 'rock', .40), 'rubble': (2., 0, 'concrete', .30), 'frost': (2., 0, 'rock', .40)}
+def worn_skins(doc, assets):
+    for n in sorted({t[5:] for b in doc['bps'].values() for l in b['looks'] for t in l[1] if t.startswith('skin:')} & set(SKINS)):
+        if os.path.exists(f'{assets}/surface/{n}_c.webp'): HAVE.add(n); FRESH[n] = SKINS[n][0]
 def have(assets): HAVE.clear(); HAVE.update(k for k in [*FRESH, 'rustskin'] if os.path.exists(f'{assets}/surface/{k}' + ('_c.webp' if k != 'rustskin' else '.webp'))); return HAVE
 def board_uv(P, N, uv, s, seed, name):
     """every board of a wall is cut from one of the real boards in the picture, at a place of its own along it; what is wider is laid a little larger, and what is much wider shows several boards joined"""
@@ -305,6 +329,7 @@ F_CUT, F_TWO, F_CLOTH, F_GLASS, F_GLOW, F_BUILT = 1, 2, 32, 64, 128, 2048   # bu
 GRAIN = {'oldwood': ('g_oldwood', 3.9), 'pine': ('g_oldwood', 5.), 'plywood': ('g_oldwood', 4.4), 'endgrain': ('g_oldwood', 2.1), 'bark': ('g_bark', 4.5), 'galv': ('g_tin', 5.3), 'rust': ('g_rust', 4.), 'granite': ('g_rock', 2.75), 'concrete': ('g_concrete', 4.), 'steel': ('g_tin', 3.), 'brick': ('g_rock', 1.3)}   # close up: grain.pack of COOK
 def material(name, color, normal, surf, tint=(1, 1, 1), rough=1., metal=1., flags=0, glow='', power=0., bump=1., scale=1., spec=1., cut=.5, detail='', kind=0):
     grain = 8.; l = color[5:-2]
+    if l in SKINS: grain = SKINS[l][0] / SKINS[l][3]
     if l in HAVE and l in FINE and kind:                               # fresh: spec = metres per tile (the shader wants true metres); paint, rust: detail = what lies on top, glow (without power) = the grain
         if l in BORDER: bump *= .55                                    # in low sun along the wall the full relief of the scan looked like cast plaster
         fine, m = FINE[l]; spec, grain = FRESH[l] + .002 * (FRESH[l] == 1), FRESH[l] / m;   # exactly 1 would mean "not a scan" to the shader
@@ -339,6 +364,8 @@ def surface(p, look, end, lod=0):
     mat, col, tags, rust = p[1], lin(look[0]), look[1], look[2]; l, tile, rough, metal = LOOK[mat]; a = 1.; seed = p[-2]; far = 'ribbed' in tags and lod > 0 and FAMILY[p[0]] == 'sheet'   # far: a flat sheet, the shader draws its ribs
     vary = .84 + .12 * field(p[3:6], 2.2) + .04 * h01(seed, 7)
     if FAMILY[p[0]] == 'rock' and mat == 'stone': vary *= .60 + .40 * h01(seed, 23)            # field stones are of many kinds: pale granite beside dark schist
+    skin = next((t[5:] for t in tags if t.startswith('skin:')), '')
+    if skin in HAVE and skin in SKINS: q, a = quant(np.minimum(col / max(float(max(col)), 1e-3), 1)) if col is not None else ((1, 1, 1), 1.); m = SKINS[skin]; return material('skin-' + skin + ('' if col is None else '-%02x%02x%02x' % tuple(int(v * 255) for v in q)), *T(skin), q, rough=1, metal=m[1], detail='detail/g_' + m[2]), FRESH[skin], a * (.90 + .10 * h01(seed, 7))
     if 'mesh' in tags: return material('chainlink', 'farm/chainlink_c', 'farm/chainlink_n', '', rough=.5, metal=.8, flags=F_CUT | F_TWO, cut=.35), .3, 1.
     if 'screen' in tags: return material('screen', 'farm/screen_c', '', '', (.02, .02, .02), .12, 0, F_GLOW, 'farm/screen_c', 3.), 1, 1.   # set low for the night: at 90 nits they were two white holes in a dark barn
     if 'bulb' in tags or 'flood' in tags: return material('bulb' if 'flood' not in tags else 'floodglass', 'farm/smooth_c', '', '', (1, .95, .85), .3, 0, F_GLOW, 'farm/warm', 9000. if 'flood' not in tags else 60000.), 1, 1.
@@ -348,6 +375,8 @@ def surface(p, look, end, lod=0):
     if mat == 'glass':
         if col is not None: q, a = quant(np.minimum(col, 1)); return material('bottle-%02x%02x%02x' % tuple(int(v * 255) for v in q), 'farm/smooth_c', 'farm/smooth_n', 'farm/glass_s', q * .8, .1, 0), 1, a
         return material('pane', 'farm/pane_c', 'farm/pane_n', 'farm/glass_s', (.8, .9, .88), .06, 0, F_GLASS | F_TWO, bump=.07), 1.1, 1.   # old glass bends the sky a little; at .4 it looked like crumpled foil
+    if mat == 'ice': v = h01(seed, 41); return material('ice%d' % int(v * 2.99), *T('concrete'), ((.50, .66, .72), (.60, .74, .78), (.40, .55, .63))[int(v * 2.99)], rough=.30, metal=0, bump=.45, spec=1.6, kind=0), 2.6, .9 + .1 * vary
+    if p[0] == 'crag': return material('quarry', *T('granite'), (.58, .57, .56), rough=1, metal=0, bump=1.5, kind=5), FRESH['granite'] * 1.5 if 'granite' in HAVE else tile, .74 + .3 * field(p[3:6], 5.)
     if mat == 'hay' and min(p[6:9]) <= .07 and p[0] == 'bag' or mat == 'hay' and end and min(p[6:9]) > .2: return material('straw', 'farm/straw_c', '', '', (.94, .88, .82), 1, 0, F_CUT, cut=.35), 1., vary    # what fell from the loft: loose stalks with the boards between them, not a mat
     out = 'in' not in tags and 'dry' not in tags; K = 2 if out else 6; end = end if FAMILY[p[0]] == 'split' else end and sorted(p[6:9])[1] < .42 or end and mat == 'greenwood'
     if mat in ('wood', 'pine', 'greenwood', 'plywood') and end and FAMILY[p[0]] != 'split': k = 'logend' if mat == 'greenwood' else 'endgrain'; return material(k + ('' if out else '-in'), *T('endgrain'), rough=1, metal=0, kind=0 if mat == 'greenwood' else K), .34, vary * (.6 if mat == 'wood' else 1)
@@ -424,7 +453,7 @@ def skirt(p):
 # ---------------------------------------------------------------- blueprints
 def rotm(q): x, y, z, w = q; return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
 def yawq(y): return (0., math.sin(y / 2), 0., math.cos(y / 2))
-FOOT, HOLDS, LEAF, PANE, GLOWS, MESH, INSIDE, HEAVY, NOBODY = 1, 2, 4, 8, 16, 32, 64, 128, 256
+FOOT, HOLDS, LEAF, PANE, GLOWS, MESH, INSIDE, HEAVY, NOBODY = 1, 2, 4, 8, 16, 32, 64, 128, 256; ROCKBED = 1024   # 1024: the rock itself, nothing takes it away
 GLOW_TAGS = {'bulb', 'led', 'screen', 'heater', 'beacon', 'flood'}
 class Strs:
     def __init__(s): s.b, s.at = b'\0', {'': 0}
@@ -483,7 +512,7 @@ def make_model(path, parts, looks, order, dark=False, pivot=(0, 0, 0), air=None,
                 used = np.unique(t); re = np.full(len(P), -1); re[used] = np.arange(len(used)); c = np.ones((len(used), 4)); c[:, 3] = light; out = 'in' not in look[1] and 'dry' not in look[1]; c[:, 1] = min(1., look[2] or 0); c[:, 2] = 1 - max(.022, min(1., look[3] or 0)) if out else .996; uvs = uv[used] / tile
                 if l in BORDER and l in HAVE and not isend and FAMILY[p[0]] == 'box': uvs = board_uv(PO, NO, uv, p[6:9], p[-1], l)[used]
                 elif l in ('galv', 'steelpaint') and l in HAVE and FAMILY[p[0]] == 'sheet': uvs = sheet_uv(PO, p[6:9], R, p[-1], FRESH[l])[used]
-                if l in SEAMLESS and l in HAVE and FAMILY[p[0]] == 'box': uvs = wall_uv(P + pivot, N)[used] / tile
+                if (l in SEAMLESS or l in SKINS) and l in HAVE and FAMILY[p[0]] == 'box': uvs = wall_uv(P + pivot, N)[used] / tile
                 if m == 'sheets': uvs = paper_uv(p, PO, p[-1])[used]
                 if m == 'rug': uvs = PO[used][:, [0, 2]] / [p[6], p[8]] + .5
                 if isend == 1 and p[1] != 'hay':                        # no two ends alike: turned, and what was sawn or split from a log has the heart of the tree beside it
@@ -506,6 +535,16 @@ def make_model(path, parts, looks, order, dark=False, pivot=(0, 0, 0), air=None,
     lf.write_model(path, lf.vertices(V, NN, U, tan, C), idx, plist, mats, lods); return ranges, V.min(0), V.max(0), ni // 3
 JOBS = {}
 def job(name):
+    bp, chunks, D, out = JOBS[name]; keep = os.environ.get('COOK_MADE'); f = None
+    if keep:                                                            # for whoever builds: what has not changed since the last time is neither made nor written again
+        import hashlib, pickle; f = f'{keep}/{name}-' + hashlib.sha1(repr((bp['parts'], bp['looks'], bp['bonds'], bp['doors'], bp['links'], inspect_())).encode()).hexdigest()[:16]
+        if os.path.exists(f): return pickle.load(open(f, 'rb'))
+    r = job_(name); f and pickle.dump(r, open(f, 'wb')); return r
+_seen = []
+def inspect_():
+    if not _seen: import hashlib; _seen.append(hashlib.sha1(b''.join(l for l in open(os.path.abspath(__file__), 'rb').read().split(b'def cook(')[0].splitlines(1) if b'_seen' not in l)).hexdigest())
+    return _seen[0]
+def job_(name):
     bp, chunks, D, out = JOBS[name]; air = Air(bp['parts']); r = []
     for c, (ids, k, w) in enumerate(chunks):
         pivot = D[k][1]['at'] if w == 'door' else (0, 0, 0); r.append(make_model(f'{out}/model/farm/{name}-{c}.lfm', bp['parts'], bp['looks'], ids, pivot=pivot, air=air))
@@ -514,7 +553,7 @@ def job(name):
 def cook(out, assets, data, only=None, tex=True, log=print):
     have(assets)
     doc = json.load(gzip.open(os.path.join(data, 'farm/places.json.gz'))); S = Strs(); bps, plan, PP = doc['bps'], doc['plan'], doc['P']; count = collections.Counter(t['bp'] for t in doc['things'])
-    farm_more.mend(doc); more = farm_yard.extend(doc, data); START.update(more['start']); count = collections.Counter(t['bp'] for t in doc['things']); rooms_of(doc); one_roof(doc); BLUE, PART, RANG, CHNK, BOND, DOOR = [], [], [], [], [], []; blueno, tris, info = {}, 0, {}
+    farm_more.mend(doc); more = farm_fill.fill(farm_yard.extend(doc, data), doc, data, log); farm_deep.extend(doc, data, more); worn_skins(doc, assets); START.update(more['start']); count = collections.Counter(t['bp'] for t in doc['things']); rooms_of(doc); one_roof(doc); BLUE, PART, RANG, CHNK, BOND, DOOR = [], [], [], [], [], []; blueno, tris, info = {}, 0, {}
     for name, bp in bps.items():
         if only and name not in only or not count[name]: continue
         parts, looks = bp['parts'], bp['looks']; n = len(parts)
@@ -548,6 +587,7 @@ def cook(out, assets, data, only=None, tex=True, log=print):
             for j, i in enumerate(ids):
                 p = parts[i]; look = looks[p[2]]; tags = set(look[1]); renum[i] = len(PART) - fp; s = p[6:9]; kind = p[0]; big, small = max(s), min(s); fl = 0; vol = s[0] * s[1] * s[2] * (.6 if kind in BLOB else .785 if kind in ROUND or kind[:5] == 'split' else 1) * (.08 if kind in ('pipe', 'can', 'crate', 'bucket', 'wheel') else .3 if kind == 'panel' else 1)
                 if 'foot' in tags: fl |= FOOT
+                if 'bed' in tags: fl |= ROCKBED
                 if kind in ('beam', 'log') and big > 1 or kind == 'rock' and 'foot' in tags or 'leg' in tags or 'rafter' in tags: fl |= HOLDS
                 if w == 'door': fl |= LEAF
                 if p[1] == 'glass': fl |= PANE
@@ -560,7 +600,7 @@ def cook(out, assets, data, only=None, tex=True, log=print):
                 elif kind in BLOB: form = 0 if kind != 'sphere' else 2; half = [v * .43 for v in s] if kind != 'sphere' else half
                 elif kind == 'wedge': form = 3
                 elif kind[:5] == 'split': half = [s[0] * .42, s[1] * .42, s[2] * .5]
-                PART.append(struct.pack('<3f4f3f2f2BHI2H', *p[3:6], *q, *half, mass, mass * STRONG[p[1]], PM[ph], form, fl, len(RANG), len(r[0][j]), c))
+                PART.append(struct.pack('<3f4f3f2f2BHI2H', *p[3:6], *q, *half, mass, mass * STRONG[p[1]] if not fl & ROCKBED else 1e12, PM[ph], form, fl, len(RANG), len(r[0][j]), c))
                 RANG += r[0][j]
             CHNK.append(struct.pack('<5Ii6f', S(mn), S(dk), first, len(ids), r[3], k, *(r[1] + pivot), *(r[2] + pivot)))
         for a, b, t, x, y, z, area, Sn in bp['bonds']: BOND.append(struct.pack('<2I5f', renum[a], renum[b], x, y, z, float(Sn if Sn is not None else (area or 0) * 3e5), area or 0.))
@@ -601,7 +641,7 @@ def cook(out, assets, data, only=None, tex=True, log=print):
                 near = math.hypot(B['x'] - A['x'], B['z'] - A['z'])
                 for k in range(min(len(A['w']), len(B['w']))): cable(A['w'][k], B['w'][k], 5.2 + (k % 2) * .25 if line == 'high' else near * (.016 if k == 3 else .013) + .1, .016 if line == 'high' else .011 if k == 3 else .008, 3 if line == 'high' else int(k == 3), A['id'], B['id'])
     # ---- rooms, cover, spots ...
-    ROOM = [struct.pack('<2I7f3ffiI', S(r['id']), S(next((t['sound'] for t in doc['things'] if t['id'] == r['of']), '') or 'house'), r['x'], (r['y0'] + r['y1']) / 2, r['z'], *yawq(r['yaw']), r['hx'], (r['y1'] - r['y0']) / 2, r['hz'], .10 if r['id'] in ('cellar', 'privy', 'servers', 'latrine') else .22, thno.get(r['of'], -1), S(','.join(r['doors']))) for r in plan['rooms']] + [struct.pack('<2I7f3ffiI', S(r['id']), S(r['sound'] if isinstance(r['sound'], str) else 'cabin'), *r['at'], *yawq(r['yaw']), *r['half'], r['sky'] or .2, -1, 0) for r in PP['rooms']]
+    ROOM = [struct.pack('<2I7f3ffiI', S(r['id']), S(next((t['sound'] for t in doc['things'] if t['id'] == r['of']), '') or 'house'), r['x'], (r['y0'] + r['y1']) / 2, r['z'], *yawq(r['yaw']), r['hx'], (r['y1'] - r['y0']) / 2, r['hz'], 0. if r['id'][:5] == 'deep.' else .10 if r['id'] in ('cellar', 'privy', 'servers', 'latrine') else .22, thno.get(r['of'], -1), S(','.join(r['doors']))) for r in plan['rooms']] + [struct.pack('<2I7f3ffiI', S(r['id']), S(r['sound'] if isinstance(r['sound'], str) else 'cabin'), *r['at'], *yawq(r['yaw']), *r['half'], r['sky'] or .2, -1, 0) for r in PP['rooms']]
     COVR = [struct.pack('<5f', *c) for c in plan['cover'] + PP['cover']]
     HIDE = [struct.pack('<5f2I', h['x'], h['y'], h['z'], h['r'], h['k'], S(h['kind']), h['bodies']) for h in plan['hides']] + [struct.pack('<5f2I', *h['at'], h['r'], h['k'], S(h['kind']), h['bodies']) for h in PP['hides']]
     CLMB = [struct.pack('<8f', c['x'], c['y0'], c['z'], c['x'], c['y1'], c['z'], c['yaw'], c['w']) for c in plan['climb']] + [struct.pack('<8f', *c['at'], c['at'][0], c['y1'], c['at'][2], c['yaw'], c['w']) for c in PP['climb']]
@@ -639,7 +679,7 @@ def cook(out, assets, data, only=None, tex=True, log=print):
     RNDS = [struct.pack('<4I', S(r['id']), int(r['pair']), 0, len(r['pts'])) + b''.join(struct.pack('<5f', p['x'], p['y'], p['z'], p['wait'], p.get('yaw', 99.) if p.get('yaw') is not None else 99.) for p in r['pts']) for r in plan['routes']]
     LOOS = [struct.pack('<2I7f', S(l['kind']), S(l['place']), *l['at'], *yawq(l['yaw'])) for l in PP['loose']]
     LITE = [struct.pack('<I6ff2I', S(l['kind']), *l['at'], *(l['to'] or (0, 0, 0)), float(l['power']) if l['to'] or l['kind'] != 'work' else 1., int(bool(l['on'])), S(l['place'])) for l in PP['lights']]
-    blocks = [('STRS', None), ('BLUE', BLUE), ('PART', PART), ('RANG', [struct.pack('<2I', a, b) for a, b in RANG]), ('CHNK', CHNK), ('BOND', BOND), ('DOOR', DOOR), ('THNG', THNG), ('CABL', CABL), ('ROOM', ROOM), ('COVR', COVR), ('HIDE', HIDE), ('CLMB', CLMB), ('SPOT', SP), ('RNDS', RNDS), ('LOOS', LOOS), ('LITE', LITE), *([] if only else [('WALL', [struct.pack('<7fI', *w) for w in more['walls']]), ('FLOR', [struct.pack('<9f', *f) for f in more['floors']]), ('PROP', [struct.pack('<I4f', S(p[0]), *p[1:]) for p in more['props']]), ('CLEA', [struct.pack('<5f', *c) for c in more['clear']])])]; blocks = [(t, S.b if b is None else b''.join(b)) for t, b in blocks]; pad = lambda b: b + b'\0' * (-len(b) % 16)
+    blocks = [('STRS', None), ('BLUE', BLUE), ('PART', PART), ('RANG', [struct.pack('<2I', a, b) for a, b in RANG]), ('CHNK', CHNK), ('BOND', BOND), ('DOOR', DOOR), ('THNG', THNG), ('CABL', CABL), ('ROOM', ROOM), ('COVR', COVR), ('HIDE', HIDE), ('CLMB', CLMB), ('SPOT', SP), ('RNDS', RNDS), ('LOOS', LOOS), ('LITE', LITE), *([] if only else [('WALL', [struct.pack('<7fI', *w) for w in more['walls']]), ('FLOR', [struct.pack('<9f', *f) for f in more['floors']]), ('PROP', [struct.pack('<I4f', S(p[0]), *p[1:]) for p in more['props']]), ('CLEA', [struct.pack('<5f', *c) for c in more['clear']]), ('DVOI', [struct.pack('<I8fI', S(v[0]), *v[1:]) for v in more['deep']['voids']]), ('DWLK', [struct.pack('<7fI', *v) for v in more['deep']['walk']]), ('DWAL', [struct.pack('<7fI', *v) for v in more['deep']['walls']]), ('DHOL', [struct.pack('<6f', *v) for v in more['deep']['holes']]), ('DWET', [struct.pack('<6f', *more['deep']['wet'])])])]; blocks = [(t, S.b if b is None else b''.join(b)) for t, b in blocks]; pad = lambda b: b + b'\0' * (-len(b) % 16)
     os.makedirs(f'{out}/data', exist_ok=True)
     with open(f'{out}/data/world.lfw', 'wb') as f:
         f.write(pad(struct.pack('<4sI', b'LFW1', len(blocks)) + b''.join(struct.pack('<4sI', t.encode(), len(b)) for t, b in blocks)))

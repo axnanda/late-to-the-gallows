@@ -10,6 +10,7 @@ cbuffer LandCB : register(b2) {
     float4 stainMap;                               // xy corner, z 1/size, w 1 = there is something
     float4 landMisc;                               // x half of the map, y half of the far map, z 1 = small shape on, w seconds
     float4 splash[8];                              // rings on puddles: x z of a step, a wheel, a bullet; seconds as in landMisc.w when it happened; strength, 0 = none
+    float4 holeAt[4], holeTurn[4];                 // where the ground is open over the halls: middle x z, half x z; cos, sin, only ground lower than this, 1 = used
 };
 #ifndef OWN_DRAW
 cbuffer Draw : register(b0) { uint tTiles, atTiles, lower, spare; float4x4 sunVP; };

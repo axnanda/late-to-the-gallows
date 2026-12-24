@@ -15,7 +15,7 @@ void armsStart() {
 void equip(u32 i, Kit k) { ms[i].kit = k; us[i].mv.gun = k == Carbine; refill(i); }
 void refill(u32 i) { Unit& u = us[i]; const Arm& A = ARMS[ms[i].kit]; u.rounds = A.mag; u.spare = A.spare; u.dry = false; u.reloadT = 0; u.mv.load = 0; ms[i].reloads = false; }
 bool shoots(u32 i) { u8 k = ms[i].kit; return (k == Carbine || k == Pod || k == Heavy) && !us[i].dry && !ms[i].blind; }
-bool mayShoot(u32 i) { Drive d = ms[i].drive; return F.free && mission::now().phase != mission::Phase::Held /* he sits bound behind a door: nobody shoots through it */ && (d == Drive::Rider || d == Drive::Warden); }
+bool mayShoot(u32 i) { Drive d = ms[i].drive; if (ms[i].below) return ms[i].loose && mission::now().phase != mission::Phase::Held; return F.free && mission::now().phase != mission::Phase::Held /* he sits bound behind a door: nobody shoots through it */ && (d == Drive::Rider || d == Drive::Warden); }
 void freedom(f32 dt) { if (mission::now().phase == mission::Phase::Held) { F.hot = 0; return; }    // weapons are free once he has fired or hurt somebody (robots.cpp, mind), or once the alarm has stood at Hunt for some seconds; and they stay free until nobody asks for him any more
     if (W.alarm >= Alarm::Hunt) F.hot += dt; else if (W.alarm <= Alarm::Ask) F.hot = std::max(0.f, F.hot - dt * .05f); bool was = F.free; F.free = lawful() ? F.free : true; if (fired() || F.hot > LEVELS[(u32)W.hard & 3].free) F.free = true; if (F.hot <= 0 && !fired()) F.free = false; if (F.free && !was) for (auto& m : ms) if (m.kit && m.kit != Charge && m.motor > 0 && dist2(m.p, player::me().p) < 70 * 70) ev::send(Noise{m.id, m.p, 16, Noise::Machine});   // bolts go home: that is heard
 }

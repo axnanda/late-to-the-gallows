@@ -1,5 +1,6 @@
 // What stands in drums, tanks, cans and jugs runs out of every hole below its surface, as fast as what stands above the hole presses it out, and stops when the surface has sunk to the hole.
 // At most 32 vessels and 96 holes; a vessel nobody has shot is not known here and costs nothing.
+#include "../deep/deep.h"
 #include "frame.h"
 #include "../farm/farm.h"
 #include "../fx/fx.h"
@@ -26,6 +27,6 @@ void leaksStep() {
     for (u32 k = 0; k < std::size(holes); k++) { auto& h = holes[k]; if (!h.on) continue; auto& v = vessels[h.of]; Pose p; if (!v.on || !frameOf(v, p)) { h.on = false; continue; } if (v.farm < 0) if (auto* t = find(v.thing)) v.litres = t->fuel, v.what = t->liquid;
         f32 up = 0; for (int a = 0; a < 3; a++) { V3 e{}; e[a] = v.half[a]; up += std::fabs(rot(p.q, e).y); } V3 at = p * h.at, out = rot(p.q, h.out); f32 level = p.p.y - up + 2 * up * clampf(v.litres / v.full), head = level - at.y; if (head < .004f || v.litres <= .01f) continue;
         f32 l = std::min(v.litres, leakFlow(h.r, head) * W.dt); v.litres -= l; if (v.farm < 0) if (auto* t = find(v.thing)) { t->fuel = v.litres; if (t->fuel <= .01f) { t->fuel = 0; t->liquid = Liquid::None; } } f32 speed = .97f * std::sqrt(19.6f * head); V3 way = out * speed; if ((tick + k) % 2 == 0 && dist2(at, eye) < 60 * 60) fx::jet(at + out * .004f, way, v.what != Liquid::Water, h.r);
-        f32 g = land::height(at.x, at.z), t = (way.y + std::sqrt(way.y * way.y + 19.6f * std::max(.02f, at.y - g))) / 9.8f; v.lands = at + flat(way) * t; v.spent += l; if ((v.due += W.dt) > 1) { v.due = 0; if (v.what != Liquid::None) spill(v.lands, v.what, v.spent); v.spent = 0; } }
+        f32 g = deep::ground(at.x, at.z, at.y), t = (way.y + std::sqrt(way.y * way.y + 19.6f * std::max(.02f, at.y - g))) / 9.8f; v.lands = at + flat(way) * t; v.spent += l; if ((v.due += W.dt) > 1) { v.due = 0; if (v.what != Liquid::None) spill(v.lands, v.what, v.spent); v.spent = 0; } }
 }
 }

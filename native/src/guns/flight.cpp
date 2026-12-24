@@ -1,5 +1,6 @@
 // Bullets, pellets, bolts, stones, grenades and rockets: one pool, one law. Each step has two halves: where would each go and what does it meet (spread over the workers, nothing is changed),
 // then what comes of it, one after the other in a fixed order, so that the same seed gives the same game.
+#include "../deep/deep.h"
 #include "own.h"
 #include "../core/jobs.h"
 #include "../anim/people.h"
@@ -14,7 +15,7 @@ using phys::Mat;
 Bullet bullets[MostBullets]; u32 bulletCount; Arrow arrows[MostArrows]; u32 arrowCount; Rng rng;
 static void trees(V3 p, f32 r, std::vector<forest::Tree>& out) { forest::near(p, r, out); }
 static bool ground(V3 a, V3 b, V3& at, V3& n, Mat& mat) { if (!land::ray(a, b, at)) return false; auto s = land::spot(at.x, at.z); n = land::normal(at.x, at.z); if (len2(n) < .5f) n = {0, 1, 0}; mat = s.kind == land::Rock || s.kind == land::Asphalt ? Mat::Rock : s.kind == land::Snow ? Mat::Ice : Mat::Earth; return true; }
-static f32 water(V3 p) { f32 w = land::waterLevel(p.x, p.z); return w > -1e8f && land::height(p.x, p.z) < w ? w : -1e9f; }
+static f32 water(V3 p) { if (deep::under(p)) return deep::water(p.x, p.z, p.y); f32 w = land::waterLevel(p.x, p.z); return w > -1e8f && land::height(p.x, p.z) < w ? w : -1e9f; }
 Ask real{phys::ray, ground, water, trees, ::wind, true}, ask = real;
 
 // ---------------------------------------------------------------- stuff

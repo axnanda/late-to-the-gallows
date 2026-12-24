@@ -6,7 +6,7 @@
 #include "ambient.hlsli"
 #define HAVE_SKY 1
 #endif
-cbuffer K : register(b0) { uint color, normal, misc, depth, glow, ao, mask, dst; uint tiles, tilesAt, tilesX, binsAt; uint free0, free1, free2, showLight; float binScale; uint nearLit, mirrors /* half size: what rays saw in smooth surfaces (rays_hw.cs), else light_mirror.cs; 0 = none */, traced /* nearLit holds ALL light from around: rays (rays_gi.cs) */; float sharp /* rougher than this: the mirror of half size from light_mirror.cs. < 0: `mirrors` comes from rays */; };
+cbuffer K : register(b0) { uint color, normal, misc, depth, glow, ao, mask, dst; uint tiles, tilesAt, tilesX, binsAt; uint free0, free1, free2, showLight; float binScale; uint nearLit, mirrors /* half size: what rays saw in smooth surfaces (rays_hw.cs), else light_mirror.cs; 0 = none */, traced /* nearLit holds ALL light from around: rays (rays_gi.cs) */; float sharp /* rougher than this: only the mirror of half size from light_mirror.cs; smoother: the picture first. < 0: `mirrors` comes from rays */; };
 // Lamps of this pixel: lamps that touch its tile of 32 x 32 AND its slice of depth (M. Drobot 2017: two small bit masks instead of a grid of lists)
 uint2 lampsHere(uint2 px, float z) { uint2 t = px >> 5; uint2 a = BB[tiles].Load2(tilesAt + (t.y * tilesX + t.x) * 8); uint b = min(uint(max(log2(z * 4) * binScale, 0)), 63); return a & BB[tiles].Load2(binsAt + b * 8); }
 // The world as a thermal sight sees it: 0 = as cold as the clear sky, 1 = skin. Ground and walls differ a little: what the sun warms, what looks at the cold sky. post makes grey or colours of it
@@ -16,9 +16,11 @@ float3 nearLight(uint2 px, float z, uint from) { if (z > 240) return 0; float2 h
 // Smooth and wet things only: first what the picture itself shows, then a ray through the box model of the world, then the sky. What is a little rough takes the picture from the quarter one.
 float3 mirrorOf(float3 p, float3 n, float3 d, float rough, uint2 px, float3 sky) {
     float most = tabG.z & 1 ? .16f : traced ? .5f : .34f; if (rough > most) return sky; float z = viewZ(T2[depth][px].x), share = saturate((most - rough) * 10); if (z > 160) return sky; if (mirrors && sharp < 0 && z < 150) return lerp(sky, nearLight(px, z, mirrors), share);
-    if (!mirrors || rough < sharp || sharp < 0) return lerp(sky, mirrorAll(p, n, d, ign(px)), share);
+    // Sharp mirrors: the picture itself pixel by pixel; what it does not hold comes from the half size one, which walks through the box model. That walk (with its lamps) stood in here a second time and made this program so large that a driver took minutes to build it
+    float4 m = 0; if (!mirrors || rough < sharp || sharp < 0) { m = z < 160 ? screenMirror(p + n * (.01 + z * .0006), d, ign(px), z < 45 ? 14 : 7, 60) : 0; if (m.a >= 1) return lerp(sky, m.rgb, share); }
+    if (!mirrors || sharp < 0) return lerp(sky, m.rgb, m.a * share);
     float2 h = px * .5 - .25; int2 b = int2(floor(h)); float2 f = h - b; float3 s = 0; float w = 0; for (uint i = 0; i < 4; i++) { int2 o = int2(i & 1, i >> 1); float4 q = T2[mirrors].Load(int3(clamp(b + o, 0, int2(size.xy + 1) / 2 - 1), 0)); float k = ((o.x ? f.x : 1 - f.x) * (o.y ? f.y : 1 - f.y) + .02) * (q.a > 0) / (1 + 60 * abs(q.a - z) / z); s += q.rgb * k; w += k; }
-    return w > 1e-4 ? lerp(sky, s / w, share) : sky;
+    float3 r = w > 1e-4 ? s / w : sky; return lerp(sky, lerp(r, m.rgb, m.a), share);
 }
 // Contact: what stands close to the surface towards a lamp, read from the depth picture. For the strongest lamp of a pixel only: 8 reads. Lamps have coarse maps or none, and a cup under a lamp floated without this
 float touching(float3 p, float3 n, float3 L, float z, float noise) {

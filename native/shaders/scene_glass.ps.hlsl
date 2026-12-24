@@ -1,4 +1,5 @@
 // Panes, bottles, lenses: a thin film that mirrors the sky and the sun, with dust and streaks on it that catch light. Over the lit picture, premultiplied.
+#define NO_LAMPS_ON
 #include "scene_surf.hlsli"
 #include "ambient.hlsli"
 #include "light.hlsli"

@@ -1,4 +1,5 @@
 // How they hunt together: what one of them sees all of them know (while the mast carries it), the last place and the way he went are kept for minutes, each comes from a side of its own, they push nearer at the same time, and who has a gun looks for a place that sees him, has a trunk beside it, lies higher and is no doorway. One place is looked at by one machine at a time, a few rays each: cheap.
+#include "../deep/deep.h"
 #include "unit.h"
 #include "../forest/forest.h"
 #include "../land/land.h"
@@ -29,8 +30,8 @@ void posts(u32 i, f32 dt) {
     bool sees = u.seenAge < .6f; if (u.posted && !sees && len(flat(u.post - m.p)) < 1.2f && u.postT > 2.2f) u.postK = -9;     // stands there and sees nothing: another one
     u.ring = std::min(F.ring, 26.f); f32 base = u.sector ? u.bear : yawTo(him, m.p) + PI, a = base + u.rng.range(-.55f, .55f), r = std::max(4.f, u.ring + u.rng.range(-3.5f, 5.f)); V3 p = him + V3{std::sin(a), 0, std::cos(a)} * r; f32 k = 0;
     // points a body cannot stand on are no places: a trunk beside it is, a trunk in it is not
-    stems.clear(); forest::near(onGround(p), 2.6f, stems); f32 beside = 9; for (auto& t : stems) { f32 q = len(flat(t.p - p)) - t.radius; if (q < .42f) { if (!u.posted) u.goal = him; return; } if (t.radius > .09f) beside = std::min(beside, q); } if (beside < 1.1f) k += .8f;
-    p = onGround(p); if (land::spot(p.x, p.z).water > .3f) return; k += clampf((p.y - him.y) * .09f, -.5f, .7f) - len(flat(p - m.p)) * .035f - std::abs(wrapAngle(a - base)) * .5f; for (u32 q = 0; q < ms.size(); q++) if (q != i && us[q].posted && ms[q].does == Does::Hunt && dist2(us[q].post, p) < 9) k -= .9f;
+    stems.clear(); if (!deep::under(p)) forest::near(onGround(p), 2.6f, stems); f32 beside = 9; for (auto& t : stems) { f32 q = len(flat(t.p - p)) - t.radius; if (q < .42f) { if (!u.posted) u.goal = him; return; } if (t.radius > .09f) beside = std::min(beside, q); } if (beside < 1.1f) k += .8f;
+    p = onGround(p); if (!deep::under(p) && land::spot(p.x, p.z).water > .3f) return; k += clampf((p.y - him.y) * .09f, -.5f, .7f) - len(flat(p - m.p)) * .035f - std::abs(wrapAngle(a - base)) * .5f; for (u32 q = 0; q < ms.size(); q++) if (q != i && us[q].posted && ms[q].does == Does::Hunt && dist2(us[q].post, p) < 9) k -= .9f;
     if (u.posted && k + 2 < u.postK + .25f) return; V3 e = p + V3{0, 1.38f, 0}, h = him + V3{0, std::max(.4f, player::signs().height * .6f), 0}; if (phys::clear(e, h, m.id, W.player)) k += 2 * (1 - .6f * forest::cover(e, h));
     if (k <= u.postK + .25f && u.posted) return; V3 s = norm(flat(him - p), {1, 0, 0}), side{-s.z, 0, s.x}; if (phys::ray(p + V3{0, 1, 0}, p + V3{0, 1, 0} + side * .9f, phys::World) && phys::ray(p + V3{0, 1, 0}, p + V3{0, 1, 0} - side * .9f, phys::World)) return; if (phys::ray(p + V3{0, 2.2f, 0}, p + V3{0, .5f, 0}, phys::World)) return;   // in a doorway, or in a wall
     u.post = p; u.postK = k; u.postT = 0; u.posted = true;
