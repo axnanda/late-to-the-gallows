@@ -15,7 +15,7 @@ void builtWeather(inout Weather w, uint kind, float3 paintCol, uint skin, float2
     float3 ox = ddx(local), oy = ddy(local), nl = cross(ox, oy); nl /= max(length(nl), 1e-9); float mpp = max(length(ox), length(oy)); float up = local.y; bool outside = dirt > .012, wall = abs(g.y) < .5; float2 um = uv * tile;   // um: metres on the board
     bool ribs = kind >= 8; if (ribs) kind -= 5; bool turned = false;
     if (kind == 1 && outside && wall && dot(local.xz, nl.xz) > 1.2) { kind = 6; outside = false; dirt = .3; turned = true; }         // nobody painted the inside of barn walls: a face that looks at the middle of its building (nl points away from the eye) is dry brown wood
-    float2 al = abs(nl.y) > .96 ? float2(1, 0) : normalize(float2(-nl.z, nl.x) + 1e-4), wt = float2(dot(local.xz, al), dot(local.xz, float2(-al.y, al.x)) * .31 + up); float nearK = smoothstep(.16, .03, mpp);
+    float2 al = abs(nl.y) > (outside ? .96 : .5) /* inside: folds of a blanket stay on one side of this, else each face of it had a shade of its own */ ? float2(1, 0) : normalize(float2(-nl.z, nl.x) + 1e-4), wt = float2(dot(local.xz, al), dot(local.xz, float2(-al.y, al.x)) * .31 + up); float nearK = smoothstep(.16, .03, mpp);
     float wF = fwN(wt * float2(.47, .40) + 3.1) * .62 + fwN(wt * float2(1.25, .8) + 11.) * .38 - .5, wS = (fwN(wt * float2(7.3, .42) + 5.) - .5) * nearK, wM = fwN(wt * float2(2.6, 2.1) + 23.) - .5, north = smoothstep(.15, .8, -g.z), sunny = smoothstep(0., .9, g.z);
     float n1 = fwN(um * 8. + seed * 91.), n2 = lerp(.5, fwN(um * 43. + seed * 53.), smoothstep(.025, .005, mpp)); if (!outside) { wF *= .35; wS = 0; wM *= .4; north = sunny = 0; }
     float lw = fwL(w.col);

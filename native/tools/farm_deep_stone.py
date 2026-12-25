@@ -28,9 +28,12 @@ def hollows(P, cell, seed):
     return np.clip(np.sqrt(a) / np.maximum((np.sqrt(a) + np.sqrt(b)) * .5, 1e-6), 0, 1)
 def smooth(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 def rotm(q): x, y, z, w = q; return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
-def cubed(P, N, I, off, L=None):
-    t = I.reshape(-1, 3); a = np.abs(np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]])).argmax(1); u, back = np.unique((t * 3 + a[:, None]).ravel(), return_inverse=True); v, side = u // 3, u % 3; Q = P[v]
-    uv = np.where((side == 0)[:, None], np.stack([Q[:, 2], -Q[:, 1]], 1), np.where((side == 1)[:, None], Q[:, [0, 2]], np.stack([Q[:, 0], -Q[:, 1]], 1))) + off + side[:, None] * .37; return Q, N[v], uv, back.ravel(), np.zeros(len(v)), (np.ones(len(v)) if L is None else L[v])
+def cubed(P, N, I, off, L=None, main=None, at=0):
+    """main: the axis a whole wall looks along. Its picture is laid on from there, save on faces that stand nearly edge on: when every face chose for itself, a rough wall was a board of light and dark squares"""
+    t = I.reshape(-1, 3); a = np.abs(np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]]))
+    if main is not None: l = np.linalg.norm(a, axis=1) + 1e-12; a[:, main] = np.where(a[:, main] > .26 * l, 9 * l, a[:, main])
+    a = a.argmax(1); u, back = np.unique((t * 3 + a[:, None]).ravel(), return_inverse=True); v, side = u // 3, u % 3; Q = P[v]; Q = Q + at
+    uv = np.where((side == 0)[:, None], np.stack([Q[:, 2], -Q[:, 1]], 1), np.where((side == 1)[:, None], Q[:, [0, 2]], np.stack([Q[:, 0], -Q[:, 1]], 1))) + off + side[:, None] * .37; return P[v], N[v], uv, back.ravel(), np.zeros(len(v)), (np.ones(len(v)) if L is None else L[v])
 def flat(tris, off, light=1.):
     """triangles with a face of their own each"""
     P = np.array(tris, float).reshape(-1, 3); t = P.reshape(-1, 3, 3); n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12; return cubed(P, np.repeat(n, 3, 0), np.arange(len(P)), off, np.full(len(P), light))
@@ -67,7 +70,7 @@ def icerock(p, tags, lod):
     ring = np.zeros(A.shape, bool); ring[[0, -1]] = True; ring[:, [0, -1]] = True; P[ring.ravel(), a] += sg * .30
     T = facing(P, quads(nu + 2, nv + 2), np.eye(3)[a] * -sg); W = P @ R.T + at; L = .60 + .32 * rim ** 2 + .08 * fine
     if a != 1: L *= .72 + .28 * smooth(.0, .5, soft(W * [.25, 1., .25], .42, 51) + .12)                    # years, one above the other
-    Q, n, uv, I, E, L = cubed(P, N, T.ravel(), (0, 0), L); w = Q @ R.T + at; return Q, n, uv + (0, 0), I, E, np.clip(L, .2, 1)
+    Q, n, uv, I, E, L = cubed(P, N, T.ravel(), (0, 0), L, a, at if abs(R - np.eye(3)).max() < 1e-3 else 0); return Q, n, uv, I, E, np.clip(L, .2, 1)
 def spike(h, r, seed, lod, top=1., bend=.03):
     """one icicle, root at y = 0, point at y = h; ripples a thumb apart"""
     seg = (8, 6, 4, 3)[lod] if r > .03 else (5, 4, 3, 3)[lod]; n = max(2, min((16, 7, 3, 1)[lod], int(h / (.06, .15, .5, 9)[lod]))); t = np.linspace(0, 1, n + 1); q = h01(seed, 1) * 6.28; k = (1 - t) ** (.75 + .5 * h01(seed, 2)) * r + .0025; k = k * (1 + .9 * top * np.exp(-t * h / max(r * 2.2, .02))); k *= 1 + (.09 * np.sin(t * h * 95 + q) + .10 * np.sin(t * h * 21 + q * 3) if lod < 2 else 0)
@@ -129,7 +132,7 @@ def block(p, tags, lod, seed, off):
         else: d = .012 * soft(W, 1.4, 1) + .010 * np.sin(np.hypot(x + su * .7, y + sv) * 26) * soft(W, .8, 6) + .06 * lean + .02
         d = d + smooth(lip * 1.05, 0, e) * (.012 + .16 * np.maximum(soft(W, .45, 9) - .42, 0) + .22 * np.maximum(soft(W, 1.3, 10) - .66, 0)); return P, d, W
     P, d, W = out(A, B); P[:, a] = -sg * s[a] / 2 + sg * d; e = .012; dx = (out(A + e, B)[1] - out(A - e, B)[1]) / (2 * e); dy = (out(A, B + e)[1] - out(A, B - e)[1]) / (2 * e); N = np.zeros_like(P); N[:, a] = -sg; N[:, u] = dx; N[:, v] = dy; N /= np.linalg.norm(N, axis=1, keepdims=True); T = facing(P, quads(len(cu) - 1, len(cv) - 1), np.eye(3)[a] * -sg)
-    top = (sv / 2 - P[:, v]) / sv if a != 1 else .5 * np.ones(len(P)); st = soft(np.stack([W[:, u] * 1.0, W[:, 1] * .10, W[:, a] * 0 + 7], 1), .34, 12); L = (.88 + .12 * soft(W, 2.1, 14)) * (1 - .45 * smooth(.52, .8, st) * (1 - .5 * top)) * (.62 + .38 * smooth(0, .16, np.minimum(su / 2 - np.abs(P[:, u]), sv / 2 - np.abs(P[:, v])))); G = [cubed(P, N, T.ravel(), off, L)]
+    top = (sv / 2 - P[:, v]) / sv if a != 1 else .5 * np.ones(len(P)); st = soft(np.stack([W[:, u] * 1.0, W[:, 1] * .10, W[:, a] * 0 + 7], 1), .34, 12); L = (.88 + .12 * soft(W, 2.1, 14)) * (1 - .45 * smooth(.52, .8, st) * (1 - .5 * top)) * (.62 + .38 * smooth(0, .16, np.minimum(su / 2 - np.abs(P[:, u]), sv / 2 - np.abs(P[:, v])))); G = [cubed(P, N, T.ravel(), off, L, a)]
     nu, nv = len(cu), len(cv); idx = np.arange(nu * nv).reshape(nu, nv); back = sg * s[a] / 2
     for line, ax, z in ((idx[0], u, -1), (idx[-1], u, 1), (idx[:, 0], v, -1), (idx[:, -1], v, 1)):
         if lod < 2 and len(line) > 12: line = line[np.unique(np.r_[np.arange(0, len(line), 3), len(line) - 1])]

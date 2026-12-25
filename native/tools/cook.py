@@ -15,7 +15,7 @@ def run(part, job, out):
         m = importlib.import_module('cook_' + part); r = m.cook(out, str(A), str(D)) if job is None else m.one(job, out, str(A), str(D)); return part, job, True, r, time.time() - t
     except Exception: return part, job, False, '\n'.join(traceback.format_exc().splitlines()[-4:]), time.time() - t
 def stamp(part):
-    h = hashlib.sha1(); fs = [T / f'cook_{part}.py', T / 'cooklib.py', T / 'lf.py', T / 'texc.cpp', T / 'meshc.cpp']; m = importlib.import_module('cook_' + part); fs += sorted((D / part).rglob('*'))
+    h = hashlib.sha1(); fs = [T / f'cook_{part}.py', T / 'cooklib.py', T / 'lf.py', T / 'texc.cpp', T / 'meshc.cpp']; m = importlib.import_module('cook_' + part); fs += sorted((D / part).rglob('*')) + sorted(T.glob(part + '_*.py'))
     for g in getattr(m, 'INPUTS', []): base, rest = g.split('/', 1); fs += sorted((A if base == 'assets' else D).glob(rest))
     for f in fs:
         if f.is_file(): h.update(f.name.encode()); h.update(hashlib.sha1(f.read_bytes()).digest())

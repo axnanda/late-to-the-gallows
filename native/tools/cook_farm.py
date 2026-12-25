@@ -520,15 +520,30 @@ class Air:
             for f, a in zip(far, amount): hit = np.maximum(hit, s.g[s.cell(P + N * .05 + v * f)] * a)
             out += hit
         return np.clip(1.08 - out / 10 * .95, .12, 1.)
+def off_by(P0, P, I):
+    """how far the points P0 of the fine shape lie from the coarse one (P, I), in metres: what nineteen of twenty stay under"""
+    from scipy.spatial import cKDTree
+    if len(P0) > 2500: P0 = P0[np.linspace(0, len(P0) - 1, 2500).astype(int)]
+    T = P[I.reshape(-1, 3)]; T = T[np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1) > 1e-9]
+    if not len(T): return 0.
+    k = min(12, len(T)); near = cKDTree(T.mean(1)).query(P0, k)[1].reshape(len(P0), k); A = T[near]; a, u, v = A[:, :, 0], A[:, :, 1] - A[:, :, 0], A[:, :, 2] - A[:, :, 0]; w = P0[:, None] - a
+    uu, uv, vv, wu, wv = (u * u).sum(2), (u * v).sum(2), (v * v).sum(2), (w * u).sum(2), (w * v).sum(2); D = np.maximum(uu * vv - uv * uv, 1e-18); s, t = (vv * wu - uv * wv) / D, (uu * wv - uv * wu) / D
+    best = np.where((s >= 0) & (t >= 0) & (s + t <= 1), np.linalg.norm(w - s[:, :, None] * u - t[:, :, None] * v, axis=2), 9e9)
+    for o, e in ((w, u), (w, v), (w - u, v - u)): q = np.clip((o * e).sum(2) / np.maximum((e * e).sum(2), 1e-18), 0, 1); best = np.minimum(best, np.linalg.norm(o - q[:, :, None] * e, axis=2))
+    return float(np.percentile(best.min(1), 95))
 def make_model(path, parts, looks, order, dark=False, pivot=(0, 0, 0), air=None, wet=True):
     """one chunk: parts in this order; -> ranges per part [(first index, count)]"""
-    V, NN, U, C, idx, lods, plist, ranges = [], [], [], [], [], [], [], [[] for _ in order]; nv = ni = 0; mats, matno = [], {}; pivot = np.array(pivot)
+    V, NN, U, C, idx, lods, plist, ranges = [], [], [], [], [], [], [], [[] for _ in order]; nv = ni = 0; mats, matno = [], {}; pivot = np.array(pivot); fine, off = {}, [0.] * 4   # shapes of their own (ice, blankets, coats): how far each step is off is measured, else a lamp throws the shadow of a coarse wall onto the fine one, in squares
     for lod in range(4):
         by = collections.OrderedDict()
         for k, i in enumerate(order):
             p = parts[i]; look = looks[p[2]]; g = shape_of(p, look[1], lod, (path, i) if False else p[-1])
             if g is None: continue
-            P, N, uv, I, E, *own = g; R = rotm(p[9:13]); PO, NO = P, N; P = P @ R.T + np.array(p[3:6]) - pivot; N = N @ R.T
+            P, N, uv, I, E, *own = g; R = rotm(p[9:13]); PO, NO = P, N
+            if stone.takes(p) or any(t.startswith('shape:') for t in look[1]):
+                if lod == 0: fine[i] = P
+                elif i in fine: off[lod] = max(off[lod], off_by(fine[i], P, I))
+            P = P @ R.T + np.array(p[3:6]) - pivot; N = N @ R.T
             if p[1] == 'glass' and max(p[6:9]) > .1: N = N + (np.array([h01(p[-1], 61), h01(p[-1], 62), h01(p[-1], 63)]) - .5) * .035; N = N / np.linalg.norm(N, axis=1, keepdims=True)    # every pane sits in its putty at an angle of its own
             wood = (p[1] in ('wood', 'pine', 'greenwood', 'plywood') or p[1] == 'hay' and min(p[6:9]) > .2) and lod < 2; tri = I.reshape(-1, 3); e = E[tri].min(1).round().astype(int) if wood else np.zeros(len(tri), int); split_ = FAMILY[p[0]] == 'split'
             for isend in (0, 1, 2) if split_ else (0, 1):
@@ -553,7 +568,8 @@ def make_model(path, parts, looks, order, dark=False, pivot=(0, 0, 0), air=None,
             f = ni
             for k, P, N, uv, c, t in l: V.append(P); NN.append(N); U.append(uv); C.append(c); idx.append(t.ravel() + nv); ranges[k].append((ni, t.size)); nv += len(P); ni += t.size
             plist.append((f, ni - f, matno[m]))
-        lods.append((first, len(plist) - first, (0., .006, .03, .12)[lod]))
+        lods.append((first, len(plist) - first, max((0., .006, .03, .12)[lod], min(.10, max(off[:lod + 1])))))
+    if '--off' in sys.argv and max(off) > .006: print('off by', os.path.basename(path), [round(v, 3) for v in off], 'triangles', [sum(q[1] for q in plist[a:a + n]) // 3 for a, n, _ in lods])
     if not V: return None
     V, NN, U, C, idx = np.concatenate(V), np.concatenate(NN), np.concatenate(U), np.concatenate(C), np.concatenate(idx)
     if air is not None: C[:, 0] = air.light(V + pivot, NN)
