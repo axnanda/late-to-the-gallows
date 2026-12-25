@@ -82,7 +82,7 @@ void picturesStep() { for (u32 i = 0; i < g.dev.size() && i < 64; i++) { auto& v
 static void lampsStep() {
 #if __has_include("../farm/farm.h")
     static bool was[8]; if (W.time < .05) for (auto& w : was) w = true; auto& ls = farm::lights(); u32 k = 0;
-    for (auto& v : g.dev) { if (v.kind != Dev::Lamp || k >= 8) continue; bool on = v.on > .5f && !v.dead; if (on != was[k]) { was[k] = on; for (u32 i = 0; i < ls.size(); i++) { if (dist(flat(ls[i].at), flat(v.at)) > 28) continue; const Device* best = &v; for (auto& o : g.dev) if (o.kind == Dev::Lamp && dist(o.at, ls[i].at) < dist(best->at, ls[i].at)) best = &o; if (best == &v) farm::lightSwitch(i, on); } } k++; }
+    for (auto& v : g.dev) { if (v.kind != Dev::Lamp || k >= 8) continue; bool on = v.on > .5f && !v.dead; if (on != was[k]) { was[k] = on; for (u32 i = 0; i < ls.size(); i++) { if (land::height(ls[i].at.x, ls[i].at.z) - ls[i].at.y > 1 /* the halls have breakers of their own: by day the yard's lamps are off, and with them went every room right below */ || dist(flat(ls[i].at), flat(v.at)) > 28) continue; const Device* best = &v; for (auto& o : g.dev) if (o.kind == Dev::Lamp && dist(o.at, ls[i].at) < dist(best->at, ls[i].at)) best = &o; if (best == &v) farm::lightSwitch(i, on); } } k++; }
 #endif
 }
 // Men and machines that nobody has tied into the graph yet

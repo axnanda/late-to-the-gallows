@@ -26,6 +26,9 @@ bool drillOf(Man& m, Brain& b) {
     turnTo(m, yawTo(m.p, c), 3); m.head = ease(m.head, .4f * std::sin(b.bob += W.dt), 3, W.dt); L.slung = true; static constexpr Gest G[] = {Gest::Fold, Gest::Hips, Gest::Pockets, Gest::Rub}; L.gest = G[k % 4]; if (dice().chance(.0012f)) { sayAny(m, "drill", 30); L.talkGest = Gest::Shrug; L.talkT = 1.4f; } if (W.time - A.drillAt > 128) { L.gest = Gest::None; L.slung = false; } return true;
 }
 void afterStep() {
+    ev::each<Noise>([&](const Noise& n) { if (n.what != Noise::Horn || n.loud < 500) return; static f64 last = -99; if (W.time < last) last = -99; if (W.time - last < 20) return;   // the bell of the meeting house: the nearest who hears it wonders aloud, then somebody answers him
+        Man* who = nullptr; f32 best = 150; for (auto& m : crew()) if (fit(m) && !gone(m) && m.doing == Do::Routine && m.p.y > n.at.y - 30) if (f32 d = dist(flat(m.p), flat(n.at)); d < best) best = d, who = &m;
+        if (who && sayAny(*who, "bell", 30)) last = W.time; });
     ev::each<Hit>([&](const Hit& h) { for (auto& s : A.stand) if (s.on && !s.dead) if (V3 head = s.at + V3{0, lampHigh, 0}; dist(h.at, head) < .42f || dist(h.at, s.at + V3{0, .5f, 0}) < .3f) { s.dead = true; fx::Burst g{}; g.what = fx::Glass; g.at = head; g.dir = h.normal; g.count = 18; fx::burst(g); fx::Burst e{}; e.what = fx::Sparks; e.at = head; e.count = 14; fx::burst(e); ev::send(Noise{h.by, head, 34, Noise::Glass}); } }); ev::each<Blast>([&](const Blast& b) { for (auto& s : A.stand) if (s.on && !s.dead && dist(s.at, b.at) < 5 * std::cbrt(std::max(b.kg, .05f))) s.dead = true; });
     auto& M = crew(); for (auto& m : M) { auto& L = brainOf(m).life; if (L.sworn == 3 && (!fit(m) || m.doing != Do::Routine || m.knows >= Alarm::Hunt)) { L.sworn = 0; L.chore = None; L.crate = 0; } }
     if (!known() || W.time < A.next || W.alarm > Alarm::Look) return; A.next = W.time + 7; f64 s; if (!lost(s) || s < 25) return; const bool dark = W.sunLux < 500;

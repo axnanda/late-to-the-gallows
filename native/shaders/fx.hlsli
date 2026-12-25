@@ -17,7 +17,7 @@ cbuffer Fx : register(b2) {
     uint4 fxAt;        // where the block list and the emit list begin in their buffers; the numbers of things to draw : SRV
     float4 fxSpots[30]; // threes: the ten strongest steady lamps near by (floods, headlamps, hand lamps): xyz range | candela, cos of the outer edge | direction, cos of the inner edge
     float4 fxPush[36];  // threes: what drives the air: xyz radius | m/s, m/s outwards | m/s round the upright axis, strength 0..1, spare
-    float4 fxBugs[16];  // pairs: a swarm: xyz radius | kind (0 moths, 1 gnats), how many, size, seed
+    float4 fxBugs[16];  // pairs: a swarm: xyz radius | kind (0 moths, 1 gnats), how many, size (gnats) or candela of the bulb (moths), seed
     uint4 fxN;          // spots, pushes, swarms, spare
     float4 fxAir;       // x 0..1 the eye is under a roof, y how much dust hangs in its air, z spare, w wet 0..1
     float4 fxRoofs[24]; // pairs: what keeps the rain off (rooms, the cab): middle x z, cos, sin | half width, half length, top, bottom

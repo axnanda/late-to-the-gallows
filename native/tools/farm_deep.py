@@ -155,8 +155,8 @@ def plan(d):
     R('deep.dorm1', 'd1-sleep', -128, -112, 366.2, 377.4, L1, 3.0, 'blue'); R('deep.dorm2', 'd1-sleep', -128, -112, 378, 390, L1, 3.0, 'blue'); R('deep.canteen', 'd1-mess', -111.4, -95, 366.2, 381, L1, 3.2, 'shelter'); R('deep.kitchen', 'd1-mess', -111.4, -95, 381.6, 390, L1, 3.2, 'tile')
     R('deep.maproom', 'd1-command', -94.4, -80.6, 366.2, 378, L1, 3.4, 'red'); R('deep.archive', 'd1-command', -94.4, -80.6, 378.6, 390, L1, 3.0, 'shelter'); R('deep.generator', 'd1-power', -128, -111, 393.4, 411.4, L1, 4.6, 'works')
     R('deep.sickbay', 'd1-care', -110.4, -99, 393.4, 402, L1, 3.0, 'tile'); R('deep.washroom', 'd1-care', -110.4, -99, 402.6, 411.4, L1, 3.0, 'tile'); R('deep.radio', 'd1-east', -98.4, -88, 393.4, 402, L1, 3.0, 'red'); R('deep.office', 'd1-east', -87.4, -80.6, 393.4, 402, L1, 3.0, 'shelter'); R('deep.cistern', 'd1-east', -98.4, -80.6, 402.6, 411.4, L1, 3.4, 'raw')
-    G('d1-sleep', -129, -128, 371, 372.1, L1, door='deepdorma'); G('d1-sleep', -129, -128, 383, 384.1, L1, door=('deepdormb', dict(open_=.8))); G('d1-sleep', -118, -116.9, 377.4, 378, L1); G('d1-sleep', -112, -111.4, 373, 374.1, L1, door='deepdormc')
-    G('d1-mess', -104.6, -103, 365.6, 366.2, L1, 2.2, door=('deepcanteen', dict(open_=.9))); G('d1-mess', -100, -98.9, 381, 381.6, L1); G('d1-mess', -109, -104, 381, 381.6, L1 + 1.0, 1.1, 0); G('d1-mess', -97.4, -96.3, 390, 390.6, L1, door='deepkitchen')
+    G('d1-sleep', -129, -128, 371, 372.1, L1, door='deepdorma'); G('d1-sleep', -129, -128, 383, 384.1, L1, door=('deepdormb', dict(open_=1.))); G('d1-sleep', -118, -116.9, 377.4, 378, L1); G('d1-sleep', -112, -111.4, 373, 374.1, L1, door='deepdormc')
+    G('d1-mess', -104.6, -103, 365.6, 366.2, L1, 2.2, door=('deepcanteen', dict(open_=1.))); G('d1-mess', -100, -98.9, 381, 381.6, L1); G('d1-mess', -109, -104, 381, 381.6, L1 + 1.0, 1.1, 0); G('d1-mess', -97.4, -96.3, 390, 390.6, L1, door='deepkitchen')
     G('d1-command', -88, -86.8, 365.6, 366.2, L1, door='deepmap'); G('d1-command', -95, -94.4, 370, 371.1, L1, door='deepmapback'); G('d1-command', -80.6, -80, 384, 385.1, L1, door=('deeparchive', dict(locked=1, colour='#3b4a3e'))); G('d1-command', -92.2, -91.4, 378, 378.6, L1, .8, 1)
     G('d1-power', -122.4, -120.4, 392.8, 393.4, L1, 2.5); G('d1-power', -129, -128, 402, 403.1, L1, door='deepgenside'); G('d1-power', -116, -114.9, 411.4, 412, L1, door='deepgensouth')
     G('d1-care', -106, -104.8, 392.8, 393.4, L1, door='deepsick'); G('d1-care', -106, -104.9, 411.4, 412, L1, door='deepwash'); G('d1-care', -102, -100.9, 402, 402.6, L1)
@@ -169,9 +169,9 @@ def plan(d):
     # ---- level 2: the works
     for n, *b in (('deep.lowwest', -131, -129, 376, 411.6), ('deep.lowspine', -129, -80, 390.6, 392.8), ('deep.loweast', -80, -77.6, 376, 411.6)): R(n, 'd2-ring', *b, L2, 2.8, 'works', 2)
     R('deep.coldplant', 'd2-north', -128, -108.6, 370, 390, L2, 4.8, 'works', 2); R('deep.assembly', 'd2-north', -108, -80.6, 370, 390, L2, 4.8, 'works', 2); R('deep.nursery', 'd2-nursery', -128, -104, 393.4, 411, L2, 5.4, 'raw', 2); R('deep.pumps', 'd2-pumps', -103.4, -80.6, 393.4, 411, L2, 5.4, 'works', 2); R('deep.gallery', 'd2-gallery', -131, -64, 412, 417.5, L2, 3.2, 'blue', 2)
-    G('d2-north', -120, -118.4, 390, 390.6, L2, 2.4, 2, door=('deepplant', dict(open_=.6))); G('d2-north', -129, -128, 380, 381.1, L2, layer=2, door='deepplantside'); G('d2-north', -108.6, -108, 378, 380.4, L2, 2.8, 2); G('d2-north', -96, -94, 390, 390.6, L2, 2.5, 2); G('d2-north', -80.6, -80, 386, 387.1, L2, layer=2, door='deepassembly')
+    G('d2-north', -120, -118.4, 390, 390.6, L2, 2.4, 2, door=('deepplant', dict(open_=1.))); G('d2-north', -129, -128, 380, 381.1, L2, layer=2, door='deepplantside'); G('d2-north', -108.6, -108, 378, 380.4, L2, 2.8, 2); G('d2-north', -96, -94, 390, 390.6, L2, 2.5, 2); G('d2-north', -80.6, -80, 386, 387.1, L2, layer=2, door='deepassembly')
     G('d2-nursery', -117, -115, 392.8, 393.4, L2, 2.5, 2); G('d2-nursery', -129, -128, 404, 405.1, L2, layer=2, door='deepnursery'); G('d2-nursery', -104, -103.4, 400, 401.8, L2, 2.4, 2); G('d2-pumps', -92, -90.8, 392.8, 393.4, L2, layer=2, door='deeppumps'); G('d2-pumps', -80.6, -80, 405, 406.1, L2, layer=2, door='deeppumpside')
-    G('d2-gallery', -130.6, -129.4, 411.6, 412, L2, layer=2, door=('deepgalleryw', dict(open_=.7))); G('d2-gallery', -79.4, -78.2, 411.6, 412, L2, layer=2, door='deepgallerye')
+    G('d2-gallery', -130.6, -129.4, 411.6, 412, L2, layer=2, door=('deepgalleryw', dict(open_=1.))); G('d2-gallery', -79.4, -78.2, 411.6, 412, L2, layer=2, door='deepgallerye')
     for k in range(9): G('d2-gallery', -110.8 + 4.6 * k, -107.0 + 4.6 * k, 417.5, 418, L2 + .95, 1.6, 0).window = True
     G('d2-gallery', -67, -65.6, 417.5, 418, L2, 2.2, 2, door=('deepgallerystair', dict(side=1)))
     R('deep.icehead', 'd2-west', -158, -151, 374, 382, L2, 3.4, 'ice', 2); R('deep.fallwest', 'd2-west', -151, -145.4, 377, 379, L2, 2.3, 'rock', 2); R('deep.crawl', 'd2-west', -145.4, -137, 377.3, 378.7, L2, 1.0, 'rock', 2); R('deep.falleast', 'd2-west', -137, -131, 377, 379, L2, 2.4, 'works', 2)
@@ -220,7 +220,7 @@ def fittings(d):
         if getattr(v, 'window', 0): B = A(v.of); F_ = B.look('#3c4246', ['dry', 'foot', 'bed'], .3, .5); [B.add('beam', 'steel', F_, (x, v.y0 + v.h / 2, 417.75), (.06, v.h, .10), on=[]) for x in (v.x0 + .03, v.x0 + 1.27, v.x1 - 1.27, v.x1 - .03)]; [B.add('glass', 'glass', B.c(0, 'dry', 'foot', age=.3), ((a + b) / 2, v.y0 + v.h / 2, 417.75), (b - a, v.h - .02, .008), on=[]) for a, b in ((v.x0 + .06, v.x0 + 1.24), (v.x0 + 1.3, v.x1 - 1.3), (v.x1 - 1.24, v.x1 - .06)) if h01(v.name, a) > .12]
     # where the roof came down: boulders that leave a hole to crawl through
     F2 = A('d2-west'); k = 0
-    for x, z, y, s in ((-146.2, 377.4, .35, 1.1), (-146.6, 378.6, .3, .9), (-146.0, 378.5, 1.5, 1.2), (-146.1, 377.5, 1.6, 1.1), (-136.4, 377.3, .3, .8), (-136.2, 378.7, .4, .9), (-136.3, 378.2, 1.7, 1.2), (-147.4, 377.2, .2, .5), (-135.2, 378.8, .15, .45)): k += 1; F2.add('rock', 'stone', F2.look(0, ['dry', 'foot', 'bed'], 0, .5), (x, L2 + y, z), (s, s * .8, s * .9), turn(Y, k * 1.3), on=[])
+    for x, z, y, s in ((-146.2, 377.12, .35, 1.1), (-146.6, 378.93, .3, .9), (-146.0, 378.5, 1.5, 1.2), (-146.1, 377.5, 1.6, 1.1), (-136.4, 377.3, .3, .8), (-136.2, 378.7, .4, .9), (-136.3, 378.2, 1.7, 1.2), (-147.4, 377.2, .2, .5), (-135.2, 378.8, .15, .45)): k += 1; F2.add('rock', 'stone', F2.look(0, ['dry', 'foot', 'bed'], 0, .5), (x, L2 + y, z), (s, s * .8, s * .9), turn(Y, k * 1.3), on=[])
     # ice: pillars and lumps in the cave, a lid of rough ice over a pool
     I = A('d3-ice'); rnd = lambda *k: h01('ice', *k)
     for k in range(16): x, z = -161.5 + 14 * rnd(k, 1), 441.5 + 13 * rnd(k, 2); s = .5 + 1.3 * rnd(k, 3); I.add('rock', 'ice', I.look(0, ['dry', 'foot'], 0, .3), (x, L3 + s * .2, z), (s, s * .8, s * 1.1), turn(Y, 6 * rnd(k, 4)), on=[]) if not (446 - .8 < z < 449.2 and x > -150) and not (z < 444 and -157.5 < x < -151.5) else 0
@@ -243,30 +243,48 @@ def cellar(d, doc):
     """the breach in the west wall of the cellar and the stair behind it, in the frame of the house"""
     h = next(t for t in doc['things'] if t['id'] == 'house'); b = doc['bps'][h['bp']]; P, look = b['parts'], b['looks']; x1, z0, z1, floor, top = -3.02, -.86, .16, -1.72, .17
     hut = Hut('d1-breach', 'Under the farm', (h['x'], h['y'], h['z']), h['yaw'], ('building', 'deep'), sound='bunker', floor=0, eave=3, ridge=3, w=3, l=3)
+    jars = {i for i, p in enumerate(P) if p[3] is not None and p[0] != 'rock' and -3.1 < p[3] < -2.6 and -.3 < p[5] < 1.5 and floor < p[4] < .1 and 'thing' in look[p[2]][1]}   # the jar shelf stood half before the door: a hand's breadth was left to go through
+    for i in jars: P[i][5] += .27
+    for q in b['bonds']:
+        if q[0] in jars or q[1] in jars: q[5] += .27
+    post = {i for i, p in enumerate(P) if p[3] is not None and p[0] == 'beam' and p[1] == 'wood' and abs(p[3] + 2.2) < .06 and abs(p[5] + .3) < .1 and p[6] < .2 and p[8] < .2 and p[4] < .1}; [P[i].__setitem__(5, P[i][5] - .95) for i in post]   # and a post stood right in front of it
+    for q in b['bonds']:
+        if q[0] in post or q[1] in post: q[5] -= .95
     for i in range(len(P)):                                                # what stands in the way becomes a crumb; big sheets of mortar are cut in two
         p = P[i]
         if p[1] not in ('stone', 'brick', 'concrete', 'soil'): continue
-        if not (abs(abs(p[10]) - .7071) < .01 or abs(p[10]) < .2): continue
-        side = abs(p[10]) > .5; ex, ez = (p[8], p[6]) if side else (p[6], p[8])
+        q = abs(p[10])
+        if not (abs(q - .7071) < .08 or q < .2 or q > .98): continue        # the stones of a wall lie a little askew: they are meant too
+        side = .5 < q < .9; ex, ez = (p[8], p[6]) if side else (p[6], p[8]); k = 6 if side else 8
         if not (p[3] + ex / 2 > -4.75 and p[3] - ex / 2 < x1 and p[5] + ez / 2 > z0 and p[5] - ez / 2 < z1 and p[4] + p[7] / 2 > floor + .03 and p[4] - p[7] / 2 < top): continue
-        if ez > 1.6:
-            a, c = p[5] - ez / 2, p[5] + ez / 2; k = 6 if side else 8; n = list(p); p[5] = (a + z0) / 2; p[k] = z0 - a; n[5] = (z1 + c) / 2; n[k] = c - z1; P.append(n); b['bonds'].append([i, len(P) - 1, 'auto', *n[3:6], .01, 9000]); hi, lo = p[4] + p[7] / 2, p[4] - p[7] / 2
-            if hi > top + .05: m = list(n); m[5] = (z0 + z1) / 2; m[k] = z1 - z0; m[4] = (hi + top) / 2; m[7] = hi - top; P.append(m); b['bonds'].append([i, len(P) - 1, 'auto', *m[3:6], .01, 9000])
-            continue
-        p[4] = floor - .25; p[6:9] = [.02, .02, .02]
+        a, c = p[5] - ez / 2, p[5] + ez / 2; lo, hi = p[4] - p[7] / 2, p[4] + p[7] / 2; new = []
+        for u, v in ((a, z0), (z1, c)):
+            if v - u > .10: n = list(p); n[5] = (u + v) / 2; n[k] = v - u; new.append(n)
+        if ez > 1. and hi > top + .05: n = list(p); u, v = max(a, z0), min(c, z1); n[5] = (u + v) / 2; n[k] = v - u; n[4] = (hi + top) / 2; n[7] = hi - top; new.append(n)
+        if not new: p[4] = floor - .25; p[6:9] = [.02, .02, .02]; continue
+        p[:] = new[0]
+        for n in new[1:]: P.append(n); b['bonds'].append([i, len(P) - 1, 'auto', *n[3:6], .01, 9000])
+    for t in doc['things']:                                                # the stones under the wing beside it hung into the stair at the height of his head
+        if t['id'] != 'ell': continue
+        c, q = math.cos(h['yaw']), math.sin(h['yaw']); ct, st = math.cos(t['yaw']), math.sin(t['yaw'])
+        for p in doc['bps'][t['bp']]['parts']:
+            if p[0] != 'rock' or p[1] != 'stone' or p[3] is None: continue
+            dx, dz = t['x'] + p[3] * ct + p[5] * st - h['x'], t['z'] - p[3] * st + p[5] * ct - h['z']; x, z, y = dx * c - dz * q, dx * q + dz * c, t['y'] + p[4] - h['y']; r = max(p[6], p[8]) / 2
+            if -8 < x < -3.2 and z0 - r < z < z1 + r and y - p[7] / 2 < .52 + .68 * (x + 3.3) + .1: p[6:9] = [.02, .02, .02]
     C = hut.look(0, ['dry', 'foot', 'bed'], 0, .6); O = hut.look(0, ['dry', 'foot'], 0, .6); m = (z0 + z1) / 2; w = z1 - z0; hut.add('beam', 'wood', O, (-3.6, top + .07, m), (1.3, .15, w + .5), on=[]); [hut.add('beam', 'wood', O, (x, (floor + top) / 2, z), (.14, top - floor, .12), on=[]) for x in (-3.1, -4.15) for z in (z0 - .04, z1 + .04)]
-    X0 = -3.30; run, rise = 7.6, h['y'] + floor - L1; n = math.ceil(rise / .19); slope = rise / run; a = math.atan2(rise, run); head = 2.02; long = run / math.cos(a)
+    X0 = -3.30; run, rise = 7.6, h['y'] + floor - L1; n = math.ceil(rise / .19); slope = rise / run; a = math.atan2(rise, run); head = 2.2; long = run / math.cos(a)
     hut.add('plate', 'concrete', C, (-3.15, floor - .1, m), (.34, .2, w + .3), on=[])
     hut.add('plate', 'concrete', C, (-.2, floor - .1, m), (5.6, .2, 6.5), on=[])   # the floor of the cellar: its earth is taken away below (d.holes), whoever came down the ladder fell through the world
     for k in range(n): x = X0 - run * (k + .5) / n; y = floor - rise * (k + 1) / n; hut.add('box', 'concrete', C, (x, y - .16, m), (run / n + .02, .32, w + .1), on=[])
     k = 32                                                                 # the walls stand upright in slices (leaning slabs would stick out into the room below), the ceiling follows the stair
     for i in range(k):
-        f = (i + .5) / k; x = X0 - run * f; y = floor - rise * f; lo, hi = max(y - .55, L1 - h["y"] - .1), y + head + .09
+        f = (i + .5) / k; x = X0 - run * f; y = floor - rise * f; lo, hi = max(y - .55, L1 - h["y"] - .1), min(y + head + .09, top + .12)
         for z in (z0 - .1, z1 + .1): hut.add('plate', 'concrete', C, (x, (lo + hi) / 2, z), (run / k + .004, hi - lo, .2), on=[])
-    hut.add('plate', 'concrete', C, (X0 - .55 - (run - .55) / 2, floor + head - slope * (.55 + (run - .55) / 2) + .1, m), ((run - .55) / math.cos(a), .2, w + .4), turn(Z, a), on=[])
-    hut.door('deephouse', 'z', -3.06, z0 + .04, z1 - .04, floor + .02, top - .02, 1, mat='wood', colour='#5a5248', swing=1, side=1); hut.wall_lamp(X0 - 3.9, floor - rise * .51 + 1.75, z1 - .02, 0.)
+    hut.add('plate', 'concrete', C, (X0 - 1. - (run - 1.) / 2, floor + head - slope * (1. + (run - 1.) / 2) + .1, m), ((run - 1.) / math.cos(a), .2, w + .4), turn(Z, a), on=[])
+    hut.door('deephouse', 'z', -3.06, z0 + .04, z1 - .04, floor + .02, top - .02, -1, mat='wood', colour='#5a5248', swing=1, side=1); hut.b['doors'][-1]['limit'] = hut.b['links'][-1]['limit'] = [max(v, -88) if v < 0 else min(v, 88) for v in hut.b['doors'][-1]['limit']]; hut.wall_lamp(X0 - 3.9, floor - rise * .51 + 1.75, z1 - .02, 0.)
     c, q = math.cos(h['yaw']), math.sin(h['yaw']); W = lambda x, z: (h['x'] + x * c + z * q, h['z'] - x * q + z * c)
-    wx, wz = W(X0 - run / 2, m); d.breach = (wx, wz, h['yaw'] + math.pi / 2, w / 2, run / 2, L1, h['y'] + floor, head); wx, wz = W(-3.02 + .1, m); d.H['d1-breach'] = hut; wx, wz = W(-3.8, m); d.holes.append((wx, wz, h['yaw'], 5.5, 2.2, h['y'] - .75)); d.foot = W(X0 - run, m); d.gatein = W(X0 + .7, m)
+    wx, wz = W(X0 - run / 2, m); d.breach = (wx, wz, h['yaw'] + math.pi / 2, w / 2, run / 2, L1, h['y'] + floor, head); wx, wz = W(-3.02 + .1, m); d.H['d1-breach'] = hut; wx, wz = W(-3.8, m); d.holes.append((wx, wz, h['yaw'], 5.5, 2.2, h['y'] - .75)); wx, wz = W(-3.7, m); d.holes.append((wx, wz, h['yaw'], .75, w / 2 + .2, h['y'] - .02));   # the earth between the two walls of the cellar stood like a sill at the height of his chest
+    d.foot = W(X0 - run, m); d.gatein = W(X0 + .7, m)
 def extend(doc, data, more):
     d = Deep(heights(data)); plan(d); cellar(d, doc); b = d.breach; cut = Void('cut', 'x', -64.35, -63.6, 0, 0, L1, 3.2)
     # the stair of the cellar comes in through the east wall of its room, askew
