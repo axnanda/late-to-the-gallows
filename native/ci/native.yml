@@ -60,9 +60,15 @@ jobs:
         run: |
           set -o pipefail; mkdir -p ~/cook-cache ~/packs ~/ext
           timeout 100 python -m pip install --quiet numpy pillow scipy lz4 etcpak || timeout 200 python -m pip install --quiet numpy pillow scipy lz4 etcpak
-          command -v ffmpeg > /dev/null || ls ../packs/*.pack > /dev/null 2>&1 || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg > /dev/null; }
+          command -v ffmpeg > /dev/null || ls ../packs/*.pack > /dev/null 2>&1 || {
+            # a mirror that hangs once took all 20 minutes of this step: every try ends by itself, and the last way is the program out of a Python package
+            apt() { sudo timeout -k 5 "$1" apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=15 -o DPkg::Lock::Timeout=30 "${@:2}"; }
+            { apt 60 update -qq && apt 120 install -y -qq ffmpeg > /dev/null; } || { apt 60 update -qq; apt 120 install -y -qq ffmpeg > /dev/null; } || true
+            command -v ffmpeg > /dev/null || { timeout 120 python -m pip install --quiet imageio-ffmpeg; sudo ln -sf "$(python -c 'import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg; }
+            ffmpeg -version | head -1 || true
+          }
           timeout 240 bash tools/fetch.sh ~/ext dxc || timeout 240 bash tools/fetch.sh ~/ext dxc
-          python tools/shaders.py ~/made --dxc="$HOME/ext/dxc/bin/dxc"
+          echo "tools are there after $SECONDS s"; python tools/shaders.py ~/made --dxc="$HOME/ext/dxc/bin/dxc"
           python tools/pack.py ~/packs/z-shaders.pack ~/made
           if ls ../packs/*.pack > /dev/null 2>&1; then rm -f ../packs/z-shaders.pack; mv ../packs/*.pack ~/packs/; ls -l ~/packs/*.pack; echo "bad=0" >> "$GITHUB_OUTPUT"; echo 'Data of an earlier run, shaders new' >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
           # A part that cannot be cooked does not stop the Windows machine, so that one run shows all errors; the last step here turns the run red.
