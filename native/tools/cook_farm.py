@@ -269,6 +269,8 @@ def shape_of(p, tags, lod, seed):
         if mat == 'hay' and min(s) > .2: return haybale(s, lod, seed, off)
         if (p[-2] in ROOMOF or mat == 'brick') and 'plaster' in HAVE and 'brick' in HAVE: a = int(np.argmin(s)); return box([v + (.006 if i != a or mat == 'brick' and v < .5 else 0) for i, v in enumerate(s)] if mat != 'brick' else s, 0, off=off)   # no groove round every plate
         if fam == 'sheet' and 'ribbed' in tags: return ribbed(s, lod, off)
+        if 'bed' in tags and mat == 'concrete' and kind == 'plate': a = int(np.argmin(s)); return box([v + (.002 if i != a and v > .3 else 0) for i, v in enumerate(s)], 0, off=off)      # the lining of the halls underneath: a groove is a slit into bright nothing there
+        if 'bed' in tags and lod: return box(s, 0, off=off)
         if lod >= 2 and any(t in tags for t in ('far+', 'far-', 'far2')):
             t = int(np.argmin(s)); closed = kind == 'plank' and mat == 'wood' and ('skin' in tags or 'leaf' in tags)
             if closed: m = [a for a in range(3) if a != t and a != int(np.argmax(s))][0]; s = list(s); s[m] += .012; s[int(np.argmax(s))] += .004      # the cracks between the boards of a wall are a tenth of a pixel wide out there: open or shut from picture to picture, the whole wall flickered
@@ -302,6 +304,19 @@ FINE = {'boards': ('oldwood', .16), 'boardsin': ('oldwood', .20), 'pine': ('oldw
 # surfaces a part wears when it carries the tag 'skin:<name>' (tools/export/surfaces.py, HALLS): metres per tile, metal, grain close by and metres of its tile. Only those that something wears go into the pack; without the pictures a part looks as its material says
 SKINS = {'quarry': (1.8, 0, 'rock', .40), 'quarrywet': (2.42, 0, 'rock', .40), 'rawrock': (2.7, 0, 'rock', .40), 'concraw': (2., 0, 'concrete', .30), 'concfloor': (2., 0, 'concrete', .30), 'concwet': (3., 0, 'concrete', .30), 'concgreen': (2., 0, 'concrete', .30), 'concbroken': (2., 0, 'concrete', .30), 'tilefloor': (1.9, 0, 'concrete', .30), 'tilered': (2.26, 0, 'concrete', .30),
          'tilewhite': (1.5, 0, 'concrete', .30), 'rustplate': (2., .5, 'rust', .20), 'steelblue': (2., 0, 'tin', .30), 'pipeskin': (2., 0, 'rust', .20), 'tread': (.5, .5, 'tin', .30), 'dirt': (2., 0, 'rock', .40), 'mud': (1.3, 0, 'rock', .40), 'rubble': (2., 0, 'concrete', .30), 'frost': (2., 0, 'rock', .40)}
+def own_skin(k, c, n, s):
+    """two scans that are not what their place asks for: the torn concrete is salmon pink (made grey), the white wall is old brick (drawn anew here: glazed tiles of 15 cm, ten to a picture, dirty joints, some cracked, some gone)"""
+    if k == 'concbroken': l = c @ np.float32((.3, .5, .2)); g = l[..., None] * np.float32((.86, .84, .79)); return g + (c - c.mean(2, keepdims=True)) * .10, n, s
+    if k != 'tilewhite': return c, n, s
+    N, M = 1024, 10; r = np.random.default_rng(7); u = (np.arange(N) + .5) / N * M; X, Y = np.meshgrid(u, u); ix, iy = X.astype(int), Y.astype(int); fx, fy = X - ix, Y - iy; e = np.minimum(np.minimum(fx, 1 - fx), np.minimum(fy, 1 - fy))
+    def cloud(f):                                                         # soft spots that close at the edges of the picture
+        q = np.fft.fft2(r.standard_normal((N, N))); w = np.hypot(np.fft.fftfreq(N)[:, None] * N, np.fft.fftfreq(N)[None] * N); a = np.fft.ifft2(q * np.exp(-(w / f) ** 2)).real; return np.clip((a - a.mean()) / a.std() * .22 + .5, 0, 1)
+    big, mid, fine = cloud(3), cloud(14), cloud(120); joint = np.clip((e - .018) / .012, 0, 1); gone = (r.random((M, M)) < .05)[iy, ix] * joint; tone = r.normal(0, .025, (M, M))[iy, ix]; tilt = r.normal(0, .035, (M, M, 2))[iy, ix]
+    a = r.random((M, M)) * 3.14; d = np.abs((fx - .5) * np.cos(a[iy, ix]) + (fy - .5) * np.sin(a[iy, ix]) + (mid - .5) * .35); crack = (r.random((M, M)) < .13)[iy, ix] * np.clip(1 - d / .012, 0, 1) * joint
+    dirt = np.clip((1 - e / .16), 0, 1) * mid * .55 + np.clip(big - .52, 0, 1) * 1.5; col = np.float32((.80, .80, .73)) * (1 + tone + (fine - .5) * .05)[..., None]; col = col * (1 - dirt[..., None] * np.float32((.42, .50, .62))); g = np.float32((.30, .27, .23)) * (.8 + .5 * mid)[..., None]; m = np.float32((.46, .44, .40)) * (.7 + .6 * fine)[..., None]
+    col = col * joint[..., None] + g * (1 - joint[..., None]); col = col * (1 - gone[..., None]) + m * gone[..., None]; col = col * (1 - .75 * crack[..., None]); h = np.clip(e / .05, 0, 1) ** .5 * joint * .5 + .4; h = h * (1 - gone) + (.38 + .12 * fine) * gone - crack * .15
+    nx = (np.roll(h, 1, 1) - np.roll(h, -1, 1)) * 2.2 + tilt[..., 0] * joint * (1 - gone); ny = (np.roll(h, 1, 0) - np.roll(h, -1, 0)) * 2.2 + tilt[..., 1] * joint * (1 - gone); rough = np.where(joint * (1 - gone) > .5, .16 + dirt * .5, .88); f = np.float32
+    return f(np.clip(col, 0, 1)), f(np.stack([np.clip(nx * .5 + .5, 0, 1), np.clip(ny * .5 + .5, 0, 1), np.clip(h, 0, 1)], 2)), f(np.stack([.75 + .25 * joint, np.clip(rough, 0, 1), rough * 0], 2))
 def worn_skins(doc, assets):
     for n in sorted({t[5:] for b in doc['bps'].values() for l in b['looks'] for t in l[1] if t.startswith('skin:')} & set(SKINS)):
         if os.path.exists(f'{assets}/surface/{n}_c.webp'): HAVE.add(n); FRESH[n] = SKINS[n][0]
@@ -370,12 +385,13 @@ def surface(p, look, end, lod=0):
     if 'screen' in tags: return material('screen', 'farm/screen_c', '', '', (.02, .02, .02), .12, 0, F_GLOW, 'farm/screen_c', 3.), 1, 1.   # set low for the night: at 90 nits they were two white holes in a dark barn
     if 'bulb' in tags or 'flood' in tags: return material('bulb' if 'flood' not in tags else 'floodglass', 'farm/smooth_c', '', '', (1, .95, .85), .3, 0, F_GLOW, 'farm/warm', 9000. if 'flood' not in tags else 60000.), 1, 1.
     if 'heater' in tags: return material('heater', 'farm/smooth_c', '', '', (.2, .1, .06), .5, 0, F_GLOW, 'farm/ember', 1500.), 1, 1.
+    if 'lume' in tags: return material('lume', 'farm/smooth_c', '', '', (.72, .74, .58), .7, 0, F_GLOW, 'farm/warm', 1.5), 1, 1.   # letters that shine a little by themselves, with or without current: signs below the ground
     if 'led' in tags or 'beacon' in tags:
         c = col if col is not None else np.array([.1, 1, .3]); c = c / max(c.max(), 1e-3); k = 'red' if c[0] > .8 and c[1] < .4 else 'amber' if c[0] > .8 else 'blue' if c[2] > .8 and c[0] < .5 else 'green' if c[1] > .7 else 'white'; return material('led-' + k, 'farm/smooth_c', '', '', c * .5, .4, 0, F_GLOW, 'farm/led_' + k, 400. if 'beacon' in tags else 60.), 1, 1.
     if mat == 'glass':
         if col is not None: q, a = quant(np.minimum(col, 1)); return material('bottle-%02x%02x%02x' % tuple(int(v * 255) for v in q), 'farm/smooth_c', 'farm/smooth_n', 'farm/glass_s', q * .8, .1, 0), 1, a
         return material('pane', 'farm/pane_c', 'farm/pane_n', 'farm/glass_s', (.8, .9, .88), .06, 0, F_GLASS | F_TWO, bump=.07), 1.1, 1.   # old glass bends the sky a little; at .4 it looked like crumpled foil
-    if mat == 'ice': v = h01(seed, 41); return material('ice%d' % int(v * 2.99), *T('concrete'), ((.50, .66, .72), (.60, .74, .78), (.40, .55, .63))[int(v * 2.99)], rough=.30, metal=0, bump=.45, spec=1.6, kind=0), 2.6, .9 + .1 * vary
+    if mat == 'ice': v = h01(seed, 41); return material('ice%d' % int(v * 2.99), 'farm/smooth_c', 'farm/concrete_n', '', ((.42, .66, .76), (.56, .76, .84), (.30, .50, .62))[int(v * 2.99)], rough=.26, metal=0, bump=.8, spec=1.6, kind=0), 2.6, .82 + .18 * vary   # clear and cold: the picture of concrete under it made grey walls of it, only its cracks and dents stay
     if p[0] == 'crag': return material('quarry', *T('granite'), (.58, .57, .56), rough=1, metal=0, bump=1.5, kind=5), FRESH['granite'] * 1.5 if 'granite' in HAVE else tile, .74 + .3 * field(p[3:6], 5.)
     if mat == 'hay' and min(p[6:9]) <= .07 and p[0] == 'bag' or mat == 'hay' and end and min(p[6:9]) > .2: return material('straw', 'farm/straw_c', '', '', (.94, .88, .82), 1, 0, F_CUT, cut=.35), 1., vary    # what fell from the loft: loose stalks with the boards between them, not a mat
     out = 'in' not in tags and 'dry' not in tags; K = 2 if out else 6; end = end if FAMILY[p[0]] == 'split' else end and sorted(p[6:9])[1] < .42 or end and mat == 'greenwood'
@@ -757,7 +773,7 @@ def textures(out, assets):
     f = lambda i: np.asarray(i, np.float32) / 255
     for k in sorted(HAVE):                                              # fresh scans as they are; the surface picture carries height in its alpha, small steps of it know how rough the bends make them
         if k == 'rustskin': save(out, 'farm/rustskin', np.asarray(Image.open(f'{assets}/surface/{k}.webp').convert('RGBA'), np.float32) / 255, 'skin'); continue
-        c, n, s = (np.asarray(Image.open(f'{assets}/surface/{k}_{q}.webp').convert('RGB'), np.float32) / 255 for q in 'cns'); b = n[..., :2] * 2 - 1; h = n[..., 2]; h = half(h) if len(h) > len(s) else h
+        c, n, s = (np.asarray(Image.open(f'{assets}/surface/{k}_{q}.webp').convert('RGB'), np.float32) / 255 for q in 'cns'); c, n, s = own_skin(k, c, n, s); b = n[..., :2] * 2 - 1; h = n[..., 2]; h = half(h) if len(h) > len(s) else h
         save(out, f'farm/{k}_c', c, 'color'); save(out, f'farm/{k}_n', np.dstack([n[..., :2], np.sqrt(np.clip(1 - (b ** 2).sum(2), .05, 1)) * .5 + .5]), 'normal'); save(out, f'farm/{k}_s', np.dstack([s[..., 0], s[..., 1], np.ones_like(h), h]), 'surf', bumps=n)
     tyre(out)
     for i, k in enumerate(LAYERS):

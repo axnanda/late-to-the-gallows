@@ -18,7 +18,7 @@ const State& me(); State& write() /* player, guns and mind (grabs) only */; Pose
 void start(); void step(); void show(f32 part); void save(Out&); void load(In&);
 void nursed() /* they hold him and have bound his wounds: he stands again, weak */;
 void hurt(Zone z, f32 joule, V3 at, V3 dir, Id by); void blast(V3 at, f32 kg); void kick(f32 up, f32 side, f32 back) /* a shot: radians up and sideways, metres a second into the shoulder */; void shove(V3 v); void teleport(V3 p, f32 yaw); void enter(Id car, i32 seat); void leave();
-void stepOut(V3 feet, f32 bodyYaw) /* out of the car on his own feet: his eyes stay where they are */; void seatedNow() /* no way in, he sits at once */; f32 standsHigh() /* metres, his eyes when he stands */;   // for cars/ride.cpp
+void stepOut(V3 feet, f32 bodyYaw, f32 stance = 0) /* out of the car on his own feet: his eyes stay where they are */; void seatedNow() /* no way in, he sits at once */; f32 standsHigh(f32 stance = 0) /* metres, his eyes when he stands, 1: when he crouches */;   // for cars/ride.cpp
 const Build& build(); void setBuild(const Build& b);
 // what others can sense of him now (senses in mind/ read only this)
 struct Signs { f32 visible /* 0..1 of 90 m, against what is behind him, before distance and leaves */; f32 heatC /* above the air, as seen from above and the side: 20 = a dry man in a coat; mud and foil included */; f32 loud /* metres, now */; f32 smell /* 1 = 80 m downwind */; f32 radio /* 0..10 */; bool lamp, face, weapon; V3 at, head; f32 height; }; const Signs& signs();

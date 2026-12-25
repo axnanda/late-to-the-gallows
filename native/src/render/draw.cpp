@@ -6,6 +6,7 @@
 #include "../core/jobs.h"
 #include "../core/log.h"
 #include "../core/pack.h"
+#include "../deep/deep.h"
 #include "../land/land.h"
 #include "../platform/platform.h"
 #include <atomic>
@@ -63,11 +64,18 @@ void set(Lamp h, const Light& l) { if (auto* x = lampOf(h)) x->l = l; } void lam
 void drop(Lamp h) { if (auto* x = lampOf(h)) { x->alive = false; freeLamps.push_back((h.id & 0xffff) - 1); } }
 static i32 flashSeen = 0; bool flashed() { return flashSeen > 0; }
 void flash(const Light& l, f32 s) { if (flashes.size() < 64) flashes.push_back({l, std::max(s, .001f), std::max(s, .001f)}); }
+// A lamp that shines to all sides and hangs in the halls needs no direction: there stand the walls of its room instead, metres * 16 to both sides of the lamp (two numbers of 9 bits in one). Without them a lamp that has no map shone through walls and floors into the next room . NOT READ by lampLight now: the test there left the nursery black beside the map of its lamp, cause not found
+static void walls(V3 p, V3& dir) {
+    auto* r = deep::in(p); if (!r) return; const f32 hx = std::abs(r->hx * r->c) + std::abs(r->hz * r->s), hz = std::abs(r->hx * r->s) + std::abs(r->hz * r->c); auto two = [](f32 lo, f32 hi) { auto k = [](f32 m) { return std::floor(clampf(m + .56f /* bare rock lies up to half a metre behind the flat box of its room: with 22 cm it stayed black there in patches */, .1f, 31.8f) * 16); }; return k(lo) + 512 * k(hi); };
+    dir = {two(p.x - r->x + hx, r->x + hx - p.x), two(p.y - std::min(r->y0, r->y1), std::max(r->y0, r->y1) + r->h - p.y), two(p.z - r->z + hz, r->z + hz - p.z)};
+}
 static void gatherLamps(const View& v, f32 dt) {
-    lampRows.clear(); auto put = [&](const Light& l, f32 k, u32 slot, u32 id) { f32 e = std::max(l.color.x, std::max(l.color.y, l.color.z)) * k; if (!(e > 0) || !v.frustum.sees({l.p, l.range})) return; if (!isPlace(l.p) || !isPlace(l.dir) || !isNumber(e) || !isNumber(l.range)) /* one lamp at no place fills all the haze with light: white pictures at night */ { static u32 told; if (told++ < 5) WARN("a lamp (%u) stands at no place", id); return; } bool deep = land::height(l.p.x, l.p.z) - l.p.y > 1; scene::LampRow r{l.p, l.range, l.color * k, l.radius, norm(l.dir), l.cosOut, std::max(l.cosIn, l.cosOut + .001f), (slot < 255 ? slot : 255u) | (u32)l.shape << 8 | (deep ? 1u << 10 : 0u), l.fog, id}; if (l.shape == Light::Torch) r.cosOut = std::min(l.cosOut, .50f), r.cosIn = clampf(l.hot, .9f, .9998f); if (l.shape == Light::Head) r.cosOut = std::min(l.cosOut, .5f); lampRows.push_back(r); };   // shaders/lamps.hlsli
+    lampRows.clear(); auto put = [&](const Light& l, f32 k, u32 slot, u32 id) { f32 e = std::max(l.color.x, std::max(l.color.y, l.color.z)) * k; if (!(e > 0) || !v.frustum.sees({l.p, l.range})) return; if (!isPlace(l.p) || !isPlace(l.dir) || !isNumber(e) || !isNumber(l.range)) /* one lamp at no place fills all the haze with light: white pictures at night */ { static u32 told; if (told++ < 5) WARN("a lamp (%u) stands at no place", id); return; } bool deep = land::height(l.p.x, l.p.z) - l.p.y > 1; scene::LampRow r{l.p, l.range, l.color * k, l.radius, norm(l.dir), l.cosOut, std::max(l.cosIn, l.cosOut + .001f), (slot < 255 ? slot : 255u) | (u32)l.shape << 8 | (deep ? 1u << 10 : 0u), l.fog, id}; if (l.shape == Light::Torch) r.cosOut = std::min(l.cosOut, .50f), r.cosIn = clampf(l.hot, .9f, .9998f); if (l.shape == Light::Head) r.cosOut = std::min(l.cosOut, .5f); if (deep && !l.shape && l.cosOut <= -.99f && l.range > 5) walls(l.p, r.dir); lampRows.push_back(r); };   // shaders/lamps.hlsli
     flashSeen = flashes.empty() ? std::max(flashSeen - 1, 0) : 2;
     for (size_t i = 0; i < lampsIn.size(); i++) if (auto& x = lampsIn[i]; x.alive) put(x.l, 1, x.slot, u32(i + 1) | x.life << 16); for (size_t i = 0; i < flashes.size();) { auto& f = flashes[i]; put(f.l, sq(f.left / f.all), NONE, 0); f.left -= dt; if (f.left <= 0) { flashes[i] = flashes.back(); flashes.pop_back(); } else i++; }
-    auto worth = [&](const scene::LampRow& r) { f32 d = std::max(dist(r.p, v.eye), .5f); return (r.color.x + r.color.y + r.color.z) / (d * d) * (r.id ? 1.f : 4.f) * std::min(1.f, sq(r.range * 6 / d)); }; std::sort(lampRows.begin(), lampRows.end(), [&](auto& a, auto& b) { return worth(a) > worth(b); }); if (lampRows.size() > 256) lampRows.resize(256); st.lamps = (u32)lampRows.size();
+    auto worth = [&](const scene::LampRow& r) { f32 d = std::max(dist(r.p, v.eye), .5f); return (r.color.x + r.color.y + r.color.z) / (d * d) * (r.id ? 1.f : 4.f) * std::min(1.f, sq(r.range * 6 / d)); }; if (deep::under(v.eye)) { /* maps and bounce go to the lamps of his own room and floor first: what burns behind a wall is not seen, however strong it is */
+        static std::vector<std::pair<f32, scene::LampRow>> by; by.clear(); auto* here = deep::in(v.eye); for (auto& r : lampRows) { f32 k = worth(r); if (r.shadowSlot & 1u << 10) { if (std::abs(r.p.y - v.eye.y) > 5.5f) k *= .15f; if (here && here->has(r.p, .3f)) k *= 5; } by.push_back({k, r}); } std::sort(by.begin(), by.end(), [](auto& a, auto& b) { return a.first > b.first; }); for (size_t i = 0; i < by.size(); i++) lampRows[i] = by[i].second;
+    } else std::sort(lampRows.begin(), lampRows.end(), [&](auto& a, auto& b) { return worth(a) > worth(b); }); if (lampRows.size() > 256) lampRows.resize(256); st.lamps = (u32)lampRows.size();
 }
 // ---- our own marks
 struct Mark { V3 a, b; u32 col; f32 left; }; static std::vector<Mark> marks; static u32 col8(V4 c) { return pack8(c.x, c.y, c.z, c.w); }

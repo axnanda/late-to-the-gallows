@@ -44,6 +44,7 @@ static void picturesOf() {
 static void posed(const Input& in) {
     static std::string gun, at = plat::option("at"), left, third, body, lamp;
     if (auto l = plat::option("lamp"); l != lamp) { lamp = l; player::lamp(l == "1"); }
+    static std::string halls; if (auto l = plat::option("halls"); l != halls) { halls = l; for (u32 k = 0; k < 4; k++) farm::power(farm::Feed((u32)farm::Feed::DeepA + k), l.empty() || l.find(char('a' + k)) != l.npos); }   // --halls=acd: which sections under the farm have current (a shelter, b works, c quarry, d ice; none: "-")
     if (auto l = plat::option("left"); l != left) { left = l; auto b = player::build(); b.left = l == "1"; player::setBuild(b); } if (auto t = plat::option("third"); t != third) { third = t; player::write().third = t == "1"; } if (auto b = plat::option("body"); b != body) { body = b; ui::set().bodycam = b == "1"; }
     if (auto a = plat::option("at"); a != at) { at = a; f32 x, z, yaw; f32 y = 0; if (int n = sscanf(a.c_str(), "%f,%f,%f,%f", &x, &z, &yaw, &y); n >= 3) player::teleport({x, n > 3 ? y /* over the sea: for the halls below */ : land::height(x, z), z}, yaw); }
     if (auto g = plat::option("gun"); g != gun) { gun = g; if (auto* s = guns::find(g.substr(0, g.find('+')))) { u32 k = s->place == 4 ? 0u : std::min(u32(s->place), 2u); guns::give(g, k); guns::need(k); for (int i = 0; i < 150; i++) { game::readControls(in, 1.f / 60, 2.6f, .0022f, false); game::step(in); } /* it is taken up and, with LT held by the script, aimed, before the next picture */ } }
@@ -70,7 +71,7 @@ void frame(const Input& real, f64 dt) {
     }
     if (loaded && game::running()) sheet::show(); if (loaded && monkey::on()) monkey::after();
     static f64 played; static const std::string hidden = plat::option("unseen"); bool unseen = false; if (loaded && !hidden.empty()) { played += dt; for (const char* c = hidden.c_str(); *c;) { f32 a, b; if (sscanf(c, "%f-%f", &a, &b) == 2) unseen |= played >= a && played < b; while (*c && *c != ',') c++; if (*c) c++; } }   // --unseen=0-6,7-12: these seconds of a --script are played without drawing them (a picture takes a second here); then pictures of what a pad has done
-    if (unseen) {} else if (!blind()) render::frame(dt); else rows::frameDone(); /* made models are given back here too */ pictures++;
+    unseen |= plat::option("blindly") == "1"; if (unseen) rows::frameDone(); else if (!blind()) render::frame(dt); else rows::frameDone(); /* made models are given back here too */ pictures++;
 }
 void sound(f32* s, u32 n) { jobs::quickFloats(); snd::mix(s, n); }
 void suspend() { if (game::running()) { auto b = game::save(); writeFile(plat::info().write + "suspend.bin", b); } snd::pause(true); lg::flush(); }

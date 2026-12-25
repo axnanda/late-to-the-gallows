@@ -17,7 +17,7 @@ void grip(Body b, f32 friction);
 void treesAgain();                                                    // all trunks anew from forest::near (after loading a game)
 Body add(const Def& d); void drop(Body b); bool alive(Body b);
 Pose pose(Body b); Pose shown(Body b) /* between the last two steps, for the picture */; V3 vel(Body b); V3 spin(Body b); f32 mass(Body b); Mat matOf(Body b); Id owner(Body b); void setOwner(Body b, Id i);
-void setPose(Body b, const Pose& p); void drive(Body b, const Pose& p) /* driven bodies: be there at the end of this step */; void setVel(Body b, V3 v, V3 spin = {}); void push(Body b, V3 impulse, V3 at); void wake(Body b); void moves(Body b, bool on);
+void setPose(Body b, const Pose& p); void drive(Body b, const Pose& p) /* driven bodies: be there at the end of this step */; void setVel(Body b, V3 v, V3 spin = {}); void push(Body b, V3 impulse, V3 at); void wake(Body b); void rest(Body b) /* sleeps where it is until something touches it */; void moves(Body b, bool on);
 struct RayHit { V3 at, normal; f32 dist = 0; Body body; Id owner; Mat mat = Mat::None; u32 part = 0; explicit operator bool() const { return mat != Mat::None; } };
 enum Layer : u32 { World = 1 /* ground, buildings, trunks (owner = Kind::Tree, index = Tree.id) */, Moving = 2, People = 4 /* and machines, dolls: by the kind of the owner */, Small = 8, Player = 16, All = 31 };
 RayHit ray(V3 a, V3 b, u32 layers = All, Id skip = {});               // any thread between steps

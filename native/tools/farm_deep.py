@@ -14,7 +14,7 @@ def skin(look, part, k=0.):
     """the scan a wall, floor or ceiling wears (tools/cook_farm.py, SKINS); without the pictures it stays plain concrete or stone"""
     if part == 'floor': n = {'tile': 'tilefloor', 'red': 'tilered', 'works': 'concwet' if k < .35 else 'concfloor'}.get(look, 'concbroken' if k < .08 else 'concfloor')
     elif part == 'low': n = {'tile': 'tilewhite', 'shelter': 'concgreen'}.get(look, 'concwet' if k < .15 else 'concraw')
-    elif part == 'rock': n = 'quarrywet' if k < .3 else 'quarry'   # rawrock would be eleven megabytes more
+    elif part == 'rock': n = 'quarry'   # quarrywet is a picture of black rock (it gives back 1 % of the light): whole walls went missing in it
     else: n = 'concbroken' if k < .07 else 'concraw'
     return 'skin:' + n
 class Void:
@@ -58,6 +58,14 @@ class Deep:
                 m = [(lo[i] + hi[i]) / 2 for i in range(3)]; m[1] = v.low + min(1., v.h / 2) if ax != 1 else m[1]; m[ax] = plane + sg * .1; m[c] = (lo if s2 < 0 else hi)[c] + s2 * .1
                 if d.inside(*m, but=v): e[k] = T - .01
             yield ax, sg, plane, a, b, lo[a] + e[0], hi[a] - e[1], lo[b] + e[2], hi[b] - e[3], H, e
+    @staticmethod
+    def lap(r, ra, holes, e=.24):
+        """a rock reaches behind its neighbours, else light comes through between them; into a doorway or a window it does not"""
+        q = list(r)
+        for k, s in enumerate((-1, 1, -1, 1)):
+            t = list(q); t[k] += s * e; t[k] = max(t[k], ra[k]) if s < 0 else min(t[k], ra[k])
+            if not any(min(t[1], h[1]) - max(t[0], h[0]) > .01 and min(t[3], h[3]) - max(t[2], h[2]) > .01 for h in holes): q = t
+        return tuple(q)
     def piece(d, H, ax, sg, plane, a, b, r, kind, mat, look, t=T, out=0.):
         c, s = [0, 0, 0], [0, 0, 0]; c[ax] = plane + sg * (t / 2 + out); s[ax] = t; c[a] = (r[0] + r[1]) / 2; s[a] = r[1] - r[0]; c[b] = (r[2] + r[3]) / 2; s[b] = r[3] - r[2]; return H.add(kind, mat, look, c, s, on=[])
     def line(d, v):
@@ -67,7 +75,7 @@ class Deep:
             if u1 - u0 < .03 or w1 - w0 < .03: continue
             if rock and not (ax == 1 and sg < 0 and v.look == 'rock' and v.floor != 'crag'):
                 side = 'xyz'[ax] + ('+' if sg > 0 else '-'); g = .5; ra = (u0 - (g if not e[0] else 0), u1 + (g if not e[1] else 0), w0 - (g if not e[2] else 0), w1 + (g if not e[3] else 0)); mat = 'ice' if v.look == 'ice' and h01(v.name, ax, sg) < .8 else 'stone'
-                for k, r in enumerate(cells(*ra, 3.6 if v.top - v.low > 5 else 2.6, 3.6, holes)): d.piece(H, ax, sg, plane, a, b, r, 'crag', mat if ax != 1 or sg > 0 else 'stone', H.look(0, ['dry', 'foot', 'bed', side, *(['calm'] if ax == 1 and sg < 0 or v.h < 4 else []), *([skin('rock', 'rock', h01(v.name, ax, sg, 'skin'))] if mat == 'stone' else [])], 0, .3), t=.3)
+                for k, r in enumerate(d.lap(r, ra, holes) for r in cells(*ra, 3.6 if v.top - v.low > 5 else 2.6, 3.6, holes)): d.piece(H, ax, sg, plane, a, b, r, 'crag', mat if ax != 1 or sg > 0 else 'stone', H.look(0, ['dry', 'foot', 'bed', side, *(['calm'] if ax == 1 and sg < 0 or v.h < 4 else []), *([skin('rock', 'rock', h01(v.name, ax, sg, 'skin'))] if mat == 'stone' else [])], 0, .3), t=.3)
                 continue
             if rock:
                 for k, r in enumerate(cells(u0, u1, w0, w1, 3., 3., holes, .5)): d.piece(H, ax, sg, plane, a, b, r, 'crag', 'stone', H.look(0, ['dry', 'foot', 'bed', 'y-', 'calm', skin('rock', 'rock', h01(v.name, 'floor'))], 0, .3), t=.3)
@@ -78,6 +86,10 @@ class Deep:
                 continue
             y = v.y0 + C[2]; bands = [(w0, w1, C[0])] if y >= w1 - .1 or C[2] > 9 else [(w0, y, C[0]), (y, w1, C[1])]
             if v.gate: bands = [(w0, w1, '#8d8f88')]
+            # floor, wall and ceiling would only touch at an edge, and their worn edges leave a slit into nothing: a wall reaches 15 cm behind its neighbours, but never into a doorway
+            g = .15; dn, up = (0 if e[2] else g), (0 if e[3] else g); f0, f1 = w0, w1; holes = [(p, q, m - g if m < f0 + .02 else m, n + g if n > f1 - .02 else n) for p, q, m, n in holes]
+            if ax == 0: u0, u1 = u0 - (0 if e[0] else g), u1 + (0 if e[1] else g)
+            bands = [(lo - dn if lo == f0 else lo, hi + up if hi == f1 else hi, c) for lo, hi, c in bands]; w0 = f0 - dn
             for lo, hi, col in bands:
                 for k, r in enumerate(cells(u0, u1, lo, hi, 2.4, 3.4, holes)): d.piece(H, ax, sg, plane, a, b, r, 'plate', 'concrete', H.look(col, ['dry', 'foot', 'bed', skin(v.look, 'low' if lo == w0 and len(bands) > 1 else 'top', h01(v.name, ax, sg, 'skin'))], .4 if col else 0, round(.3 + .4 * h01(v.name, ax, sg, k), 1)))
     def slope(d, v):
@@ -87,7 +99,7 @@ class Deep:
             z0, z1 = v.z0 + L * k / n, v.z0 + L * (k + 1) / n; zm = (z0 + z1) / 2; ym = v.at(zm); drop = abs(v.at(z1) - v.at(z0)); ln = (z1 - z0) / c + .02; ice = v.look == 'ice'; raw = v.look in ('rock', 'ice')
             for sg in (-1, 1):
                 x = v.x0 if sg < 0 else v.x1; mat = 'ice' if ice and h01(v.name, k, sg) < .75 else 'stone' if raw else 'concrete'
-                H.add('crag' if raw else 'plate', mat, H.look(0, ['dry', 'foot', 'bed', 'x+' if sg > 0 else 'x-', 'calm'], 0, .4), (x + sg * (.15 if raw else .1), ym + v.h / 2, zm), (.3 if raw else T, v.h + drop + .5, z1 - z0), on=[])
+                H.add('crag' if raw else 'plate', mat, H.look(0, ['dry', 'foot', 'bed', 'x+' if sg > 0 else 'x-', 'calm'], 0, .4), (x + sg * (.15 if raw else .1), ym + v.h / 2, zm), (.3 if raw else T, v.h + drop + .5, z1 - z0 + (.44 if raw else .02)), on=[])
             H.add('crag' if raw else 'plate', 'ice' if ice and k % 3 else 'stone' if raw else 'concrete', H.look(0, ['dry', 'foot', 'bed', 'y+', 'calm'], 0, .4), (m, ym + (v.h + (.15 if raw else .1)) / 1, zm), (w + 1., .3 if raw else T, ln), q, on=[])
             H.add('crag' if raw else 'plate', 'stone' if raw else 'concrete', H.look(0, ['dry', 'foot', 'bed', 'y-', 'calm'], 0, .4), (m, ym - (.15 if raw else .1), zm), (w + .8, .3 if raw else T, ln), q, on=[])
     def portal(d, v, w=.36):
@@ -102,7 +114,11 @@ class Deep:
             H.add('box', 'concrete', C, p((u0 + u1) / 2, y + v.h + w / 2), s(u1 - u0 + 2 * w, w), on=[])
     def hang_door(d, v):
         """the leaf in a gate, on the side of the smaller coordinate"""
-        name, k = v.door; H = d.hut(v.of); k = dict(k); alongx = v.x1 - v.x0 > v.z1 - v.z0; at = v.z0 + .12 if alongx else v.x0 + .12; u0, u1 = (v.x0, v.x1) if alongx else (v.z0, v.z1); F = H.look('#3c4246', ['dry', 'foot', 'bed'], .3, .5); P = lambda u, y: (u, y, at) if alongx else (at, y, u); S = lambda l, h: (l, h, .16) if alongx else (.16, h, l); f = .05
+        name, k = v.door; H = d.hut(v.of); k = dict(k); alongx = v.x1 - v.x0 > v.z1 - v.z0
+        way = lambda x, z: any(q.name.split('.')[-1].startswith(('ring', 'low', 'spine', 'lobby', 'lockpass')) or q.name.endswith('way') for q in d.V if q.room and q.x0 < x < q.x1 and q.z0 < z < q.z1 and q.y0 - .5 < v.y0 + .5 < q.y0 + q.h)
+        mx, mz = (v.x0 + v.x1) / 2, (v.z0 + v.z1) / 2; lo, hi = (way(mx, v.z0 - .5), way(mx, v.z1 + .5)) if alongx else (way(v.x0 - .5, mz), way(v.x1 + .5, mz))
+        if 'out' not in k and lo and not hi: k['out'] = 1                                   # never into a passage: there an open leaf bars the way for everybody
+        at = (v.z1 - .12 if alongx else v.x1 - .12) if k.get('out', -1) > 0 else v.z0 + .12 if alongx else v.x0 + .12; u0, u1 = (v.x0, v.x1) if alongx else (v.z0, v.z1); F = H.look('#3c4246', ['dry', 'foot', 'bed'], .3, .5); P = lambda u, y: (u, y, at) if alongx else (at, y, u); S = lambda l, h: (l, h, .16) if alongx else (.16, h, l); f = .05
         for u in (u0 + f / 2, u1 - f / 2): H.add('beam', 'steel', F, P(u, v.y0 + v.h / 2), S(f, v.h), on=[])
         H.add('beam', 'steel', F, P((u0 + u1) / 2, v.y0 + v.h - f / 2), S(u1 - u0 - 2 * f, f), on=[]); k.setdefault('colour', '#56615c'); H.door(name, 'x' if alongx else 'z', at, u0 + f, u1 - f, v.y0 + .015, v.y0 + v.h - f - .01, k.pop('out', -1), **k); d.doors.append((name, (v.x0 + v.x1) / 2, v.y0, (v.z0 + v.z1) / 2, 1 if alongx else 0))
     def ladder(d, of, x, z, y0, y1, yaw, over=0., w=.46):
@@ -196,6 +212,8 @@ def fittings(d):
     # big pipes in and out of the water, up the walls: the cold for the machine
     pipe = lambda a, b, r, c='#59666b': H.rod('pipe', 'steel', H.look(c, ['dry', 'thing', 'foot'], .4, .6), a, b, r, on=[])
     for k, x in enumerate((-93.6, -92.4, -83.6, -82.4)): pipe((x, BED + .1, 433.3), (x, L3 + 1.7, 433.3), .55, ('#59666b', '#7a4a2c')[k % 2]); pipe((x, L3 + 1.7, 433.3), (x, L3 + 1.7, 436.), .55, ('#59666b', '#7a4a2c')[k % 2])
+    for k, x in enumerate((-93.6, -92.4, -83.6, -82.4)):                    # over the edge of the island and down into its floor, each through a flange
+        c = ('#59666b', '#7a4a2c')[k % 2]; pipe((x, L3 + 1.7, 436.), (x, L3, 436.), .55, c); H.boxnav(x - .5, x + .5, 433.2, 436.45, L3, L3 + 2.1, 0); H.add('cylinder', 'steel', Q('#474d4f'), (x, L3 + .04, 436.), (.86, .08, .86), on=[]); [H.add('sphere', 'steel', H.look(c, ['dry', 'thing', 'foot'], .4, .6), (x, L3 + 1.7, z), (.62, .62, .62), on=[]) for z in (433.3, 436.)]
     for x, c in ((-104.6, '#59666b'), (-103.4, '#7a4a2c')): pipe((x, BED, 419.), (x, 287.4, 419.), .7, c); [H.add('ring' if 0 else 'cylinder', 'steel', Q('#474d4f'), (x, y, 419.), (.95, .10, .95), on=[]) for y in (275., 279., 283.)]
     d.V_glass = 0
     for v in d.V:
@@ -207,17 +225,17 @@ def fittings(d):
     I = A('d3-ice'); rnd = lambda *k: h01('ice', *k)
     for k in range(16): x, z = -161.5 + 14 * rnd(k, 1), 441.5 + 13 * rnd(k, 2); s = .5 + 1.3 * rnd(k, 3); I.add('rock', 'ice', I.look(0, ['dry', 'foot'], 0, .3), (x, L3 + s * .2, z), (s, s * .8, s * 1.1), turn(Y, 6 * rnd(k, 4)), on=[]) if not (446 - .8 < z < 449.2 and x > -150) and not (z < 444 and -157.5 < x < -151.5) else 0
     for k in range(26): x, z = -162 + 15 * rnd(k, 5), 440.6 + 14.6 * rnd(k, 6); l = .5 + 2.2 * rnd(k, 7) ** 2; I.add('cone', 'ice', I.look(0, ['dry', 'foot'], 0, .3), (x, L3 + 6.4 - l / 2, z), (.10 + l * .12, l, .10 + l * .12), turn(Z, math.pi), on=[])
-    for x, z, r in ((-160.2, 451.6, 1.1), (-149.2, 453.2, .8)): I.add('cylinder', 'ice', I.look(0, ['dry', 'foot'], 0, .3), (x, L3 + 3.2, z), (r, 6.6, r * .9), on=[])
+    for j, (x, z, r) in enumerate(((-160.2, 451.6, 1.1), (-149.2, 453.2, .8))):
+        C_ = I.look(0, ['dry', 'foot'], 0, .3)                               # pillars: what dripped down and what grew up have met, with thinner ones round them
+        for k in range(7): a = k * 2.4 + j; e = 0 if k == 0 else r * .42; w = r * (1.25 if k == 0 else .5 + .3 * rnd(j, k, 9)); u, q = x + math.cos(a) * e, z + math.sin(a) * e; h = 6.5 if k == 0 else 3.0 + 3.0 * rnd(j, k, 10); I.add('cone', 'ice', C_, (u, L3 + h * .36, q), (w * 1.5, h * .74, w * 1.4), turn(Y, a), on=[]); I.add('cone', 'ice', C_, (u, L3 + 6.5 - h * .36, q), (w * 1.6, h * .74, w * 1.5), turn(Z, math.pi), on=[]); k < 5 and I.add('rock', 'ice', C_, (x + math.cos(a) * r * .8, L3 + .1, z + math.sin(a) * r * .8), (.9, .5, .8), turn(Y, a), on=[])
     # the well by the brook: a ring of stones, a lid of planks one opens from inside
     O = A('d3-out')
     for r in range(2):
         for k in range(10): a = (k + .5 * r) / 10 * 2 * math.pi; O.add('box', 'stone', O.look(0, ['foot'], 0, .6), (-65.2 + math.cos(a) * 1.18, d.top - .12 + .28 * r - .10, 505.5 + math.sin(a) * 1.18), (.34, .27, .70), turn(Y, -a), on=[])
     for x, z, sx, sz in ((-66.9, 505.5, 1.9, 5.2), (-63.5, 505.5, 1.9, 5.2), (-65.2, 503.85, 1.5, 1.9), (-65.2, 507.15, 1.5, 1.9)): O.add('plate', 'concrete', O.look('#7b7a6e', ['foot', 'bed'], .5, .8), (x, d.top - .33, z), (sx, .26, sz), on=[])   # a collar under the leaves: the ground's own collider is open here a little wider than the ring
     O.lid('deepwell', -65.2, 505.5, d.top, 1.4, 1)
-    # ---- lamps
-    for n, x, z, share in (('deep.pit', 1, 1, 1), ('deep.lockpass', 1, 1, 1), ('deep.lock', 1, 1, 1), ('deep.ringwest', 1, 6, .7), ('deep.ringnorth', 6, 1, .7), ('deep.spine', 6, 1, .7), ('deep.ringeast', 1, 6, .7), ('deep.ringsouth', 6, 1, .6), ('deep.dorm1', 2, 1, .9), ('deep.dorm2', 2, 1, .6), ('deep.canteen', 2, 2, .8), ('deep.kitchen', 2, 1, 1), ('deep.maproom', 2, 1, 1), ('deep.archive', 2, 1, .6), ('deep.generator', 2, 2, .8), ('deep.sickbay', 2, 1, .8), ('deep.washroom', 2, 1, .6), ('deep.radio', 1, 1, 1), ('deep.office', 1, 1, 1), ('deep.cistern', 2, 1, .6), ('deep.cellarway', 1, 1, 0), ('deep.cellarfoot', 1, 1, 1), ('deep.coldpit', 1, 1, 1), ('deep.coldway', 3, 1, .7), ('deep.lobby1', 1, 1, 1), ('deep.lobby2', 1, 1, 1), ('deep.lobby3', 1, 1, 1),
-                           ('deep.lowwest', 1, 4, .7), ('deep.lowspine', 6, 1, .6), ('deep.loweast', 1, 4, .7), ('deep.coldplant', 2, 2, .7), ('deep.assembly', 3, 2, .7), ('deep.nursery', 3, 2, .7), ('deep.pumps', 3, 2, .6), ('deep.gallery', 7, 1, .7), ('deep.falleast', 1, 1, 1), ('deep.turbine', 2, 2, .8), ('deep.turbineway', 1, 1, 1), ('deep.liftway', 1, 1, 1), ('deep.vault', 1, 1, 1), ('deep.quarryway', 3, 1, .7)): d.tubes(n, x, z, .12 if d.by[n].h < 4 else 1.5, share, 0 if d.by[n].x1 - d.by[n].x0 > d.by[n].z1 - d.by[n].z0 else math.pi / 2, 0 if d.by[n].h < 4 else 1.4)
-    for x, z in ((-100, 419.6), (-88, 419.6), (-76, 419.6), (-110.4, 432), (-110.4, 446), (-65.6, 446), (-65.6, 456), (-92, 440), (-84, 440)): H.tube(x, L3 + 3.4, z, 0 if z < 425 else math.pi / 2, 1.6)
+    # ---- lamps: room by room in farm_deep_light.py
+    import farm_deep_light; farm_deep_light.hang(d)
     S.wall_lamp(-74, L1 + 2.3, 380.03, math.pi); S.wall_lamp(-74, mid + 2.3, 389.97, 0.); S.wall_lamp(-74, L2 + 2.2, 380.03, math.pi); I.wall_lamp(-150, L3 + 2.4, 455.6, 0.); O.wall_lamp(-65.2, L3 + 9.9, 506.9, 0.); F2.wall_lamp(-154.5, L2 + 2.5, 374.1, math.pi)
     for k in range(5): z = 388 + 10.5 * k; I.wall_lamp(-153.3, d.by['deep.icetunnel'].at(z) + 1.95, z, math.pi / 2) if k != 2 else None
     for k in range(3): z = 468 + 12. * k; O.wall_lamp(-64.3, d.by['deep.wayout'].at(z) + 1.8, z, math.pi / 2) if k != 1 else None
@@ -239,11 +257,12 @@ def cellar(d, doc):
     C = hut.look(0, ['dry', 'foot', 'bed'], 0, .6); O = hut.look(0, ['dry', 'foot'], 0, .6); m = (z0 + z1) / 2; w = z1 - z0; hut.add('beam', 'wood', O, (-3.6, top + .07, m), (1.3, .15, w + .5), on=[]); [hut.add('beam', 'wood', O, (x, (floor + top) / 2, z), (.14, top - floor, .12), on=[]) for x in (-3.1, -4.15) for z in (z0 - .04, z1 + .04)]
     X0 = -3.30; run, rise = 7.6, h['y'] + floor - L1; n = math.ceil(rise / .19); slope = rise / run; a = math.atan2(rise, run); head = 2.02; long = run / math.cos(a)
     hut.add('plate', 'concrete', C, (-3.15, floor - .1, m), (.34, .2, w + .3), on=[])
+    hut.add('plate', 'concrete', C, (-.2, floor - .1, m), (5.6, .2, 6.5), on=[])   # the floor of the cellar: its earth is taken away below (d.holes), whoever came down the ladder fell through the world
     for k in range(n): x = X0 - run * (k + .5) / n; y = floor - rise * (k + 1) / n; hut.add('box', 'concrete', C, (x, y - .16, m), (run / n + .02, .32, w + .1), on=[])
-    k = 3                                                                  # walls and ceiling follow the stair
+    k = 32                                                                 # the walls stand upright in slices (leaning slabs would stick out into the room below), the ceiling follows the stair
     for i in range(k):
-        f = (i + .5) / k; x = X0 - run * f; y = floor - rise * f
-        for z in (z0 - .1, z1 + .1): hut.add('plate', 'concrete', C, (x, y + head / 2 - .1, z), (long / k + .05, head + .5, .2), turn(Z, a), on=[])
+        f = (i + .5) / k; x = X0 - run * f; y = floor - rise * f; lo, hi = max(y - .55, L1 - h["y"] - .1), y + head + .09
+        for z in (z0 - .1, z1 + .1): hut.add('plate', 'concrete', C, (x, (lo + hi) / 2, z), (run / k + .004, hi - lo, .2), on=[])
     hut.add('plate', 'concrete', C, (X0 - .55 - (run - .55) / 2, floor + head - slope * (.55 + (run - .55) / 2) + .1, m), ((run - .55) / math.cos(a), .2, w + .4), turn(Z, a), on=[])
     hut.door('deephouse', 'z', -3.06, z0 + .04, z1 - .04, floor + .02, top - .02, 1, mat='wood', colour='#5a5248', swing=1, side=1); hut.wall_lamp(X0 - 3.9, floor - rise * .51 + 1.75, z1 - .02, 0.)
     c, q = math.cos(h['yaw']), math.sin(h['yaw']); W = lambda x, z: (h['x'] + x * c + z * q, h['z'] - x * q + z * c)
@@ -252,6 +271,9 @@ def extend(doc, data, more):
     d = Deep(heights(data)); plan(d); cellar(d, doc); b = d.breach; cut = Void('cut', 'x', -64.35, -63.6, 0, 0, L1, 3.2)
     # the stair of the cellar comes in through the east wall of its room, askew
     fx, fz = b[0], b[1]; ux, uz = -math.sin(b[2]), -math.cos(b[2]); s = next(k * .05 for k in range(400) if fx + ux * k * .05 < -64.) ; zc = fz + uz * s; d.V.append(Void('deep.breachcut', 'none', -64., -63.4, zc - 1.05, zc + 1.05, L1, 3.55, 'raw', room=False))
+    H = d.hut('d1-cellar'); look = H.look(0, ['dry', 'foot', 'bed', 'skin:concraw'], .1, .6); steep = (b[6] - b[5]) / (2 * b[4]); half = b[3] / abs(ux)          # what the askew stair leaves open in the straight hole of that wall is closed round its mouth
+    for k in range(12):
+        dz = -1.2 + 2.4 * (k + .5) / 12; t = s + dz * uz; y0 = L1 - .1 if abs(dz) > half + .13 else L1 + max(0., (b[4] - t) * steep) + b[7] + .10; y0 < L1 + 3.7 and H.add('plate', 'concrete', look, (-63.97, (y0 + L1 + 3.75) / 2, zc + dz), (.06, L1 + 3.75 - y0, .204), on=[])
     for v in d.V:
         if v.of == 'none': continue
         d.line(v)
@@ -279,6 +301,7 @@ def extend(doc, data, more):
         if v.room and v.y0 == v.y1: pl['rooms'].append(dict(id=v.name, of=v.of, x=(v.x0 + v.x1) / 2, z=(v.z0 + v.z1) / 2, c=1, s=0, hx=(v.x1 - v.x0) / 2, hz=(v.z1 - v.z0) / 2, y0=v.y0, y1=v.top, doors=[], yaw=0.))
         elif v.room:
             n = 5; [pl['rooms'].append(dict(id=v.name, of=v.of, x=(v.x0 + v.x1) / 2, z=v.z0 + (v.z1 - v.z0) * (k + .5) / n, c=1, s=0, hx=(v.x1 - v.x0) / 2, hz=(v.z1 - v.z0) / 2 / n, y0=min(v.at(v.z0 + (v.z1 - v.z0) * (k + j) / n) for j in (0, 1)), y1=max(v.at(v.z0 + (v.z1 - v.z0) * (k + j) / n) for j in (0, 1)) + v.h, doors=[], yaw=0.)) for k in range(n)]
+    doc['P']['lights'] += getattr(d, 'reds', [])                              # red ones with a battery of their own
     pl['rooms'].append(dict(id='deep.breach', of='d1-breach', x=b[0], z=b[1], c=math.cos(b[2]), s=math.sin(b[2]), hx=b[3], hz=b[4], y0=L1, y1=b[6] + b[7], doors=['deephouse'], yaw=b[2]))
     for v in d.V: more['spots'].append(('at.' + v.name, 'deeproom', (v.x0 + v.x1) / 2, v.at((v.z0 + v.z1) / 2), (v.z0 + v.z1) / 2, 0.)) if v.room and v.layer else None
     more['spots'] = [s if s[0] != 'deep.house' else (s[0], s[1], d.foot[0], L1, d.foot[1], 0.) for s in more['spots']]; out['doors'] = d.doors; out['wet'] = (-88., 439., 24., 21., WATER, BED)

@@ -31,8 +31,8 @@ static void braceStep(u32 i, f32 dt) {
 }
 static At driverHand(u32 i, int h, f32 dt) {
     Full& f = fulls()[i]; Car& c = cars_()[i]; auto& S = f.S; const Spec& K = *f.K; const bool me = c.seat[0] == W.player; if (f.thrown > .12f) return K.bars ? At::Bar : h ? At::Dash : At::Rim; if (K.bars) return At::Bar;
-    if (h == 1) { if (f.shiftHand > 0) return At::Lever; if (f.brakeHand > 0) return At::Brake; if (f.wiperHand > 0) return At::Wipers; if (me && S.speed < -.35f && abs(player::me().yaw) > 1.75f && abs(S.steer) < .3f && !player::me().third) return At::SeatBack; }
-    else { if (f.horn > 0) return At::Horn; if (f.lampHand > 0) return At::Lamps; }
+    if (h == 1) { if (f.shiftHand > 0) return At::Lever; if (f.brakeHand > 0) return At::Brake; if (f.wiperHand > 0 && !stalkL(f.type)) return At::Wipers; if (me && S.speed < -.35f && abs(player::me().yaw) > 1.75f && abs(S.steer) < .3f && !player::me().third) return At::SeatBack; }
+    else { if (f.horn > 0) return At::Horn; if (f.lampHand > 0) return At::Lamps; if (f.wiperHand > 0 && stalkL(f.type)) return At::Wipers; }
     if (f.brace < .4f && f.idleFor > 0 && f.idleHand == h) return f.idleAt; (void)dt; return At::Rim;
 }
 void cabStep(u32 i, f32 dt) {

@@ -5,11 +5,12 @@ import json, math
 import numpy as np
 from pathlib import Path
 from farm_yard import h01, turn, qm, X, Y, Z, DARK, YELLOW
-from farm_deep_rooms import size, pipe, flanges, drum, box, led, bench
+from farm_deep_rooms import size, pipe, flanges, drum, box, led, bench, free, gauge, handwheel
 PI = math.pi; SIZES = json.loads((Path(__file__).parent / 'yard_sizes.json').read_text()) if (Path(__file__).parent / 'yard_sizes.json').exists() else {}
 BACK = {'n': (0., 0, -1), 's': (PI, 0, 1), 'w': (PI / 2, -1, 0), 'e': (-PI / 2, 1, 0)}      # back to this wall: how a scanned thing is turned (it looks along +z), and the way to the wall
+LEANS = {'picke_dirty_01', 'rusted_spade_01', 'sledgehammer_01', 'ladder_sectioned_01', 'vintage_crutches_01'}
 LOST = []; COUNT = dict(props=0, spots=0)
-FONT = {'A': '75755', 'B': '65656', 'C': '74447', 'D': '65556', 'E': '74647', 'F': '74644', 'G': '74557', 'H': '55755', 'I': '72227', 'J': '11157', 'K': '55655', 'L': '44447', 'N': '75555', 'O': '75557', 'P': '75744', 'Q': '75571', 'R': '75655', 'S': '74717', 'T': '72222', 'U': '55557', 'V': '55552', 'X': '55255', 'Y': '55222', 'Z': '71247', '0': '75557', '1': '26227', '2': '71747', '3': '71317', '4': '55711', '5': '74717', '6': '74757', '7': '71122', '8': '75757', '9': '75717', '-': '00700', '.': '00002', '!': '22202', ':': '02020', '?': '71202'}
+FONT = {'A': '75755', 'B': '65656', 'C': '74447', 'D': '65556', 'E': '74647', 'F': '74644', 'G': '74557', 'H': '55755', 'I': '72227', 'J': '11157', 'K': '55655', 'L': '44447', 'N': '75555', 'O': '75557', 'P': '75744', 'Q': '75571', 'R': '75655', 'S': '74717', 'T': '72222', 'U': '55557', 'V': '55552', 'X': '55255', 'Y': '55222', 'Z': '71247', '0': '75557', '1': '26227', '2': '71747', '3': '71317', '4': '55711', '5': '74717', '6': '74757', '7': '71122', '8': '75757', '9': '75717', '-': '00700', '.': '00002', '!': '22202', ':': '02020', '?': '71202', '<': '12421', '>': '42124', '^': '27222', '|': '22272'}
 WIDE = {'M': (17, 27, 21, 17, 17), 'W': (17, 17, 21, 27, 17)}
 def turned(w, d, yaw): c, q = abs(math.cos(yaw)), abs(math.sin(yaw)); return (w * c + d * q) / 2, (w * q + d * c) / 2
 class Room:
@@ -78,7 +79,7 @@ class Room:
             for k in range(int(reach / .1) * 2 + 1):
                 v = u + (k + 1) // 2 * .1 * (1 if k % 2 else -1)
                 if abs(v) > big - h - .04: continue
-                for back in (0, .08, .2, .34):
+                for back in ((0, .08, .2, .34) if y < .3 else (0,)):     # what hangs, hangs on the wall
                     x, z = (r.cx + v, r.cz + dz * (r.hz - hz - gap - back)) if dz else (r.cx + dx * (r.hx - hx - gap - back), r.cz + v)
                     if r.free(x, r.y0 + y, z, hx, t, hz, .006) and (y > .3 or r.floor_ok(x, z, yaw, w, d, t)): ok = True; break
                 if ok: break
@@ -88,6 +89,11 @@ class Room:
     def near(r, n, x, z, yaw=0., reach=1.6, y=0.):
         if n not in SIZES: LOST.append((r.name, n)); return False
         w, t, d = SIZES[n]; hx, hz = turned(w, d, yaw)
+        if n in LEANS and y == 0:                                                # what cannot stand by itself goes to the nearest wall
+            for side in sorted('nswe', key=lambda q: (r.hz + z, r.hz - z, r.hx + x, r.hx - x)['nswe'.index(q)]):
+                m = len(LOST); r.wall(side, x if side in 'ns' else z, n, reach=3.)
+                if len(LOST) == m: return True
+                del LOST[m:]
         for rad in np.arange(0, reach, .13):
             for k in range(1 if rad == 0 else 12):
                 a = k / 12 * 2 * PI + rad; X_, Z_ = r.cx + x + math.cos(a) * rad, r.cz + z + math.sin(a) * rad
@@ -130,7 +136,10 @@ class Room:
         a, dx, dz = BACK[side]; return (dx * (r.hx - off) if dx else u, y, dz * (r.hz - off) if dz else u), {'s': 0., 'n': PI, 'e': PI / 2, 'w': -PI / 2}[side]
     def text(r, side, u, y, words, h=.2, colour='#c9c4b2', worn=.6, drip=False):
         """painted letters, made of strokes; u, y: middle of the line. Read from inside the room"""
-        (px, py, pz), yaw = r.at(side, u, y); H = r.H; c = H.look(colour, ['dry', 'foot', 'bed', 'fine'], worn, .5); p = h / 5; full = sum((3 if q not in WIDE else 5) + 1 if q != ' ' else 2.4 for q in words) - 1; s = full * p / 2; H.push(px, py, pz, yaw)
+        (px, py, pz), yaw = r.at(side, u, y); r.letters(px, py, pz, yaw, words, h, colour, worn)
+    def letters(r, px, py, pz, yaw, words, h, colour, worn, glow=False):
+        """the same anywhere: read by whoever looks along yaw (0 = south, PI / 2 = east)"""
+        H = r.H; c = H.look(colour, ['dry', 'foot', 'bed', 'fine'] + ['lume'] * glow, worn, .5); p = h / 5; full = sum((3 if q not in WIDE else 5) + 1 if q != ' ' else 2.4 for q in words) - 1; s = full * p / 2; H.push(px, py, pz, yaw)
         for i, q in enumerate(words):
             if q == ' ': s -= 2.4 * p; continue
             rows = WIDE.get(q) or [int(k) for k in FONT.get(q, '00000')]; n = 5 if q in WIDE else 3; cell = {(a, b) for b in range(5) for a in range(n) if rows[b] >> (n - 1 - a) & 1}
@@ -143,6 +152,19 @@ class Room:
                 cell -= {(a + i_, b + j_) for i_ in range(w) for j_ in range(t)}; H.add('plate', 'painted', c, (s - (a + w / 2) * p, h / 2 - (b + t / 2) * p, 0), (w * p * .99, t * p * .99, .003), on=[])
             s -= (n + 1) * p
         H.pop()
+    def board(r, x, z, yaw, *lines, y=2.12, back=()):
+        """an enamelled board on two rods under the ceiling, across a way: < left, > right, ^ straight on. back: what the other side says"""
+        H = r.H; h = .105; n = max(len(lines), len(back)); wide = max(sum((3 if q not in WIDE else 5) + 1 if q != ' ' else 2.4 for q in l) for l in (*lines, *back)) * h / 5 + .12; t = n * .15 + .05; H.push(x, y, z, yaw)
+        H.add('panel', 'painted', H.look('#22382f', ['dry', 'foot', 'bed'], .25, .4), (0, 0, 0), (wide, t, .018), on=[]); [H.rod('pipe', 'steel', H.look('#59605f', ['dry', 'foot', 'bed', 'fine'], .3, .5), (u * wide * .4, t / 2, 0), (u * wide * .4, r.h - y, 0), .012, on=[]) for u in (-1, 1)]; H.pop()
+        for L, a in ((lines, yaw), (back, yaw + PI)): [r.letters(x - math.sin(a) * .0115, y + (len(L) - 1) * .075 - .15 * k, z - math.cos(a) * .0115, a, l, h, '#e6e0cc', .25, True) for k, l in enumerate(L)]
+    def plaque(r, side, u, y, words, h=.10):
+        """the name of a door on dark enamel beside it"""
+        (px, py, pz), yaw = r.at(side, u, y, .008); H = r.H; w = (sum((3 if q not in WIDE else 5) + 1 if q != ' ' else 2.4 for q in words) - 1) * h / 5 + .10; H.push(px, py, pz, yaw); H.add('panel', 'painted', H.look('#22382f', ['dry', 'foot', 'bed'], .25, .4), (0, 0, 0), (w, h + .09, .014), on=[]); [H.add('box', 'steel', H.look('#a5a7a2', ['dry', 'foot', 'bed', 'fine'], .1, .4), (e * (w / 2 - .02), 0, -.008), (.012, .012, .006), on=[]) for e in (-1, 1)]; H.pop(); dx, dz = BACK[side][1:]; r.letters(px - dx * .010, py, pz - dz * .010, yaw, words, h, '#e6e0cc', .2, True)
+    def flag(r, side, u, words, y=2.17, h=.075):
+        """the same standing out from the wall over the door's edge, read along the corridor from both ends"""
+        (px, py, pz), yaw = r.at(side, u, y, 0.); dx, dz = BACK[side][1:]; H = r.H; w = (sum((3 if q not in WIDE else 5) + 1 if q != ' ' else 2.4 for q in words) - 1) * h / 5 + .09; cx, cz = px - dx * (w / 2 + .05), pz - dz * (w / 2 + .05); a = yaw + PI / 2; H.push(cx, py, cz, a)
+        H.add('panel', 'painted', H.look('#22382f', ['dry', 'foot', 'bed'], .25, .4), (0, 0, 0), (w, .165, .014), on=[]); H.pop(); H.rod('pipe', 'steel', H.look('#59605f', ['dry', 'foot', 'bed', 'fine'], .3, .5), (px, py + .095, pz), (px - dx * (w + .05), py + .095, pz - dz * (w + .05)), .018, on=[])
+        for b in (a, a + PI): r.letters(cx - math.sin(b) * .009, py, cz - math.cos(b) * .009, b, words, h, '#e6e0cc', .2, True)
     def warn(r, side, u, y=1.75, s=.30, colour='#d1a21c', mark='!'):
         (px, py, pz), yaw = r.at(side, u, y, .008); H = r.H; H.push(px, py, pz, yaw); c = H.look(colour, ['dry', 'foot', 'bed', 'fine'], .35, .5); k = H.look('#141516', ['dry', 'foot', 'bed', 'fine'], .2, .3); H.add('plate', 'painted', c, (0, 0, 0), (s, s, .006), turn(Z, PI / 4), on=[])
         if mark == '!': H.add('plate', 'painted', k, (0, .035, -.0045), (.035, .15, .003), on=[]); H.add('plate', 'painted', k, (0, -.085, -.0045), (.035, .035, .003), on=[])
@@ -159,8 +181,13 @@ class Room:
         for k in range(days):
             g, i, row = k // 5 % 9, k % 5, k // 45; X_ = -(g * .24 + (i if i < 4 else 1.5) * .04); H.add('plate', 'painted', c, (X_, -row * h * 1.5 + .008 * (h01(k, days) - .5), 0), (.010, h * (1 if i < 4 else 1.35), .002), turn(Z, .06 * (h01(k, 3) - .5) if i < 4 else 1.05), on=[])
         H.pop()
-    def puddle(r, x, z, w=1.4, d=1.): H = r.H; H.add('cylinder', 'glass', H.look('#0c1112', ['dry', 'foot', 'bed', 'fine'], 0, .05), (x, .002, z), (w, .004, d), on=[])
-    def clothes(r, x, z, k=0, colour='#5a4a3a'): H = r.H; H.add('cloth', 'cloth', H.look(colour, ['in', 'dry', 'foot', 'fine'], .8, .5), (x, .018, z), (.55 + .2 * h01(k), .03, .38), turn(Y, 6 * h01(k, 2)), on=[])
+    def puddle(r, x, z, w=1.4, d=1.):
+        """water has no outline of a plate: a middle and lobes that run out of it, each a hair lower than the one before"""
+        H = r.H; L = H.look('#0c1112', ['dry', 'foot', 'bed', 'fine'], 0, .05); a = 6.28 * h01(r.name, x, z)
+        for k in range(6): q = a + k * 1.17; f = 0 if not k else .30 + .22 * h01(x, k, z); s = .74 if not k else .26 + .34 * h01(z, k, x); g = min(w * s / .74, max(w * s * .74, d * s * (.8 + .4 * h01(k, x)))); H.add('cylinder', 'glass', L, (x + math.cos(q) * f * w, .0034 - .0004 * k, z + math.sin(q) * f * d), (w * s, .003, g), turn(Y, q), on=[])
+    def clothes(r, x, z, k=0, colour='#5a4a3a'):
+        """something somebody dropped: a soft heap, a sleeve, an end that lies flat"""
+        H = r.H; c = H.look(colour, ['in', 'dry', 'foot', 'fine'], .8, .5); a = 6 * h01(k, 2); s, q = math.sin(a), math.cos(a); H.add('bag', 'cloth', c, (x, .045, z), (.44 + .1 * h01(k), .11, .30), turn(Y, a), on=[]); H.add('bag', 'cloth', c, (x + .26 * q, .03, z - .26 * s), (.42, .07, .13), turn(Y, a + .7), on=[]); H.add('bag', 'cloth', c, (x - .20 * q + .1 * s, .022, z + .20 * s + .1 * q), (.36, .05, .26), turn(Y, a - .5), on=[])
     def papers(r, x, z, n=8, spread=1., y=0.): [r.H.add('plate', 'paper', r.H.look('#ddd8c8', ['in', 'dry', 'foot', 'fine'], .1, .4), (x + spread * (h01(r.name, k, x) - .5) * 2, y + .003 + .0012 * k, z + spread * (h01(r.name, k, z, 1) - .5) * 2), (.21, .0012, .297), turn(Y, 6 * h01(k, x)), on=[]) for k in range(n)]
     def wires(r, side, u, y1, n=4, y0=.1, colour='#101214'):
         """a bundle that comes down a wall and goes into the floor"""
@@ -169,16 +196,16 @@ class Room:
 def lock(d):
     r = Room(d, 'deep.lock'); r.text('n', -2.6, 2.35, 'STAND ON THE GRATE', .11); r.text('s', 2.3, 2.3, 'ONE DOOR AT A TIME', .11); r.text('e', -1.2, 1.35, 'WASH. WAIT. WALK.', .14, '#8c2f24'); r.warn('w', 1.9, 2.2)
     r.wall('n', 3.1, 'metal_trash_can__metal_trash_can_rust', reach=1.5); r.wall('e', 2.2, 'old_gas_mask', y=.02); r.wall('w', -2.2, 'old_gas_mask'); r.wall('s', -3.1, 'rubber_boots', 'rubber_boots'); r.wall('w', 2.6, 'metal_stool_01'); r.wall('s', 2.6, 'WetFloorSign_01'); r.wall('n', 2.2, 'korean_fire_extinguisher_01'); r.wall('e', .4, 'fire_alarm', y=1.55)
-    r.clothes(-2.4, .9, 1); r.clothes(-1.9, 1.3, 2, '#8a8f6a'); r.puddle(.4, -.9, 1.8, 1.2); r.puddle(-1.3, 1.5, .9, .7); r.fx('drip', .7, 2.9, -.6); r.fx('drip', -3.5, 2.4, .7); r.fx('steam', 3.4, 2.4, -1.9); r.wires('w', -3.0, 2.8); r.spot('guard', 1.6, 2.4, PI); r.spot('smoke', -2.9, 2.6, .6); r.done()
+    r.zebra(-1.1, 1.1, -r.hz + .55); r.zebra(-1.1, 1.1, r.hz - .55); r.near('painted_wooden_bench', -2.7, -2.2, PI, .9); r.clothes(-2.4, .9, 1); r.clothes(-1.9, 1.3, 2, '#8a8f6a'); r.puddle(.4, -.9, 1.8, 1.2); r.puddle(-1.3, 1.5, .9, .7); r.fx('drip', .7, 2.9, -.6); r.fx('drip', -3.5, 2.4, .7); r.fx('steam', 3.4, 2.4, -1.9); r.wires('w', -3.0, 2.8); r.spot('guard', 1.6, 2.4, PI); r.spot('smoke', -2.9, 2.6, .6); r.done()
     r = Room(d, 'deep.pit'); r.text('n', 1.7, 1.9, 'LEVEL 1', .24); r.warn('n', -1.8); r.text('w', 0, 1.5, 'ONCE IN, STAY IN', .13, '#8c2f24'); r.near('hand_truck', -2.2, 1.5, .8); r.wall('e', 1.4, 'wooden_military_crate', 'wooden_crate_02'); r.near('wooden_military_crate', 2.1, -2.0, .3); r.near('trashbag', -2.3, -2.2, 1.); r.fx('dust', .6, 3.1, -.9); r.fx('drip', -1.4, 3.1, 1.2); r.puddle(-1.4, 1.2, .8, .7); r.wires('e', -2.4, 3.1, 5); r.spot('lean', -2.2, 0, PI / 2); r.done()
     r = Room(d, 'deep.lockpass'); r.text('e', 0, 1.7, 'NO LIGHTS NO TALKING', .12); r.wall('w', -2.0, 'wooden_military_crate', reach=1.); r.wall('w', 1.4, 'vintage_suitcase', 'vintage_suitcase'); r.clothes(-.3, 1.9, 4, '#6a3a34'); r.done()
 def dorms(d):
     # dorm1: nine live here, tidy, afraid: somebody counts
     r = Room(d, 'deep.dorm1'); r.text('w', 0, 2.45, 'DORMITORY 1', .2); r.text('n', 0, 2.55, 'QUIET. IT LISTENS TO BREATHING', .10, '#8c2f24', .3); r.tally('s', 3.2, 2.35, 41)
-    for x in (-6.6, -3.2, .2, 3.6, 6.6): r.wall('n', x, 'painted_wooden_nightstand', reach=.8); r.wall('s', x, 'wooden_military_crate', reach=.8)
+    for x in (-6.6, -3.2, .2, 3.6, 6.6): r.wall('n', x, 'painted_wooden_nightstand', reach=.8)
     for x, z, n in ((-4.9, .1, 'chess_set'), (-4.2, .1, 'pastic_torch_6v'), (-.3, 0, 'cassette_player'), (.5, .1, 'tea_set_01'), (4.3, .1, 'book_encyclopedia_set_01'), (5., -.1, 'vintage_oil_lamp')): r.on(n, x, z, .4 * x)
     r.near('rubber_boots', -5.8, -2.6, .3); r.near('rubber_boots', 2.4, 2.6, 2.9); r.wall('e', 2.8, 'vintage_grandfather_clock_01'); r.wall('w', 3.9, 'painted_wooden_cabinet'); r.wall('n', 1.9, 'hanging_picture_frame_01', y=1.7); r.wall('e', -3.6, 'wall_clock', y=2.1); r.wires('e', -4.6, 2.9)
-    for x, z, y in ((-5.2, -4.3, .58), (3.4, 4.3, .58), (6.9, -4.3, .58)): r.spot('sleep', x, z, 0. if z < 0 else PI, y)
+    beds = sorted({(round(b[0] + r.ox - r.cx, 2), round(b[1] + r.oz - r.cz, 2)) for b in r.H.nav if abs(b[3] - .5) < .01 and abs(b[4] - 1.) < .01 and b[6] - b[5] > 1.6 and abs(b[0] + r.ox - r.cx) < r.hx and abs(b[1] + r.oz - r.cz) < r.hz}); [r.spot('sleep', x, z, 0. if z < 0 else PI, .58) for x, z in beds[1::5]]   # only where a bunk stands
     r.spot('sit', -5.1, -.8, 0., .46); r.spot('cards', 0, .1); r.spot('locker', -6.9, 1.7, -PI / 2); r.fx('dust', -1., 2.9, 2.2); r.done()
     # dorm2: left in one minute. suitcases half packed, chairs over, the water came in at one end
     r = Room(d, 'deep.dorm2'); r.text('w', -3.6, 2.45, 'DORMITORY 2', .2); r.text('e', 1.2, 1.75, 'THERE ARE TEN OF US NOW', .16, '#6d1f18', .3); r.tally('n', 1., 2.3, 117)
@@ -195,14 +222,17 @@ def mess(d):
             if h01('tray', j, k) < .34: continue
             t = H.add('plate', 'plastic', H.look(('#8a6a4a', '#5a6f66', '#8a6a4a')[k % 3], ['in', 'thing', 'fine'], .2, .4), (u, y + .010, z + s * .24), (.40, .014, .28), turn(Y, .3 * (h01('tr', j, k) - .5)), on=[top], strong=60)
             q = h01('food', j, k); q < .7 and H.add('cylinder', 'painted', H.look('#e2dfd2', ['in', 'thing', 'fine'], .1, .3), (u + .05, y + .026, z + s * .24), (.19, .018, .19), on=[t], strong=30); q < .5 and H.add('sphere', 'soil', H.look('#5a4a30', ['in', 'thing', 'fine'], .2, .5), (u + .05, y + .038, z + s * .24), (.11, .03, .09), on=[t], strong=20); H.add('box', 'aluminium', H.look('#a9aba8', ['in', 'thing', 'fine'], .05, .2), (u - .13, y + .021, z + s * .24), (.018, .004, .17), turn(Y, .5 * (q - .5)), on=[t], strong=20)
+    for x in (-5.4, -3.3, -1.2): H.add('box', 'steel', H.look('#59605f', ['dry', 'foot', 'bed', 'fine'], .3, .5), (x, .86, r.hz - .15), (.04, .22, .28), on=[])
+    H.add('plate', 'steel', H.look('#8d938c', ['dry', 'foot', 'bed'], .15, .45), (-3.3, .985, r.hz - .2), (5., .03, .40), on=[]); H.boxnav(-5.8, -.8, r.hz - .4, r.hz, .8, 1., 4)
+    for x, n in ((-5.3, 9), (-4.75, 5), (-1.3, 7)): [H.add('plate', 'plastic', H.look('#8a6a4a' if (k + n) % 4 else '#5a6f66', ['in', 'dry', 'foot', 'fine'], .2, .4), (x + .02 * h01(k, n), 1.008 + .017 * k, r.hz - .2), (.40, .014, .28), turn(Y, .12 * (h01(n, k) - .5)), on=[]) for k in range(n)]
     r.sync()
-    for x, z, n in ((-5.6, -3.2, 'metal_jug'), (-.2, -3.4, 'long_life_food'), (4.6, -3.4, 'can_rusted'), (-4.4, .2, 'plastic_thermos'), (4.8, 3.1, 'tea_set_01')): r.on(n, x, z, x)
-    r.wall('s', -4.6, 'vintage_microwave', y=.96, reach=1.6); r.wall('s', 5.0, 'boombox', y=.96, reach=1.6); r.wall('w', 5.6, 'industrial_storage_cart', reach=3.); r.wall('w', -5.6, 'metal_trash_can', reach=3.); r.wall('e', -5.4, 'korean_public_payphone_01', 'painted_wooden_bench', reach=3.); r.wall('e', 1.0, 'dartboard', y=1.6); r.wall('n', -1.2, 'wall_clock', y=2.2); r.near('television_02', 7.2, 6.6, PI + .5) or r.near('Television_01', 7.2, 6.6, PI + .5); r.near('dining_chair_02', 2.4, 5.4, 1.1); r.near('potted_plant_04', -7.6, 6.9)
+    for x, z, n in ((-5.6, -3.2, 'metal_jug'), (-.2, -3.4, 'russian_food_cans_01'), (4.6, -3.4, 'can_rusted'), (-4.4, .2, 'plastic_thermos'), (4.8, 3.1, 'metal_jug')): r.on(n, x, z, x)
+    r.on('vintage_microwave', 5.6, 7., PI, .8, 1.1); r.on('cassette_player', -2.2, 7.2, PI, .8, 1.1); r.wall('w', 5.6, 'industrial_storage_cart', reach=3.); r.wall('w', -5.6, 'metal_trash_can', reach=3.); r.wall('e', -5.4, 'painted_wooden_bench', reach=3.); r.wall('e', -6.4, 'korean_public_payphone_01', y=1.05, reach=1.); r.wall('e', 1.0, 'dartboard', y=1.6); r.wall('n', -1.2, 'wall_clock', y=2.2); r.near('television_02', 7.2, 6.6, PI + .5) or r.near('Television_01', 7.2, 6.6, PI + .5); r.near('dining_chair_02', 2.4, 5.4, 1.1); r.near('potted_plant_04', -7.6, 6.9)
     for x, z, yaw in ((-6.1, -3.55, 0.), (-4., -3.55, 0.), (5.8, .05, 0.), (.6, 3.65, 0.)): r.spot('eat', x, z, PI + yaw, .46)
     r.spot('cards', 5., 5.7); r.spot('coffee', -3.2, 6.3, 0.); r.spot('lean', 7.7, 2.6, -PI / 2); r.fx('flies', -5., 1.0, -4.2); r.fx('drip', 2.6, 3.1, 1.6); r.H.hide('under', 0, 0, 3., .8, .8); r.H.hide('under', -5, 0, -4.4, .8, .8); r.wires('w', 6.9, 3.1); r.done()
-    r = Room(d, 'deep.kitchen'); r.text('n', 5.0, 2.6, 'WASTE NOTHING', .15); r.warn('w', -2.6, mark='~'); r.wall('n', 6.0, 'electric_stove', 'electric_stove', reach=3.); r.wall('n', -4.0, 'basin_01', y=.8, reach=1.5); r.wall('w', 1.8, 'worn_metal_rack', 'metal_trash_can__metal_trash_can_handle_left', reach=2.5); r.wall('e', -1.8, 'steel_frame_shelves_02', 'plastic_crate_03', reach=2.5); r.wall('e', 2.4, 'wooden_barrels_01', reach=2.)
-    for n, x, z in (('pot_enamel_01', -3.4, -.4), ('brass_pot_01', -2.4, -.5), ('wooden_cutting_board', .5, -.4), ('russian_food_cans_01', -.4, -.3), ('brass_pan_01', 3.6, -.4), ('wooden_bowl_01', 2.6, -.4), ('vintage_electric_kettle', 4.0, -.6)): r.on(n, x, z, x, .7, 1.2)
-    r.near('street_rat', 6.6, 2.4, 1.); r.near('compost_bag_02', -6.8, 1.6, .5); r.near('compost_bag_02', -6.4, 2.2, 1.5); r.papers(1.2, 1.4, 4, .6); r.puddle(-3.8, -2.8, 1.5, 1.); r.fx('drip', -3.8, 1.3, -3.6); r.fx('steam', 3.4, 1.35, -.4); r.fx('flies', 6.4, .8, 2.); r.spot('fix', 3.2, .8, PI); r.spot('coffee', 0, .8, PI); r.done()
+    r = Room(d, 'deep.kitchen'); r.text('n', 5.0, 2.6, 'WASTE NOTHING', .15); r.warn('w', -2.6, mark='~'); r.wall('n', 6.0, 'electric_stove', 'electric_stove', reach=3.); r.wall('n', 1.1, 'basin_01', y=.62, reach=.8); r.wall('w', 1.8, 'worn_metal_rack', 'metal_trash_can__metal_trash_can_handle_left', reach=2.5); r.wall('e', -1.8, 'steel_frame_shelves_02', 'plastic_crate_03', reach=2.5)
+    for n, x, z in (('pot_enamel_01', -3.4, -.4), ('russian_food_cans_01', -.4, -.3), ('brass_pan_01', 3.6, -.4), ('vintage_electric_kettle', 4.0, -.6)): r.on(n, x, z, x, .7, 1.2)
+    r.near('street_rat', 6.6, 2.4, 1.); r.near('compost_bag_02', -6.8, 1.6, .5); r.near('compost_bag_02', -6.4, 2.2, 1.5); r.papers(1.2, 1.4, 4, .6); r.puddle(1.1, -3.2, 1.3, .9); r.fx('drip', 1.1, 1.2, -3.9); r.fx('steam', 3.4, 1.35, -.4); r.fx('flies', 6.4, .8, 2.); r.spot('fix', 3.2, .8, PI); r.spot('coffee', 0, .8, PI); r.done()
 def command(d):
     # the map room: the county under glass, a chalkboard with a sum that does not end, a film still in the projector
     r = Room(d, 'deep.maproom'); r.text('n', 0, 2.95, 'KNOW WHERE THEY SLEEP', .18, '#d8d2c0'); r.near('standing_chalkboard_01', 3.9, 4.2, PI - .5); r.near('filmstrip_projector_8mm', 0, 0, y=.88) or r.on('filmstrip_projector_8mm', .9, .5, .4, .8, .95); r.wall('s', -2.6, 'projector_screen', reach=3.); r.on('Megaphone_01', -1.2, .6, .4, .8, .95); r.on('binoculars', 1.5, -.7, 1., .8, .95); r.on('desk_lamp_arm_01', -1.9, -.8, .3, .8, .95); r.on('stationery_supplies', .2, .8, 0, .8, .95)
@@ -210,52 +240,75 @@ def command(d):
     H = r.H; T = [(-1.6, -.7), (-.8, .5), (.1, -.4), (.9, .6), (1.5, -.2), (.4, .1)]                    # red thread from pin to pin over the table, one end runs over the edge and down to the floor
     for a, b in zip(T, T[1:]): H.rod('pipe', 'cloth', H.look('#a01f18', ['in', 'dry', 'foot', 'fine'], .1, .2), (a[0], .905, a[1]), (b[0], .905, b[1]), .006, on=[])
     H.rod('pipe', 'cloth', H.look('#a01f18', ['in', 'dry', 'foot', 'fine'], .1, .2), (.4, .905, .1), (.6, .88, 1.21), .006, on=[]); H.rod('pipe', 'cloth', H.look('#a01f18', ['in', 'dry', 'foot', 'fine'], .1, .2), (.6, .88, 1.21), (.75, .01, 1.5), .006, on=[])
+    [(H.chair(-3.6 + .72 * i + .1 * h01('film', i, j), 3.0 - .95 * j, PI, colour='#4a3a2e') if (i, j) != (2, 1) else None) for i in range(4) for j in range(2) if r.free(r.cx - 3.6 + .72 * i, r.y0, r.cz + 3.0 - .95 * j, .3, 1., .3)]; r.sync()
+    r.near('drawer_cabinet', 6.3, -2.4, -PI / 2, .5); r.near('painted_wooden_shelves', 6.4, 4.0, -PI / 2, .7); r.stripe('n', -r.hx, r.hx, 1.72, .05, '#c9a227')
     r.spot('view', 0, 1.9, PI); r.spot('phone', -5.2, -2.4, -PI / 2); r.spot('sit', -5.6, 1.2, -PI / 2, .46); r.spot('guard', 4.8, -4.6, .4); r.fx('dust', 2, 3.3, -2); r.fx('arc', 6.85, 2.6, -3.2, -PI / 2); r.H.hide('under', 0, 0, 0, .9, .85); r.wires('e', -4.2, 3.3, 7); r.done()
     # the archive: a life in every box, shelves gone through by something that does not need light
-    r = Room(d, 'deep.archive'); r.text('n', -3., 2.55, 'BIRTHS A-K', .15); r.text('n', 2.4, 2.55, 'DEATHS A-K', .15); r.text('s', 0, 2.5, 'L-Z: SEE BELOW', .15); r.near('ladder_sectioned_01', -3.7, .4, PI / 2); r.near('cardboard_box_01', -1.2, 1.7, .4); r.near('cardboard_box_01', 1.2, -1.2, 1.4); r.near('cardboard_box_01', 3.8, 2.0, .9); r.wall('w', 4.2, 'drawer_cabinet', reach=2.); r.wall('s', 5.2, 'SchoolDesk_01', reach=2.); r.near('SchoolChair_01', 5.2, 4.2, .4); r.on('desk_lamp_arm_01', 5.2, 5.2, PI); r.on('vintage_video_camera', 5.0, 5.2, 1.); r.near('industrial_storage_cart', -5.9, -1.4, .2)
+    r = Room(d, 'deep.archive'); r.text('n', -3., 2.55, 'BIRTHS A-K', .15); r.text('n', 2.4, 2.55, 'DEATHS A-K', .15); r.text('s', 0, 2.5, 'L-Z: SEE BELOW', .15); r.near('ladder_sectioned_01', -2.93, .6, PI / 2, .4); r.near('cardboard_box_01', -1.2, 1.7, .4); r.near('cardboard_box_01', 1.2, -1.2, 1.4); r.near('cardboard_box_01', 3.8, 2.0, .9); r.wall('w', 4.2, 'drawer_cabinet', reach=2.); r.wall('s', 5.2, 'SchoolDesk_01', reach=2.); r.near('SchoolChair_01', 5.2, 4.2, .4); r.on('desk_lamp_arm_01', 5.2, 5.2, PI); r.on('vintage_video_camera', 5.0, 5.2, 1.)
     r.papers(-3.7, -1.2, 12, 1.2); r.papers(1.3, .9, 16, 1.5); r.papers(3.8, -.6, 10, 1.); r.near('street_rat', -6.3, 5.1, 1.); r.fx('dust', -1, 2.95, -1); r.fx('dust', 3.6, 2.95, 2.4); r.H.hide('racks', -3.7, 0, 3.3, .7, .85); r.H.hide('racks', 3.8, 0, -2.6, .7, .85); r.spot('pile', 1.2, 2.2); r.wires('e', 4.8, 2.9); r.done()
 def power(d):
     r = Room(d, 'deep.generator'); r.text('w', -4.5, 3.4, 'DIESEL 1', .3); r.text('e', -4.5, 3.4, 'DIESEL 2', .3); r.text('n', 5.4, 2.6, 'EARS', .3, '#c9a227'); r.warn('s', -5.4, 2.5, mark='bolt'); r.warn('w', 3.2, mark='bolt'); r.zebra(-1.4, .4, -3.6); r.zebra(-1.4, .4, 3.8)
     r.wall('w', -6.2, 'metal_tool_chest', 'tool_cart', reach=3.); r.wall('e', 0., 'steel_frame_shelves_02', 'steel_frame_shelves_02', reach=3.); r.wall('n', -7.2, 'old_military_compressor', reach=2.); r.wall('e', 4.4, 'Barrel_02', 'Barrel_02', 'small_lpg_tank', reach=3.); r.wall('w', 6.0, 'utility_box_01', 'utility_box_01', reach=2.); r.wall('e', -7.4, 'modular_industrial_pipes_01', reach=2.); r.wall('n', 3.4, 'power_box_01', y=1.3)
-    r.near('metal_toolbox', -1.3, -2.2, .7); r.near('oil_tin', -5.4, -1.8, .4); r.near('oil_tin', 4.6, 1.8, .4); r.near('metal_jerrycan', 4.8, -2.4, .4); r.near('pipe_wrench', -1.5, -1.4, 1.); r.near('metal_stool_02', -.4, -5.6, 1.); r.near('ladder_sectioned_01', .4, 6.6, 0); r.clothes(-5.4, 1.6, 9, '#3a3c40'); r.puddle(-3.6, 4.4, 1.8, 1.1); r.puddle(2.8, -5., 1.2, .8)
+    r.near('metal_toolbox', -1.3, -2.2, .7); r.near('oil_tin', -5.4, -1.8, .4); r.near('oil_tin', 4.6, 1.8, .4); r.near('metal_jerrycan', 4.8, -2.4, .4); r.near('pipe_wrench', -1.5, -1.4, 1.); r.near('metal_stool_02', -.4, -5.6, 1.); r.wall('s', 2.6, 'ladder_sectioned_01', reach=3.); r.clothes(-5.4, 1.6, 9, '#3a3c40'); r.puddle(-3.6, 4.4, 1.8, 1.1); r.puddle(2.8, -5., 1.2, .8)
     H = r.H; [flanges(H, (x, 3.8, -8.6), (x, 3.8, 8.6), rr, c, 2.6) for x, rr, c in ((-7.9, .28, '#8a4a32'), (-7.3, .18, '#c9a227'), (7.9, .22, '#59666b'))]
     r.fx('leak', -7.3, 3.6, 1.2, PI / 2); r.fx('steam', 2.6, 4.4, -2.6); r.fx('drip', -3.6, 4.3, 4.4); r.fx('arc', 8.4, 1.8, 6.4, -PI / 2); r.spot('fix', -.6, -.8, PI / 2); r.spot('lean', 7.9, 1.8, -PI / 2); r.spot('smoke', -.6, 6.4, PI); r.spot('pile', 5.6, 6.4); r.H.hide('dark', 6.6, 0, -8.2, .7, .8); r.wires('n', 6.6, 4.4, 8); r.wires('s', 1.2, 4.4, 6); r.done()
 def care(d):
     # the sick room: a wheelchair that faces the wall, straps on the last bed
-    r = Room(d, 'deep.sickbay'); r.text('n', 0, 2.6, 'SICK ROOM', .2, '#8c2f24'); H = r.H; [H.add('plate', 'painted', H.look('#a03028', ['dry', 'foot', 'bed', 'fine'], .4, .5), (4.6, 2.4, r.hz - .003), s, on=[]) for s in ((.5, .15, .004), (.15, .5, .005))]; r.text('w', 1., 1.6, 'IT KNOWS MY NAME', .12, '#6d1f18', .3)
-    r.near('wheelchair_01', 4.9, 2.2, PI / 2 + .1); r.wall('s', 0., 'painted_wooden_cabinet', 'medical_box', reach=2.5); r.wall('w', -2.2, 'SchoolDesk_01', reach=2.5); r.on('chemistry_set', -5., -2.2, PI / 2); r.on('industrial_microscope', -5., -1.8, PI / 2); r.wall('e', -.6, 'pedestal_sink_01', reach=2.5); r.wall('s', -1.8, 'vintage_crutches_01', reach=1.5); r.near('metal_stool_01', -3.4, .6); r.near('metal_stool_01', 1.2, .9); r.near('medical_box', 3.4, .4, .5); r.near('medical_tape', 2.8, .1, .5); r.wall('n', 5.2, 'small_lpg_tank', reach=1.)
-    for k, x in enumerate((-4.4, 4.4)): [H.add('cloth', 'canvas', H.look('#6b4a2c', ['in', 'dry', 'foot', 'fine'], .5, .5), (x, .665, -r.hz + 1.15 + v), (.90, .012, .06), on=[]) for v in (-.5, .1, .6)]
-    r.papers(-3.6, -.2, 6, .7); r.clothes(2.1, 1.6, 31, '#c7ccc6'); r.spot('sleep', 0, -3.15, 0., .66); r.spot('fix', 2.2, .2, PI); r.fx('drip', -2.8, 2.95, 2.); r.fx('drip', 5.3, 1.2, -.6); r.fx('dust', 1., 2.95, -1.); r.wires('e', 3.4, 2.9); r.done()
+    r = Room(d, 'deep.sickbay'); r.text('n', 0, 2.6, 'SICK ROOM', .2, '#8c2f24'); H = r.H; [H.add('plate', 'painted', H.look('#a03028', ['dry', 'foot', 'bed', 'fine'], .4, .5), (4.6, 2.4, r.hz - .003), s, on=[]) for s in ((.5, .15, .004), (.15, .5, .005))]; r.text('w', -2.4, 1.6, 'IT KNOWS MY NAME', .12, '#6d1f18', .3)
+    r.near('wheelchair_01', 4.9, 2.2, PI / 2 + .1); r.wall('s', 0., 'painted_wooden_cabinet', 'medical_box', reach=2.5); H.table(-5.32, 1.3, PI / 2, 2., .7, .8, 'steel'); r.sync(); r.on('chemistry_set', -5.32, 1.7, PI / 2, .75, .85); r.on('industrial_microscope', -5.3, .6, PI / 2, .75, .85); r.wall('e', -.6, 'pedestal_sink_02', reach=2.5); r.wall('s', -1.8, 'vintage_crutches_01', reach=1.5); r.near('metal_stool_01', -4.6, 1.1); r.near('metal_stool_01', 1.2, .9); r.near('medical_box', 3.4, .4, .5); r.near('medical_tape', 2.8, .1, .5); r.wall('n', 5.2, 'small_lpg_tank', reach=1.)
+    for k, x in enumerate((-4.4, 4.4)): [H.add('cloth', 'canvas', H.look('#6b4a2c', ['in', 'dry', 'foot', 'fine'], .5, .5), (x, .678, -r.hz + 1.12 + v), (.94, .012, .06), on=[]) for v in (-.2, .3, .7)]
+    r.papers(-3.6, -.2, 6, .7); r.clothes(2.1, 1.6, 31, '#c7ccc6'); r.spot('sleep', -2.2, -3.15, 0., .66); r.spot('fix', 2.2, .2, PI); r.fx('drip', -2.8, 2.95, 2.); r.fx('drip', 5.3, 1.2, -.6); r.fx('dust', 1., 2.95, -1.); r.wires('e', 3.4, 2.9); r.done()
     # the wash room: every mirror taken off but one, one shower running since nobody knows when
-    r = Room(d, 'deep.washroom'); r.text('n', 3.9, 2.4, '2 MINUTES', .16); r.wall('w', 2.4, 'toilet_02', 'toilet_02', reach=2.5); r.wall('w', -.6, 'toilet_01', reach=2.); r.wall('e', 1.4, 'pedestal_sink_03', 'pedestal_sink_02', reach=2.5)
+    r = Room(d, 'deep.washroom'); r.text('n', 3.9, 2.4, '2 MINUTES', .16); r.wall('w', .3, 'toilet_01', reach=1.); r.wall('w', 1.16, 'toilet_02', reach=.4); r.wall('w', 2.02, 'toilet_02', reach=.4); r.wall('e', 1.4, 'pedestal_sink_03', 'pedestal_sink_02', reach=2.5)
     for x in (-4.4, -2.3, -.1): r.wall('n', x, 'shower_01', y=.55, reach=.5)
-    r.wall('e', -2.6, 'painted_wooden_bench', reach=2.); r.near('plastic_broom', 4.9, 3.6, .2); r.near('bleach_bottle', 4.6, 3.8, .4); r.near('multi_cleaner_5_litre', 4.2, 3.9, .4); r.near('wooden_bucket_01', 2.4, -1.2); r.near('WetFloorSign_01', 1.6, .8, .5); r.near('toilet_roll', -4.9, 1.7, .5); r.clothes(3.8, -2.2, 41, '#d5d3c6'); r.clothes(-2.2, -1.4, 42, '#7f9a94')
-    r.puddle(-2.4, -2.9, 2.2, 1.6); r.puddle(-.2, -1.5, 1.4, .8); r.puddle(.6, 2.6, .9, .7); r.fx('drip', -2.3, 2.15, -3.9); r.fx('steam', -2.3, 1.7, -3.7); r.fx('drip', -.1, 2.15, -3.9); r.fx('drip', 2.4, 2.95, 1.8); r.H.hide('dark', -4.8, 0, -3.4, .7, .8); r.spot('pee', -4.4, 2.4, -PI / 2); r.text('e', 3.4, 1.7, 'DO NOT LOOK FOR IT IN HERE', .09, '#6d1f18', .3); r.done()
+    wc = sorted(z for n, x, y, z, a in r.H.props if n[:7] == 'toilet_' and n != 'toilet_roll' and abs(x + r.ox - r.X0) < 1.2 and r.Z0 < z + r.oz < r.Z1); H = r.H
+    for z in {round(q + r.oz - r.cz + e * .43, 2) for q in wc for e in (-1, 1)}: H.add('panel', 'painted', H.c('#6f8a84', 'in', 'thing', paint=.35, age=.6), (-r.hx + .62, 1.05, z), (1.2, 1.7, .03)); H.add('pipe', 'steel', H.c('#59605f', 'in', 'thing', 'fine'), (-r.hx + 1.2, 1.0, z), (.034, 2.0, .034))
+    r.sync(); r.wall('e', -2.6, 'painted_wooden_bench', reach=2.); r.near('plastic_broom', 4.9, 3.6, .2); r.near('multi_cleaner_5_litre', 4.6, 3.8, .4); r.near('multi_cleaner_5_litre', 4.2, 3.9, .4); r.near('wooden_bucket_01', 2.4, -1.2); r.near('WetFloorSign_01', 1.6, .8, .5); r.near('toilet_roll', -4.9, 1.7, .5); r.clothes(3.8, -2.2, 41, '#d5d3c6'); r.clothes(-2.2, -1.4, 42, '#7f9a94')
+    r.puddle(-2.4, -2.9, 2.2, 1.6); r.puddle(-.2, -1.5, 1.4, .8); r.puddle(.6, 2.6, .9, .7); r.fx('drip', -2.3, 2.15, -3.9); r.fx('steam', -2.3, 1.7, -3.7); r.fx('drip', -.1, 2.15, -3.9); r.fx('drip', 2.4, 2.95, 1.8); r.H.hide('dark', -4.8, 0, -3.4, .7, .8); r.spot('pee', -4.0, 2.02, -PI / 2); r.text('e', 3.4, 1.7, 'DO NOT LOOK FOR IT IN HERE', .09, '#6d1f18', .3); r.done()
     # the radio room: every receiver tuned to the same number station: itself
-    r = Room(d, 'deep.radio'); r.text('n', 0, 2.65, 'LISTEN. DO NOT ANSWER.', .15, '#d8d2c0'); r.wall('w', .6, 'vintage_telephone_wall_clock', y=1.35, reach=1.5); r.wall('w', 2.4, 'wooden_bookshelf_worn', reach=2.); r.wall('e', -1.8, 'metal_office_desk', reach=2.); r.on('vintage_radio_transceiver', 4.6, -1.8, -PI / 2); r.on('cassette_player', 4.5, -.9, -PI / 2); r.on('vintage_spacecraft_instrument', 1.8, -3.7, 0); r.on('cassette_player', -2.6, -3.8, .3); r.on('modified_thermos', .6, -3.7); r.on('office_notepads', -1.0, -3.6)
-    r.near('GreenChair_01', 1.0, 1.3, 2.4) or r.near('sofa_03', 1., 1.3, PI); r.wall('e', 2.4, 'retro_multimeter', y=.0); r.near('Megaphone_01', -4.2, -.6, 1.); r.papers(-.2, -1.0, 11, 1.3); H = r.H; [H.cable([(-3.6 + 2.4 * k, .78, -3.95), (-3.4 + 2.4 * k, 1.8, -4.18), (-3.0 + 2.1 * k, 2.9, -4.2)], .02) for k in range(4)]; r.sync()
-    for x in (-3.6, 1.2): r.spot('sit', x, -3.0, PI, .46)
+    r = Room(d, 'deep.radio'); r.text('n', 0, 2.65, 'LISTEN. DO NOT ANSWER.', .15, '#d8d2c0'); r.wall('w', .6, 'vintage_telephone_wall_clock', y=1.35, reach=1.5); r.wall('w', 2.4, 'wooden_bookshelf_worn', reach=2.); r.wall('e', -1.8, 'metal_office_desk', reach=2.); r.on('vintage_radio_transceiver', 4.6, -1.8, -PI / 2); r.on('cassette_player', 4.5, -.9, -PI / 2); r.on('vintage_spacecraft_instrument', 1.8, -3.7, 0); r.on('cassette_player', -2.6, -3.8, .3); r.on('modified_thermos', 3.0, -3.7); r.on('binder_notebook', -3.2, -3.6)
+    H = r.H
+    for x in (-1.0, 1.0): H.table(x, .55, 0, 1.96, 1.0, .76, 'steel'); H.chair(x + .15, 1.45, 0., colour='#23282a')
+    r.sync(); [r.on(n, x, z, a, .7, .85, .6) for n, x, z, a in (('vintage_radio_transceiver', -1.4, .5, 0.), ('vintage_radio_transceiver', -.5, .5, .1), ('vintage_radio_transceiver', .8, .5, -.1), ('desk_lamp_arm_01', 1.7, .5, PI))]; r.spot('sit', 1.15, 1.45, PI, .46)
+    r.near('GreenChair_01', 3.6, .6, 2.4) or r.near('sofa_03', 1., 1.3, PI); r.wall('e', 2.4, 'retro_multimeter', y=.0); r.near('Megaphone_01', -4.2, -.6, 1.); r.papers(-.2, -1.0, 11, 1.3); H = r.H; [H.cable([(-3.6 + 2.4 * k, .78, -3.95), (-3.4 + 2.4 * k, 1.8, -4.18), (-3.0 + 2.1 * k, 2.9, -4.2)], .02) for k in range(4)]; r.sync()
+    for x in (-3.6, 3.6): r.spot('sit', x, -3.0, PI, .46)
     r.spot('phone', -4.4, .6, -PI / 2); r.fx('arc', 2.75, 1.7, 3.2, PI); r.H.hide('racks', 4.7, 0, 3.6, .6, .8); r.wires('s', .4, 2.9, 7); r.done()
     # the office: somebody meant to stay: a real armchair, a carpet, brandy for two
-    r = Room(d, 'deep.office'); r.text('n', 0, 2.5, 'DIRECTOR', .14, '#c9a227'); r.wall('w', 2.6, 'modern_arm_chair_01', reach=2., twist=-.3); r.wall('e', 2.6, 'sofa_02', reach=1.6); r.wall('s', 0, 'wooden_bookshelf_worn', reach=2.4); r.near('round_wooden_table_01', .2, 1.8) or r.near('painted_wooden_stool', .2, 1.6); r.on('wine_bottles_01', .2, 1.8, 0, .4, 1.1); r.on('desk_lamp_arm_01', .8, -1.8, 2.6); r.on('decorative_book_set_01', -.8, -1.3, .2); r.on('vintage_stapler', .2, -1.3, .6); r.wall('e', -2.2, 'hanging_picture_frame_01', y=1.5); r.wall('w', -1.4, 'bull_head', y=1.7); r.wall('w', -3.2, 'potted_plant_04'); r.wall('n', 2.4, 'wall_clock', y=2.); r.papers(1.4, -2.9, 5, .5); r.spot('sit', 0, -2.5, 0., .46); r.spot('smoke', -1.8, .4, 0); r.fx('dust', 1., 2.95, 1.); r.wires('e', 3.9, 2.9, 3); r.done()
+    r = Room(d, 'deep.office'); r.text('n', 0, 2.5, 'DIRECTOR', .14, '#c9a227'); r.wall('w', 3.7, 'modern_arm_chair_01', reach=2., twist=-.3); r.wall('e', 2.6, 'sofa_02', reach=1.6); r.wall('s', 0, 'wooden_bookshelf_worn', reach=2.4); r.near('round_wooden_table_01', .2, 1.8) or r.near('painted_wooden_stool', .2, 1.6); r.on('jug_01', .2, 1.8, 0, .4, 1.1); r.on('desk_lamp_arm_01', .8, -1.8, 2.6); r.on('book_encyclopedia_set_01', -.8, -1.3, .2); r.on('vintage_stapler', .2, -1.3, .6); r.wall('e', -2.2, 'hanging_picture_frame_01', y=1.5); r.wall('w', -1.4, 'bull_head', y=1.7); r.wall('w', -3.2, 'potted_plant_04'); r.wall('n', 2.4, 'wall_clock', y=2.); r.papers(1.4, -2.9, 5, .5); r.spot('sit', 0, -2.5, 0., .46); r.spot('smoke', -1.8, .4, 0); r.fx('dust', 1., 2.95, 1.); r.wires('e', 3.9, 2.9, 3); r.done()
     # the cistern: planks over the wet floor, a boat somebody never finished
-    r = Room(d, 'deep.cistern'); r.text('n', -2., 2.4, 'DRINKING WATER', .22); r.text('n', -2., 2.05, 'NOT ANY MORE', .13, '#6d1f18', .3); [r.puddle(-7 + 3.4 * k, 2.4 * (h01('cp', k) - .5) + (2 if k % 2 else -2), 2.4 + h01(k), 1.5) for k in range(5)]
-    r.wall('w', 0, 'modular_industrial_pipes_01', reach=3.); r.wall('n', 6.4, 'wooden_barrels_01', reach=2.); r.wall('e', 1.6, 'life_jacket', 'lifebuoy', reach=2.); r.near('wooden_bucket_02', 1.0, 2.8); r.near('plastic_container', -1.4, -3.2, .4); r.near('plastic_jerrycan', 1.8, -3.2, 1.); r.near('plastic_jerrycan', 2.3, -3.3, .3); r.near('street_rat', -8., 3.5, 1.); r.near('ladder_sectioned_01', -2.6, .3, PI / 2)
+    r = Room(d, 'deep.cistern'); r.text('n', -2., 2.4, 'DRINKING WATER', .22); r.text('n', -2., 2.05, 'NOT ANY MORE', .13, '#6d1f18', .3); [r.puddle(-7 + 3.4 * k, 2.4 * (h01('cp', k) - .5) + (2 if k % 2 else -2), 1.7 + .7 * h01(k), 1.3) for k in range(5)]
+    r.wall('w', 0, 'modular_industrial_pipes_01', reach=3.); r.wall('e', 1.6, 'life_jacket', 'lifebuoy', reach=2.); r.near('wooden_bucket_02', 1.0, 2.8); r.near('plastic_container', -1.4, -3.2, .4); r.near('plastic_jerrycan', 1.8, -3.2, 1.); r.near('plastic_jerrycan', 2.3, -3.3, .3); r.near('street_rat', -8., 3.5, 1.); r.wall('s', -4.6, 'ladder_sectioned_01', reach=3.)
     H = r.H; pl = H.look('#7a6a50', ['dry', 'foot', 'bed'], .3, .7); [H.add('plank', 'wood', pl, (-1.2 + 1.9 * k, .035, 3.35 + .05 * h01(k)), (1.86, .05, .3), turn(Y, .05 * (h01(k, 1) - .5)), on=[]) for k in range(4)]; [flanges(H, (-8.6, y, -4.1), (8.6, y, -4.1), .2, c, 2.6) for y, c in ((2.75, '#59666b'), (.35, '#7a4a2c'))]
     [r.fx('drip', x, 3.3, z) for x, z in ((-6.4, 2.), (-1., -1.8), (2.2, 2.6), (6.8, 1.))]; r.fx('leak', 3.4, 2.6, -3.9, 0); r.H.hide('dark', 8.2, 0, -3.7, .7, .9); r.done()
+def signs(d):
+    """the way is written wherever two ways meet: down is the lift (west) and the stairs (east), up is the lock, the cold house, the cellar"""
+    r = Room(d, 'deep.ringwest'); z = lambda w: w - r.cz
+    r.board(0, z(367.4), 0., '^ LIFT', '< CANTEEN  MAPS', back=('^ WAY UP',)); r.board(0, z(397.4), 0., '> LIFT DOWN', '^ DIESEL', back=('^ LOCK  WAY UP',)); r.board(0, z(404.6), PI, '< LIFT DOWN', '^ LOCK  WAY UP', back=('^ WATER  CELLAR',))
+    r.text('e', z(378.), 1.55, '< LOCK   LIFT >', .17, '#c9a227'); r.text('w', z(391.7), 1.55, '< LIFT   LOCK >', .17, '#c9a227'); r.text('w', z(364.5), 1.5, '< LIFT   LOCK >', .13, '#c9a227'); r.done()
+    r = Room(d, 'deep.ringeast'); z = lambda w: w - r.cz
+    r.board(0, z(379.), 0., '< STAIRS DOWN', '^ CELLAR', back=('^ LOCK  WAY UP',)); r.board(0, z(383.6), PI, '> STAIRS DOWN', '^ LOCK  WAY UP', back=('^ CELLAR',)); r.text('e', z(364.6), 1.5, 'STAIRS >', .15, '#c9a227'); r.text('e', z(391.7), 1.55, '< STAIRS   CELLAR >', .16, '#c9a227'); r.done()
+    r = Room(d, 'deep.ringsouth'); r.board(r.hx - 1.5, 0, -PI / 2, '^ LIFT DOWN', '> STAIRS DOWN', back=('^ CELLAR  WAY UP',)); r.board(-r.hx + 1.2, 0, PI / 2, '^ CELLAR  WAY UP', back=('> LIFT DOWN',)); r.done()
+    r = Room(d, 'deep.ringnorth'); r.board(3.2, 0, PI / 2, '^ STAIRS DOWN', back=('^ LOCK  WAY UP',)); r.done()
+    r = Room(d, 'deep.lobby1'); r.text('n', .4, 1.9, 'LIFT', .3, '#c9a227'); r.done()
+    # level 2: one long corridor between the lift (west) and the stairs (east)
+    r = Room(d, 'deep.lowwest'); z = lambda w: w - r.cz; r.board(0, z(394.2), 0., '> LIFT', '^ GALLERY', back=('> PUMPS  STAIRS', '^ COLD PLANT')); r.board(0, z(388.8), 0., '< PUMPS  STAIRS', '^ LIFT', back=('^ OLD TUNNEL',)); r.done()
+    r = Room(d, 'deep.lowspine'); r.board(-18., 0, PI / 2, '< COLD PLANT', '> NURSERY', back=('^ LIFT',)); r.board(6., 0, PI / 2, '< ASSEMBLY', '> PUMPS', back=('^ LIFT  NURSERY',)); r.board(22.4, 0, PI / 2, '^ STAIRS UP', back=('^ LIFT  PUMPS',)); r.done()
+    r = Room(d, 'deep.loweast'); z = lambda w: w - r.cz; r.board(0, z(389.2), PI, '> STAIRS UP', back=('> LIFT', '^ GALLERY')); r.done()
+    r = Room(d, 'deep.lobby2'); r.text('n', .4, 1.9, 'LIFT', .3, '#c9a227'); r.done()
 # ================================================================ level 2: the works
 def works(d):
     r = Room(d, 'deep.coldplant'); r.text('n', -5., 3.6, 'COLD COMES FIRST', .28); r.text('w', -4., 2.5, '-31', .5, '#c9d8dc'); r.warn('e', 5.4, 2.1, .4, mark='~'); r.warn('s', -6.4, 2.1, .4); r.zebra(-9., 9., -.7)
     r.wall('n', 0, 'modular_industrial_pipes_01', 'utility_box_02', reach=4.); r.wall('n', 7.6, 'modular_industrial_pipes_01', reach=2.); r.wall('w', 5.6, 'metal_tool_chest', 'small_lpg_tank', 'small_lpg_tank', reach=3.); r.wall('e', -6.4, 'exterior_aircon_unit', 'exterior_aircon_unit', reach=4.); r.wall('s', 7.4, 'power_box_01', y=1.3); r.wall('s', 4.6, 'industrial_storage_cart', reach=3.); r.near('portable_welding_cart', 3.2, .7, 1.2); r.near('hand_truck', -3.0, .6, 2.); r.near('oil_tin', 1.2, -7.6); r.near('adjustable_wrench', 3., 1.6, 1.); r.near('tool_cart', -8.8, .6, PI / 2)
     H = r.H
-    for x, z, k in ((-3.3, -4.6, 1), (2.9, 4.2, 2), (8.4, -4.2, 3), (-8.8, 5.9, 4)): H.add('chunk', 'ice', H.look(0, ['in', 'dry', 'foot', 'fine'], 0, .3), (x, .04, z), (.9 + .4 * h01(k), .10, .7), turn(Y, k), on=[])
+    for x, z, k in ((-3.3, -4.6, 1), (2.9, 4.2, 2), (8.4, -4.2, 3), (-8.8, 5.9, 4)):    # meltwater that froze again round the feet of the tanks: a sheet and what broke off it
+        for j in range(7): q = 6.28 * h01('ice', k, j); f = 0 if not j else .32 + .5 * h01('if', k, j); w = .8 if not j else .14 + .26 * h01('iw', k, j); H.add('rock', 'ice', H.look(0, ['in', 'dry', 'foot', 'fine'], 0, .3), (x + f * math.cos(q), .015, z + f * math.sin(q)), (w, .07 + .10 * h01('ih', k, j) * (j > 0), w * .8), turn(Y, q), on=[])
     [H.add('cone', 'ice', H.look(0, ['in', 'dry', 'foot', 'fine'], 0, .2), (-9. + 1.13 * k, 3.86 - .1 * h01('ici', k), -9.5 + (.6 if k % 2 else 0)), (.06, .2 + .35 * h01('ici', k), .06), turn(Z, PI), on=[]) for k in range(17)]
     for k in range(4): x = -7.5 + 5 * k; H.prop('modular_airduct_rectangular_01__modular_airduct_rectangular_01_tripple_01', x, 4.1, 8.9, PI / 2) if 'modular_airduct_rectangular_01__modular_airduct_rectangular_01_tripple_01' in SIZES else None
     [r.fx('steam', x, .4, z) for x, z in ((-6.7, -3.0), (5.7, 5.6), (-.5, 5.6))]; r.fx('leak', -6.2, 3.9, -8.9, 0.); r.fx('drip', 4., 4.6, -.4); r.fx('dust', -2, 4.7, 1.); r.spot('fix', 3.4, .2, 0.); r.spot('guard', -8., -.2, PI / 2); r.spot('view', 7.6, .2, PI); r.spot('pile', 5.4, 7.6); r.H.hide('dark', 0, 0, -9., .7, .8); r.H.hide('dark', 9., 0, 8.8, .7, .8); r.wires('w', 8.4, 4.6, 8); r.done()
     # where hands make hands: a line of benches that does not wait for people any more
     r = Room(d, 'deep.assembly'); r.text('n', -8., 3.7, 'LINE 1', .34); r.text('n', 0, 3.7, 'LINE 2', .34); r.text('n', 8., 3.7, 'LINE 3', .34); r.text('e', 2., 3.2, '0 DAYS WITHOUT A BIRTH', .22, '#c9a227'); r.warn('w', 5., 2.1, .4); r.warn('s', 6., 2.1, .4, mark='bolt'); r.zebra(-13, 13, -2.8, .2); r.zebra(-13, 13, 2.75, .2); H = r.H
     r.wall('n', -11., 'steel_frame_shelves_03', 'steel_frame_shelves_03', reach=3.); r.wall('n', -2., 'steel_frame_shelves_03', 'old_drill_press', reach=3.); r.wall('n', 5.8, 'worn_metal_rack', 'worn_metal_rack', 'steel_frame_shelves_02', reach=3.); r.wall('n', 12., 'utility_box_02', reach=2.); r.wall('e', -6., 'industrial_storage_cart', 'plastic_container', reach=4.); r.wall('w', -7., 'portable_welding_cart', 'metal_tool_chest', reach=3.); r.wall('s', -11.6, 'wooden_military_crate', 'wooden_military_crate', 'wooden_military_crate', reach=3.); r.wall('s', 9., 'plastic_container', 'plastic_container', 'industrial_pastic_container', reach=4.); r.wall('w', 7.8, 'Barrel_02', 'Barrel_02', reach=2.)
-    for x, z, n in ((-10.4, -5.6, 'circuit_board'), (-8.8, -5.5, 'bench_vice_01'), (-4., -5.6, 'retro_multimeter'), (-2.6, -5.5, 'circuit_board'), (2.6, -5.6, 'drill_press_01'), (4., -5.4, 'screwdrivers_02'), (9., -5.5, 'Drill_01'), (-9.9, 0, 'pliers'), (-3., 0, 'circuit_board'), (3.6, .1, 'vintage_hand_drill'), (9.4, 0, 'desk_lamp_arm_01'), (-9.2, 5.6, 'metal_toolbox'), (-3.6, 5.5, 'industrial_microscope'), (3.4, 5.6, 'retro_multimeter'), (9.8, 5.5, 'bench_vice_01')): r.on(n, x, z, x * .7, .8, 1.0)
+    for x, z, n in ((-8.8, -5.5, 'bench_vice_01'), (-4., -5.6, 'retro_multimeter'), (-2.6, -5.5, 'circuit_board'), (2.6, -5.6, 'drill_press_01'), (4., -5.4, 'screwdrivers_02'), (9., -5.5, 'Drill_01'), (-9.9, 0, 'pliers'), (-3., 0, 'circuit_board'), (3.6, .1, 'vintage_hand_drill'), (9.4, 0, 'desk_lamp_arm_01'), (-9.2, 5.6, 'metal_toolbox'), (-4.3, 5.4, 'bench_vice_01'), (3.4, 5.6, 'retro_multimeter'), (9.8, 5.5, 'bench_vice_01')): r.on(n, x, z, x * .7, .8, 1.0)
     for k, x in enumerate((-6.4, 0., 6.4)): r.near('metal_stool_02', x, -4.2, k)
     # the ones that failed: a heap in the corner with the light turned away
     for k in range(7):
@@ -263,8 +316,12 @@ def works(d):
     r.fx('grind', -8.8, 1.05, -5.4, .6); r.fx('grind', 3.6, 1.1, .2, 2.4); r.fx('arc', 13.6, 2.4, 5., -PI / 2); r.fx('arc', -3., 1.05, .1, 1.); r.fx('steam', 9., .2, 8.6); r.fx('dust', 0, 4.7, 3.); r.spot('fix', -9.4, -4.4, PI); r.spot('fix', 3.2, 6.8, PI); r.spot('guard', -12.6, 2.8, PI / 2); r.spot('lean', 13.2, -1., -PI / 2); r.spot('pile', 9.6, 8.); r.spot('drop', -11., 7.6); r.H.hide('racks', -12.8, 0, -8.8, .7, .8); r.H.hide('crates', 12.6, 0, 8.8, .7, .8); r.wires('s', 0, 4.6, 9); r.wires('w', 2., 4.6, 6); r.done()
     # the nursery: a child's room built from the wrong instructions
     r = Room(d, 'deep.nursery'); r.text('n', 0, 3.9, 'HANDS', .5, '#d8d2c0'); r.text('s', 0, 3.6, 'HUSH. THEY ARE ONLY WAITING.', .22, '#d8d2c0'); r.text('w', -3., 2.5, 'FOUR AT A TIME', .2, '#8c2f24'); r.warn('e', 3., 2.2, .4); H = r.H; r.zebra(-2.4, 2.4, -7.6); r.zebra(-2.4, 2.4, 7.4)
-    for k, (n, x, z) in enumerate((('painted_wooden_stool', -1.4, -.6), ('SchoolChair_01', 1.6, .5), ('garden_gnome', 10.6, 7.9), ('dirty_football', 3.2, .3), ('wooden_barrels_01', -11., -8.), ('SchoolDesk_01', 10.2, -7.6), ('dirty_football', -6.8, .2))): r.near(n, x, z, k * 1.1)
+    for k, (n, x, z) in enumerate((('painted_wooden_stool', -1.4, -.6), ('SchoolChair_01', 1.6, .5), ('garden_gnome', 10.6, 7.9), ('dirty_football', 3.2, .3), ('SchoolDesk_01', 10.2, -7.6), ('dirty_football', -6.8, .2))): r.near(n, x, z, k * 1.1)
     for k in range(10): x, z = -10.4 + 2.3 * k, .1 * (h01(k) - .5); H.add('box', 'electronics', H.look('#ffb13d' if k % 4 else '#ff4a3d', ['in', 'dry', 'foot', 'led', 'fine'], 0, .05), (x, .03, -.86), (.10, .012, .02), on=[]); H.add('box', 'electronics', H.look('#ffb13d', ['in', 'dry', 'foot', 'led', 'fine'], 0, .05), (x, .03, .86), (.10, .012, .02), on=[])
+    for k in range(26):                                                   # somebody had them press their hands on the wall when they were done, low, as with children
+        side, u = ('n', -9.6 + 1.02 * (k % 19) + .3 * h01('hp', k)) if k < 19 else ('s', 3.4 + .95 * (k - 19)); y = .78 + .5 * h01('hy', k)
+        if side == 'n' and -2.6 < u < 2.6 and False or not free(d, 'deep.nursery', u, -r.hz if side == 'n' else r.hz, .5): continue
+        (px, _, pz), a = r.at(side, u, y, .004); c = H.look(('#d8d2c0', '#c9a227', '#8c2f24', '#4c6f86')[k % 4], ['dry', 'foot', 'bed', 'fine'], .55, .6); H.push(px, y, pz, a); H.add('plate', 'painted', c, (0, 0, 0), (.105, .12, .003), on=[]); [H.add('plate', 'painted', c, (-.042 + .028 * j, .115 + .012 * (1.5 - abs(j - 1.5)), 0), (.019, .10, .003), turn(Z, .10 * (j - 1.5) * -1), on=[]) for j in range(4)]; H.add('plate', 'painted', c, (.078 * (1 if k % 2 else -1), .01, 0), (.02, .085, .003), turn(Z, -.7 * (1 if k % 2 else -1)), on=[]); H.pop()
     for z in (-7.9, 7.9): [H.rod('pipe', 'rubber', H.look('#101214', ['in', 'dry', 'foot', 'fine'], .1, .3), (-11.6, 4.6 - .06 * k, z + .05 * k), (11.6, 4.6 - .06 * k, z + .05 * k), .045, on=[]) for k in range(4)]
     r.wall('n', 9., 'tool_cart', reach=2.); r.wall('s', -9., 'wooden_military_crate', 'plastic_container', reach=3.); r.fx('drip', -5., 5.2, 0); r.fx('drip', 7., 5.2, 3.); r.fx('dust', 2, 5.3, -3.6); r.fx('arc', -11.9, 3., 5.8, PI / 2); r.fx('steam', 10.8, .3, 0); r.spot('view', 0, .1, 0.); r.spot('guard', 1., -7.9, 0.); r.H.hide('dark', -11.3, 0, 8.1, .7, .9); r.H.hide('dark', 11.3, 0, -8.1, .7, .9); r.wires('w', 6.8, 5.2, 8); r.wires('e', -6.8, 5.2, 8); r.done()
     # the pumps: one of five is red, has been mended with everything there was
@@ -274,9 +331,9 @@ def works(d):
     r.fx('leak', .3, 2.9, .7, PI / 2); r.fx('drip', 0, 3.5, -.2); r.fx('drip', -4.4, 5.2, -4.); r.fx('drip', 5.2, 5.2, -4.6); r.fx('drip', 8.2, 3.5, -.5); r.fx('steam', -8, 4.1, .7); r.fx('arc', -11.3, 2., -6., PI / 2); r.spot('fix', 0, -.9, 0.); r.spot('guard', -10.2, -3.6, PI / 2); r.spot('coffee', 7.8, -6.8, PI); r.H.hide('dark', 10.6, 0, 8.2, .7, .85); r.wires('e', 3.4, 5.2, 7); r.done()
     # the gallery: five of the chairs are warm
     r = Room(d, 'deep.gallery'); r.text('n', -28.5, 2.7, 'OPERATORS ONLY', .16); r.text('n', -9., 2.7, 'WHAT THEY SEE IT SEES', .16); r.text('n', 12., 2.7, 'BLINK EVERY 20 SECONDS', .12, '#c9a227'); r.text('e', .6, 1.8, 'DOWN', .3, '#c9a227'); H = r.H
-    for x, n in ((-30., 'modified_thermos'), (-21.5, 'plastic_thermos'), (-13.4, 'office_notepads'), (-5., 'vintage_electric_kettle'), (3.2, 'vintage_spacecraft_instrument'), (11.4, 'modified_thermos'), (19.6, 'clipboard'), (27.8, 'alarm_clock_01')): r.on(n, x, 2., x)
+    for x, n in ((-30., 'modified_thermos'), (-21.5, 'plastic_thermos'), (-13.4, 'clipboard'), (-5., 'vintage_electric_kettle'), (3.2, 'vintage_spacecraft_instrument'), (11.4, 'modified_thermos'), (19.6, 'clipboard'), (18.4, 'alarm_clock_01')): r.on(n, x, 2., x)
     r.wall('n', -29.6, 'drawer_cabinet', 'metal_trash_can__metal_trash_can_rust', reach=4.); r.wall('n', -18.6, 'sofa_03', reach=3.5); r.wall('n', -8.8, 'steel_frame_shelves_02', 'potted_plant_04', reach=3.); r.wall('n', 1.8, 'vintage_day_bed', reach=3.); r.wall('n', 12., 'korean_public_payphone_01', 'painted_wooden_bench', reach=3.); r.wall('n', 22.6, 'worn_metal_rack', 'cardboard_box_01', reach=3.); r.wall('n', 30., 'korean_fire_extinguisher_01'); r.wall('n', -2.6, 'wall_clock', y=2.1)
-    for k in range(8): x = -29 + 8.2 * k; H.cable([(x, 3.1, 1.9), (x + .3, 2.2, 2.3), (x + .1, .8, 2.45)], .03); H.cable([(x + .2, 3.1, 1.7), (x + .7, 2.4, 2.3), (x + .5, .8, 2.45)], .02)
+    [r.wires('s', -13.7 + 4.6 * k, 3.15, 5) for k in range(10)]                    # down the wall between two panes
     r.sync(); r.papers(-20, 0, 6, .8); r.papers(4.4, .3, 8, 1.); r.clothes(27.4, -.4, 51, '#23282a')
     for x in (-30.5 + 4.1, -30.5 + 16.4, -30.5 + 32.8, -30.5 + 45.1): r.spot('sit', x, 1.05, 0., .46)
     r.spot('view', -8.7, 1.9, 0.); r.spot('view', 23.2, 1.9, 0.); r.spot('guard', 31.8, -.6, -PI / 2); r.spot('lean', -24.8, -2.3, 0.); r.spot('sleep', 1.8, -2.2, PI / 2, .5); r.fx('arc', -13.7, 1.9, -1.7, 0.); r.fx('drip', 15., 3.1, .4); r.fx('dust', -22., 3.1, 0.); r.H.hide('racks', 17.3, 0, -1.4, .6, .75); r.done()
@@ -294,9 +351,9 @@ def below(d):
     for k in range(10):                                                        # veins over the floor, all to the middle
         a = 2 * PI * k / 10 + .2 * h01('vein', k); p = [(R_ * math.cos(a + .10 * math.sin(R_ * 2 + k)), .03, R_ * math.sin(a + .10 * math.sin(R_ * 2 + k))) for R_ in (2.3, 3.2, 4.2, 5.2)]; [H.rod('pipe', 'rubber', H.look('#0c0e0f', ['in', 'dry', 'foot', 'fine'], .05, .2), p[j], p[j + 1], .055, on=[]) for j in range(3)]; k % 2 or H.add('box', 'electronics', H.look(blue, ['in', 'dry', 'foot', 'led', 'fine'], 0, .05), (p[2][0], .062, p[2][2]), (.05, .008, .05), on=[])
     r.fx('drip', 5.6, 14., -4.); r.fx('drip', -5.2, 14., 3.2); r.fx('steam', 0, 5.9, 0); r.fx('arc', -1.6, 4.9, 1.4, PI); r.spot('view', 0, -5.2, 0.); r.done()
-    q = Room(d, 'deep.hall', (-112, -64, 418, 422.6), 272.5); q.text('n', 6., 2.2, 'WATER IS 4 METRES DEEP', .24); q.text('n', -6., 2.2, 'IT IS AWAKE. WALK SOFTLY.', .2, '#6d1f18', .3); q.text('n', -17.6, 2.2, 'LEVEL 3', .4); q.wall('n', -13.6, 'wooden_military_crate', 'plastic_container', reach=3.); q.wall('n', -3., 'life_jacket', 'lifebuoy', 'wooden_barrels_01', reach=3.); q.wall('n', 9.6, 'Barrel_02', 'Barrel_02', 'metal_jerrycan', reach=3.); q.wall('n', 16., 'portable_searchlight', 'wooden_crate_02', reach=3.); q.near('concrete_road_barrier_02', -10.6, .4, .3); q.near('concrete_road_barrier_02', 4.2, .5, -.2); q.near('concrete_road_barrier_02', 13.8, .3, .1); q.near('wooden_barrels_01', 20.4, -1.4)
+    q = Room(d, 'deep.hall', (-112, -64, 418, 422.6), 272.5); q.text('n', 6., 2.2, 'WATER IS 4 METRES DEEP', .24); q.text('n', -6., 2.2, 'IT IS AWAKE. WALK SOFTLY.', .2, '#6d1f18', .3); q.text('n', -17.6, 2.2, 'LEVEL 3', .4); q.wall('n', -13.6, 'wooden_military_crate', 'plastic_container', reach=3.); q.wall('n', -3., 'life_jacket', 'lifebuoy', reach=3.); q.wall('n', 9.6, 'Barrel_02', 'Barrel_02', 'metal_jerrycan', reach=3.); q.wall('n', 16., 'portable_searchlight', 'wooden_crate_02', reach=3.); q.near('concrete_road_barrier_02', -10.6, .4, .3); q.near('concrete_road_barrier_02', 4.2, .5, -.2); q.near('concrete_road_barrier_02', 13.8, .3, .1)
     q.spot('guard', -2.4, .9, 0.); q.spot('smoke', 11.2, 1.2, 0.); q.spot('view', 6.6, 1.5, 0.); [q.fx('drip', x, 13., z) for x, z in ((-15, .5), (2., -.6), (17., .8))]; q.puddle(-15, .5, 1.6, 1.); q.puddle(2., -.6, 1.4, 1.); q.H.hide('crates', 21.6, 0, -1.6, .8, .9); q.done()
-    for rect, n in (((-112, -107.4, 426, 449.6), 'w'), ((-68.6, -64, 441.6, 460), 'e')): q = Room(d, 'deep.hall', rect, 272.5); q.wall(n, -4., 'wooden_military_crate', 'Barrel_02', reach=3.); q.wall(n, 4., 'plastic_container', 'cement_bag', 'wooden_crate_02', reach=3.); q.warn(n, 0, 1.9, .4); q.near('wooden_barrels_01', 0, 6.); q.spot('guard', .2, 1.5, PI / 2 if n == 'w' else -PI / 2); q.puddle(.6, -2., 1.8, 1.2); q.fx('drip', .6, 9., -2.); q.done()
+    for rect, n in (((-112, -107.4, 426, 449.6), 'w'), ((-68.6, -64, 441.6, 460), 'e')): q = Room(d, 'deep.hall', rect, 272.5); q.wall(n, -4., 'wooden_military_crate', 'Barrel_02', reach=3.); q.wall(n, 4., 'plastic_container', 'cement_bag', 'wooden_crate_02', reach=3.); q.warn(n, 0, 1.9, .4); q.spot('guard', .2, 1.5, PI / 2 if n == 'w' else -PI / 2); q.puddle(.6, -2., 1.8, 1.2); q.fx('drip', .6, 9., -2.); q.done()
     r = Room(d, 'deep.turbine'); r.text('w', -5., 3.8, '412 KW', .4, '#c9a227'); r.text('e', -2., 3.6, 'FALLING WATER OWES NOTHING', .18); r.warn('n', 4., 2.3, .4, mark='bolt'); r.warn('s', -4., 2.3, .4, mark='bolt'); r.zebra(-8, 8, -8.6)
     r.wall('n', -4., 'utility_box_02', 'utility_box_01', 'utility_box_01', reach=4.); r.wall('w', -8., 'metal_tool_chest', 'tool_cart', reach=3.); r.wall('w', 3., 'modular_industrial_pipes_01', 'modular_industrial_pipes_01', reach=3.); r.wall('s', -6., 'steel_frame_shelves_03', 'Barrel_02', reach=3.); r.wall('s', 4., 'wooden_crate_02', 'plastic_container', reach=3.); r.near('metal_stool_01', 6.2, -3.); r.near('metal_toolbox', 5.2, 3.1); r.near('oil_tin', -6.6, 3.1); r.near('hand_truck', 6.6, 8.8, 2.); r.near('adjustable_wrench', 5., -3.2, .4)
     r.fx('leak', 1.5, 4.3, 0, PI / 2); r.fx('steam', 1.5, 5., 6.); r.fx('drip', -4., 5.3, 3.); r.fx('grind', 3., 1.2, -6., PI / 2); r.fx('arc', 8.9, 2.2, -5.6, -PI / 2); r.puddle(-4., 3., 2.2, 1.2); r.spot('fix', 4.4, 2.9, PI); r.spot('guard', 6.4, -8.6, PI); r.H.hide('dark', -8.2, 0, 9.6, .7, .85); r.wires('n', 7.8, 5.2, 9); r.done()
@@ -306,11 +363,15 @@ def ice(d):
     # the ice: what it keeps, it shows
     r = Room(d, 'deep.icecave'); H = r.H
     for k, (x, z, yaw) in enumerate(((-6.9, -2.2, .5), (3.9, 5.4, 2.6), (-2.6, 5.9, 3.5))):                     # three machines in blocks of ice, from before the shelter had a door to them
-        def frozen(H, k=k): H.prop('robot/hand', 0, .18, 0, .2); H.add('rock', 'ice', H.look(0, ['in', 'dry', 'foot'], 0, .1), (0, .25, .1), (1.5, 1.1, 1.2), turn(Y, k), on=[]); [H.add('cone', 'ice', H.look(0, ['in', 'dry', 'foot'], 0, .1), (.5 * math.cos(2.1 * j + k), .7, .5 * math.sin(2.1 * j + k)), (.45, 1.5 + .3 * h01(k, j), .45), turn(X, .12 * (j - 1)), on=[]) for j in range(3)]; H.boxnav(-.7, .7, -.7, .7, 0, 1.9, 0); H.cov(0, 0, 0, .7, 1)
+        def frozen(H, k=k):                                                # it stands to the chest in a block that grew up round it; behind it the ice goes on over its head
+            C = H.look(0, ['in', 'dry', 'foot'], 0, .1); H.prop('robot/hand', 0, .06, 0, .2)
+            for j in range(9): a = PI * (.05 + j / 8 * .9) ; e = .46 + .10 * h01(k, j, 1); t = 1.15 + .95 * math.sin(a) * h01(k, j, 2) ** .5; H.add('cone', 'ice', C, (e * math.cos(a), t / 2 - .05, -e * math.sin(a) + .05), (.62, t * 1.25, .56), turn(X, .10), on=[])
+            for j in range(6): a = PI * (1.1 + j / 5 * .8); H.add('rock', 'ice', C, (.44 * math.cos(a), .18 + .12 * h01(k, j, 3), -.40 * math.sin(a)), (.62, .75 + .3 * h01(k, j, 4), .52), turn(Y, a + k), on=[])
+            H.boxnav(-.7, .7, -.7, .7, 0, 1.9, 0); H.cov(0, 0, 0, .7, 1)
         r.make(x, z, 1.4, 1.4, 1.9, yaw, frozen, 1.6)
     r.near('Lantern_01', .6, 2.9); r.near('wooden_crate_01', 1.2, 3.3, .7); r.near('picke_dirty_01', 1.6, 2.6, 1.2); r.near('rusted_spade_01', .2, 3.6, .3); r.near('rubber_boots', 2.1, 3.2, 1.); r.near('metal_detector', -4.6, -4.6, 1.); r.near('namaqualand_boulder_05', 6.6, -5.6, .4)
     r.fx('drip', -3., 5.6, -1.); r.fx('drip', 3., 5.8, -3.); r.fx('steam', -5.4, .1, 2.8); r.H.hide('dark', -7.4, 0, 6.6, .8, .95); r.done()
-    r = Room(d, 'deep.icehead'); r.near('wooden_military_crate', -2.4, -2.9, .2); r.near('Lantern_01', -1.6, -2.4); r.near('hand_truck', 2.2, -2.8, .8); r.near('life_jacket', 2.4, 2.2); r.fx('steam', 0, .1, 2.); r.fx('drip', 1.4, 3.2, -1.); r.text('n', -.6, 1.7, 'NORTH IS DOWN', .16, '#8fb4c0', .3); r.near('barrel_stove', 1.9, 1.2); r.spot('warm', 1.8, .6); r.done()
+    r = Room(d, 'deep.icehead'); r.near('Lantern_01', -1.6, -2.4); r.near('hand_truck', 2.2, -2.8, .8); r.near('life_jacket', 2.4, 2.2); r.fx('steam', 0, .1, 2.); r.fx('drip', 1.4, 3.2, -1.); r.text('n', -.6, 1.7, 'NORTH IS DOWN', .16, '#8fb4c0', .3); r.near('barrel_stove', 1.9, 1.2); r.spot('warm', 1.8, .6); r.done()
     r = Room(d, 'deep.coldpit'); r.text('n', 1.2, 2.1, 'COLD WAY', .2, '#8fb4c0'); r.warn('e', 2.8, 2.); r.wall('w', -1.6, 'exterior_aircon_unit', reach=2.); r.wall('s', -2.2, 'propane_tank', 'propane_tank', reach=1.5); r.near('life_jacket', 2.6, -2.8, .4); r.near('rubber_boots', 2.8, -2.1, 1.); r.fx('drip', 2., 3.1, 1.); r.fx('leak', -3.4, 1.6, -.4, PI / 2); r.wires('n', -2.8, 3.1, 5); r.done()
     r = Room(d, 'deep.falleast'); r.text('s', .8, 1.8, 'CLOSED 1983. OPEN 2029.', .11, '#8c2f24'); r.near('picke_dirty_01', -1.6, -.6, .5); r.near('sledgehammer_01', -1.2, .6, 1.); r.near('wooden_bucket_02', 1.9, -.7); r.near('Lantern_01', -1.9, .7); r.fx('dust', -2.2, 2.3, .2); H = r.H
     for k in range(11): s = .10 + .26 * h01('fall', k) ** 2; H.add('chunk', 'stone', H.look(0, ['dry', 'foot', 'bed', 'fine'], 0, .5), (-2.8 + 2.4 * h01('fall', k, 1) ** 1.6, s * .3, 1.7 * (h01('fall', k, 2) - .5)), (s * 1.3, s * .8, s), turn(Y, k), on=[])
@@ -322,7 +383,21 @@ def ice(d):
     r.done(); r = Room(d, 'deep.quarryway'); H = r.H
     for k in range(9): x = -14.4 + 3.6 * k; [H.add('beam', 'wood', H.look(0, ['dry', 'foot', 'bed'], 0, .6), (x, 1.2, u * 1.02), (.17, 2.4, .15), on=[]) for u in (-1, 1)]; H.add('beam', 'wood', H.look(0, ['dry', 'foot', 'bed'], 0, .6), (x, 2.4, 0), (.19, .17, 2.2), on=[])
     r.wall('n', -8., 'wooden_crate_01', 'can_rusted', reach=2.); r.wall('n', 6.8, 'wooden_bucket_01', reach=2.); r.near('vintage_oil_lamp', 13.6, -.8); r.wall('n', 12., 'cement_bag', reach=2.); r.fx('drip', -4., 2.4, .3); r.puddle(-4., .3, 1.4, .8); r.fx('dust', 5., 2.4, 0); r.done()
-    r = Room(d, 'deep.cellarfoot'); r.near('wooden_crate_02', -2.6, -2.6, .3); r.wall('n', 1.4, 'wooden_bookshelf_worn', reach=1.5); r.wall('w', 2.4, 'wooden_barrels_01', 'wine_barrel_01', reach=1.5); r.near('vintage_suitcase', 2.6, 2.6, .4); r.wall('s', -1.4, 'spinning_wheel_01', reach=2.); r.text('s', .8, 2.3, 'WE DUG THE LAST METRE BY HAND', .09, '#c9c4b2', .3); r.fx('dust', 0, 3.8, 1.); r.fx('drip', -1.8, 3.8, -.6); r.wires('w', -2.6, 3.7, 4); r.done()
+    # the foot of the cellar: a gallery dug by hand, pit props under the rock, spoil nobody carried off, the tools still in it
+    r = Room(d, 'deep.cellarfoot'); H = r.H; hx, hz = r.hx, r.hz; W_ = lambda k=0: H.look(('#6f5a40', '#7a6448', '#5f4d38')[k % 3], ['dry', 'foot', 'bed'], .2, .8)
+    for k, z in enumerate((-2.3, .15, 2.6)):
+        H.add('beam', 'wood', W_(k), (0, r.h - .16, z), (2 * hx - .1, .24, .22), turn(Y, .012 * (-1) ** k), on=[])
+        for u in (-1, 1):
+            x = u * (hx - .22)
+            if r.free(r.cx + x, r.y0, r.cz + z, .13, r.h - .4, .13, .0, .3): H.add('beam', 'wood', W_(k + 1), (x, (r.h - .28) / 2, z), (.20, r.h - .28, .20), turn(Z, .02 * u), on=[]); H.boxnav(x - .11, x + .11, z - .11, z + .11, 0, 3, 0)
+    r.sync()
+    for n, (x, z, w) in enumerate(((-2.5, -2.9, 1.5), (2.4, -2.8, 1.3), (.2, 3.0, 1.2), (-2.75, 2.9, 1.0))):    # spoil: big at the wall, small in front
+        if not r.free(r.cx + x, r.y0, r.cz + z, w * .42, .6, w * .30, .0, .7): continue
+        for k in range(16): f = h01('sp', n, k) ** .6; a = 6.28 * h01('sq', n, k); s_ = (.46 - .34 * f) * (.7 + .5 * h01('ss', n, k)); H.add('rock', 'stone', H.look(('#6b675f', '#7a756b', '#5d5a53')[k % 3], ['dry', 'foot', 'bed'], .2, .7), (x + math.cos(a) * f * w * .55, s_ * .26, z + math.sin(a) * f * w * .36), (s_, s_ * .72, s_ * .85), turn(Y, 6 * h01(k, n)), on=[])
+        H.add('sphere', 'soil', H.look('#4a4238', ['dry', 'foot', 'bed'], .1, .9), (x, .02, z), (w * 1.05, .52, w * .72), on=[]); H.boxnav(x - w * .42, x + w * .42, z - w * .3, z + w * .3, 0, .5, 4); r.sync()
+    r.wall('n', .3, 'rusted_spade_01', 'picke_dirty_01', reach=1.6); r.wall('s', 2.7, 'sledgehammer_01', reach=1.); r.near('Lantern_01', 1.2, -2.2, .4, .8); r.near('wooden_bucket_01', -1.4, -2.4, .3, .9)
+    r.board(-hx + .9, r.d.by['deep.cellarway'].z0 + .8 - r.cz, -PI / 2, '^ LEVEL 1', y=2.62)
+    r.near('wooden_crate_02', -2.6, -2.6, .3); r.wall('n', 1.4, 'wooden_bookshelf_worn', reach=1.5); r.wall('w', 2.4, 'wine_barrel_01', reach=1.5); r.near('vintage_suitcase', 1.6, 2.7, .4); r.wall('s', -1.4, 'spinning_wheel_01', reach=2.); r.text('s', .8, 2.3, 'WE DUG THE LAST METRE BY HAND', .09, '#c9c4b2', .3); r.fx('dust', 0, 3.8, 1.); r.fx('drip', -1.8, 3.8, -.6); r.wires('w', -2.6, 3.7, 4); r.done()
     r = Room(d, 'deep.wellroom'); r.near('Lantern_01', .9, -1.6); r.near('russian_food_cans_01', 1.0, -2.3, .4); r.near('vintage_suitcase', -1.2, .6, .3); r.near('rubber_boots', 1.3, .4, 1.); r.tally('w', -1., 1.5, 23, .11); r.text('e', 0, 1.5, 'WAIT FOR THE WIND', .11, '#c9c4b2', .3); r.done()
 # ================================================================ corridors: names on doors, the way out, and one bundle of cable that everybody can follow down
 NAMES = {'deeplockout': 'LOCK', 'deepdorma': 'DORMITORY 1', 'deepdormb': 'DORMITORY 2', 'deepcanteen': 'CANTEEN', 'deepkitchen': 'KITCHEN', 'deepmap': 'MAP ROOM', 'deeparchive': 'RECORDS', 'deepgenside': 'POWER', 'deepgensouth': 'POWER', 'deepsick': 'SICK ROOM', 'deepwash': 'WASH ROOM', 'deepradio': 'RADIO', 'deepcistern': 'WATER', 'deepoffice': 'OFFICE', 'deepplant': 'COLD PLANT', 'deepplantside': 'COLD PLANT', 'deepassembly': 'ASSEMBLY', 'deepnursery': 'NURSERY', 'deeppumps': 'PUMPS', 'deeppumpside': 'PUMPS', 'deepgalleryw': 'GALLERY', 'deepgallerye': 'GALLERY', 'deepvault': 'DEEDS'}
@@ -337,7 +412,7 @@ def halls(d):
         for v in d.V:
             if not (v.gate and v.door and v.door[0] in NAMES) or abs(v.y0 - r.y0) > .3: continue
             x, z = (v.x0 + v.x1) / 2, (v.z0 + v.z1) / 2; side = 'n' if abs(z - r.Z0) < .5 and r.X0 < x < r.X1 else 's' if abs(z - r.Z1) < .5 and r.X0 < x < r.X1 else 'w' if abs(x - r.X0) < .5 and r.Z0 < z < r.Z1 else 'e' if abs(x - r.X1) < .5 and r.Z0 < z < r.Z1 else ''
-            if side: u = x - r.cx if side in 'ns' else z - r.cz; r.text(side, u - 1.25 if u > -L + 2.4 else u + 1.25, 1.62, NAMES[v.door[0]], .11 if len(NAMES[v.door[0]]) > 8 else .14)
+            if side: u = x - r.cx if side in 'ns' else z - r.cz; n_ = NAMES[v.door[0]]; r.plaque(side, u - 1.3 if u > -L + 2.4 else u + 1.3, 1.62, n_, .09 if len(n_) > 8 else .11); min(r.hx, r.hz) > .9 and r.flag(side, u + .72 if u < L - 1.2 else u - .72, n_)
         if L > 6 and floor:
             for k in range(int(L / 7) + 1):
                 u = -L + 5.2 + k * 13.5; s = sides[k % 2]
@@ -346,14 +421,14 @@ def halls(d):
                 u = -L + 3.3 + k * 8. + 1.5 * h01(n, 'st', k); s = sides[(k + 1) % 2]
                 if u > L - 1.5: continue
                 q = h01(n, 'what', k)
-                if q < .16: r.wall(s, u, 'korean_fire_extinguisher_01', reach=1.2)
-                elif q < .30: r.wall(s, u, 'painted_wooden_bench', reach=1.2) if min(r.hx, r.hz) > .95 else None
-                elif q < .42: r.wall(s, u, 'cardboard_box_01', reach=1.2)
-                elif q < .52: r.wall(s, u, 'trashbag', reach=1.2)
+                if q < .16: r.wall(s, u, 'korean_fire_extinguisher_01', reach=3.)
+                elif q < .30: r.wall(s, u, 'painted_wooden_bench', reach=3.) if min(r.hx, r.hz) > .95 else None
+                elif q < .42: r.wall(s, u, 'cardboard_box_01', reach=3.)
+                elif q < .52: r.wall(s, u, 'trashbag', reach=3.)
                 elif q < .62: r.wall(s, u, 'fire_alarm', y=1.5, reach=1.)
                 elif q < .74: r.wall(s, u, 'power_box_01', y=1.25, reach=1.)
                 elif q < .84: r.wall(s, u, 'modular_electric_cables__cable_switch', y=1.2, reach=1.)
-                else: r.wall(s, u, 'metal_trash_can__metal_trash_can_rust', reach=1.2)
+                else: r.wall(s, u, 'metal_trash_can__metal_trash_can_rust', reach=3.)
                 x, z = (u, .2) if long else (.2, u); q2 = h01(n, 'fx', k)
                 if q2 < .22: r.fx('drip', x, r.h - .05, z); r.puddle(x, z, 1., .7)
                 elif q2 < .30: r.fx('leak', *((x, r.h - .25, r.hz - .3, PI) if long else (r.hx - .3, r.h - .25, z, -PI / 2)))
@@ -365,19 +440,19 @@ def halls(d):
     r = Room(d, 'deep.spine'); r.text('s', 14., 1.62, 'IF THE LIGHTS GO OUT FOLLOW THE CABLE', .10, '#6d1f18', .3); r.done(); r = Room(d, 'deep.lowspine'); r.text('n', 9., 1.6, 'IT IS NOT A MACHINE. IT IS A HABIT.', .10, '#6d1f18', .3); r.done(); r = Room(d, 'deep.ringnorth'); r.text('s', -8., 1.62, 'RETURN THE CHILDRENS BOOKS', .10); r.done()
 def trunk(d):
     """cables from everywhere, one way: along the corridors, down the lift shaft, through the turbines, over the black water to the core"""
-    def run(pts, n=5, r=.045, gap=.075, side=(0, 1), light=0.):
+    def run(pts, n=5, r=.045, gap=.075, side=(0, 1), light=0., across=2):
         for a, b in zip(pts, pts[1:]):
-            m = max(1, math.ceil(math.dist(a, b) / 6)); up = abs(a[1] - b[1]) > max(abs(a[0] - b[0]), abs(a[2] - b[2])); ex = (0, 0, gap) if up or abs(a[0] - b[0]) > abs(a[2] - b[2]) else (gap, 0, 0)
+            m = max(1, math.ceil(math.dist(a, b) / 6)); up = abs(a[1] - b[1]) > max(abs(a[0] - b[0]), abs(a[2] - b[2])); ex = (gap, 0, 0) if up and across == 0 else (0, 0, gap) if up or abs(a[0] - b[0]) > abs(a[2] - b[2]) else (gap, 0, 0)
             for k in range(m):
                 p, q = [[a[i] + (b[i] - a[i]) * f for i in range(3)] for f in (k / m, (k + 1) / m)]; c = [(p[i] + q[i]) / 2 for i in range(3)]; v = next((v for v in d.V if v.room and v.has(*c, .05)), None)
                 if v is None: continue
                 H = d.hut(v.of)
                 for j in range(n): o = [ex[i] * (j - (n - 1) / 2) for i in range(3)]; sag = -.02 * (j % 2); H.rod('pipe', 'rubber', H.look(('#0d0f10', '#15181a', '#0d0f10', '#6b231c', '#101a22')[j % 5], ['in', 'dry', 'foot', 'fine'] if up else ['in', 'dry', 'foot'], .08, .25), [p[i] + o[i] + (sag if i == 1 else 0) for i in range(3)], [q[i] + o[i] + (sag if i == 1 else 0) for i in range(3)], r * (1 + .3 * (j % 3 == 1)), on=[])
-                H.add('box', 'steel', H.look('#3a4042', ['in', 'dry', 'foot', 'fine'], .3, .5), c, [n * gap * (1 if ex[0] else 0) + .04, .03 if not up else .04, n * gap * (1 if ex[2] else 0) + .04] if not up else [.08, .04, n * gap + .06], on=[]); H.add('box', 'electronics', H.look('#53d8ff', ['in', 'dry', 'foot', 'led', 'fine'], 0, .05), [c[0], c[1] - .065, c[2]] if not up else [c[0] + .06, c[1], c[2]], (.045, .012, .045) if not up else (.012, .05, .03), on=[])
-    A, B, C = 291.5 + 2.36, 284.5 + 2.36, 272.5 + 2.36; sx, sz = -137.35, 400.6
+                H.add('box', 'steel', H.look('#3a4042', ['in', 'dry', 'foot', 'fine'], .3, .5), c, [n * gap * (1 if ex[0] else 0) + .04, .03 if not up else .04, n * gap * (1 if ex[2] else 0) + .04] if not up else ([.08, .04, n * gap + .06] if across else [n * gap + .02, .04, .05]), on=[]); H.add('box', 'electronics', H.look('#53d8ff', ['in', 'dry', 'foot', 'led', 'fine'], 0, .05), [c[0], c[1] - .065, c[2]] if not up else [c[0] + .06, c[1], c[2]], (.045, .012, .045) if not up else (.012, .05, .03), on=[])
+    A, B, C = 291.5 + 2.36, 284.5 + 2.36, 272.5 + 2.36; sx, sz = -136.86, 400.6; ex_, ez = -138.2, 402.965   # through the wall over the lift door, then down the shaft in the 7 cm between platform and wall: in the doorway they barred the way to the lift
     run([(-80., A, 391.45), (-129.6, A, 391.45), (-129.6, A, sz), (-131., A, sz), (sx, A, sz)]); run([(-78.4, A, 366.), (-78.4, A, 391.45), (-80., A, 391.45)], 3); run([(-130.2, A, 363.6), (-130.2, A, 391.)], 3); run([(-129.4, A, 413.4), (-129.4, A, sz)], 2)
     run([(-80., B, 391.45), (-129.6, B, 391.45), (-129.6, B, sz), (-131., B, sz), (sx, B, sz)]); run([(-78.4, B, 411.), (-78.4, B, 391.45), (-80., B, 391.45)], 3); run([(-129.5, B, 411.), (-129.5, B, sz)], 3)
-    run([(sx, A, sz), (sx, C, sz)], 9); run([(sx, C, sz), (-128.2, C, sz), (-128.2, C, 401.6), (-128.2, C, 408.4), (-128.2, C + .9, 408.4), (-128.2, C + .9, 424.6), (-116.2, C + .9, 424.6), (-116.2, C, 424.6), (-111.7, C, 424.6)], 7)
+    run([(ex_, A + 1, ez), (ex_, C, ez)], 9, .03, across=0); [d.hut('d3-lift').add('box', 'steel', d.hut('d3-lift').look('#3a4042', ['in', 'dry', 'foot'], .3, .5), (-136.93, y, sz), (.14, .24, .62), on=[]) for y in (A, B, C)]; run([(sx, C, sz), (-128.2, C, sz), (-128.2, C, 401.6), (-128.2, C, 408.4), (-128.2, C + .9, 408.4), (-128.2, C + .9, 424.6), (-116.2, C + .9, 424.6), (-116.2, C, 424.6), (-111.7, C, 424.6)], 7)
     H = d.hut('d3-hall'); a, b = (-111.7, C, 424.6), (-88.9, 272.5 + 6.2, 439.3)                                   # the leap over the water
     for j in range(7):
         P = [];
@@ -406,5 +481,6 @@ def wear(d):
                 break
 def dress(d):
     LOST.clear(); COUNT.update(props=0, spots=0)
-    for f in (lock, dorms, mess, command, power, care, works, below, ice, rocks, halls, trunk, wear): f(d)
+    from farm_deep_low import low
+    for f in (lock, dorms, mess, command, power, care, works, below, ice, rocks, halls, signs, trunk, low, wear): f(d)
     miss = sorted({n for _, n in LOST if n not in SIZES and n != 'made'}); print(f"halls: {COUNT['props']} scanned things, {COUNT['spots']} places, {sum(n in SIZES for _, n in LOST)} found no room, sizes not known yet: {len(miss)} {' '.join(miss)[:300]}")

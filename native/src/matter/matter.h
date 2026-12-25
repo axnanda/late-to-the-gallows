@@ -12,6 +12,7 @@ void start(); void step(); void show(f32 part); void save(Out&); void load(In&);
 void hit(Id thing, V3 at, V3 dir, f32 joule, Id by); void scrap(V3 at, V3 half, V3 vel, u32 seed) /* a bent piece of painted sheet, off a car: lies there as a thing */; Id limb(const Pose& at, V3 half, f32 kg, V3 vel, V3 spin) /* a part of a machine that came off: a thing without a picture, whoever asked for it draws it at its place (Thing.at) */; void blast(V3 at, f32 kg, f32 fire, Id by); void ignite(V3 at, f32 r, f32 strength); f32 fireNear(V3 p, f32 r) /* watt that reach you */; void douse(V3 p, f32 r);
 const char* say(Id i);                                                // its name for people: "a dry stick"
 bool isKind(std::string_view kind); u32 loose(); u32 awake();         // counts, for tests and --debug
+std::string rubble();                                                 // what still moves, what hangs in the air: for looking at ruins without a picture
 struct Fire { V3 p; f32 watt; }; const std::vector<Fire>& fires();    // whole fires, not single flames: seen at night far away, warm from above, good to sit at
 f32 smokeAt(V3 p);
 // buildings and structures: baked parts. Whoever builds (src/farm) hands every building over once, in its own start(), after matter::start(). What touches holds each other; `ground` = stands on the foundation.

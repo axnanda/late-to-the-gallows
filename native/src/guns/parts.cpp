@@ -52,8 +52,8 @@ static const Work works[] = {
     {"six", "drum", 3, {{.78f, 0}, {.9f, 1}, {.96f, 1}}},
 };
 static f32 track(const Work& w, f32 u) { if (u <= w.key[0].x) return w.key[0].y; for (int i = 0; i + 1 < w.n; i++) if (u < w.key[i + 1].x) return mix(w.key[i].y, w.key[i + 1].y, smooth(0, 1, (u - w.key[i].x) / std::max(1e-4f, w.key[i + 1].x - w.key[i].x))); return w.key[w.n - 1].y; }
-static u32 spec_ = NONE, from_, to_, turned; static res::ModelId model_; static f32 legs, spin, cock, chain; static bool wasEmpty;
-void partsStart() { spec_ = NONE; legs = spin = cock = chain = 0; turned = 0; wasEmpty = false; }
+static u32 spec_ = NONE, from_, to_, turned; static res::ModelId model_; static f32 legs, spin, cock, chain; static bool wasEmpty, oneFirst; static f32 boltOpen, oneU = 2;
+void partsStart() { spec_ = NONE; legs = spin = cock = chain = 0; turned = 0; wasEmpty = false; boltOpen = 0; oneU = 2; }
 static void put(const char* part, f32 k) {
     for (u32 i = from_; i < to_; i++) { auto& m = moves[i]; if (strcmp(m.part, part)) continue; auto& md = res::get(model_); i32 q = md.piece(part); if (q < 0) return; Quat rest = md.pieces[(size_t)q].rest.q, back = conj(rest), turn = m.turn ? axisAngle(m.axis, m.turn * (m.early > 0 ? std::min(1.f, k * m.early) : k)) : Quat{}; f32 way = m.after > 0 ? std::max(0.f, (k - m.after) / (1 - m.after)) : k; piece_(part, {rot(back, m.way * way), back * turn * rest}); return; }
 }
@@ -77,6 +77,8 @@ void partsStep(f32 dt, f32 sinceShot) {
     f32 u = rig.done; switch (rig.doing) {
         case Doing::Cycle: on(s->cycle == Cycle::Bolt ? s->kg > 12 ? "big_cycle" : "bolt_cycle" : s->cycle == Cycle::Lever ? "lever_cycle" : "pump_cycle", u); break; case Doing::Clear: on("clear", u); break;
         case Doing::Reload: { std::string_view k = s->key; if (k == "at20") on("bigmag", u); else if (k == "pistol") on(wasEmpty ? "pistol_empty" : "pistol", u); else if (k == "revolver") on("cylinder", u); else if (s->feed == Feed::Clip) on("clip", u); else if (s->feed == Feed::Crank) on("crank", u); else if (s->feed == Feed::Break) on("break", u); else on(wasEmpty ? "mag_empty" : "mag", u); break; }
-        case Doing::One: if (s->feed == Feed::Clip) put("bolt", smooth(0, .25f, u) * (1 - smooth(.8f, 1, u))); else on("six", u); now_ = "one"; break; default: break; }
+        case Doing::One: if (s->feed == Feed::Clip) { // the right hand opens the bolt once, before the first, and shuts it once, over the last; between them it stays open
+                if (u < oneU || oneU > 1) oneFirst = boltOpen < .5f; oneU = u; const bool last = lastRound(); if (oneFirst) boltOpen = std::max(boltOpen, smooth(.10f, .24f, u)); if (last) boltOpen = std::min(boltOpen, 1 - smooth(.84f, .94f, u)); put("bolt", boltOpen); now_ = oneFirst ? last ? "one_both" : "one_open" : last ? "one_shut" : "one"; } else on("six", u), now_ = "one"; break; default: break; }
+    if (rig.doing != Doing::One) { oneU = 2; if (boltOpen > 0) { boltOpen = rig.doing == Doing::Nothing ? std::max(0.f, boltOpen - dt * 8) : 0.f; if (s->feed == Feed::Clip && rig.doing == Doing::Nothing) put("bolt", boltOpen); } }
 }
 }

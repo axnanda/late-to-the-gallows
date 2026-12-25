@@ -12,7 +12,7 @@ MODEL  <name>.lfm  (little endian, read by src/render/res.cpp)
     BONE [{name,parent,rest:[7],toBone:[12] three rows}]  PNTS [{name,bone,at:[7]}]  PIEC [{name,parent,rest:[7],box:[6],first,count}]  CLIP [{name,seconds,fps,loop,frames,at (first float in KEYS)}]
 TEXTURE <name>.lft : '4s 7I' "LFT1", format (number in gpu::Fmt), w, h, d, mips, flags (1 cube, 2 volume, 4 layers in d), bytes; then all mips of layer 0, all mips of layer 1 ...; rows packed tightly
 """
-import json, struct, numpy as np
+import json, os, struct, numpy as np
 FMT = {k: i for i, k in enumerate('None R8 RG8 RGBA8 RGBA8s BGRA8 RGB10A2 R11G11B10 RGB9E5 R16f RG16f RGBA16f R16 RG16 RG16s RGBA16 R32f RG32f RGBA32f R32u RG32u RGBA32u R8u R16u BC1 BC1s BC3 BC3s BC4 BC5 BC6H BC7 BC7s D16 D32 D24S8'.split())}
 def oct_encode(n):
     n = np.asarray(n, np.float64); n = n / np.maximum(np.abs(n).sum(1, keepdims=True), 1e-12); xy = n[:, :2].copy(); neg = n[:, 2] < 0; s = np.where(xy >= 0, 1.0, -1.0); w = (1 - np.abs(xy[:, ::-1])) * s; xy[neg] = w[neg]; return xy
@@ -50,6 +50,7 @@ def write_model(path, vtx, idx, parts, mats, lods=None, skin=None, bones=(), poi
     blocks.append(('BALL', bounds(vtx, idx, parts, pieces)))
     if keys is not None: blocks.append(('KEYS', np.asarray(keys, '<f4').tobytes()))
     pad = lambda b: b + b'\0' * (-len(b) % 16)
+    if os.path.exists(path): os.remove(path)                           # it may be linked into the folder of another cook
     with open(path, 'wb') as f:
         f.write(pad(struct.pack('<4sI', b'LFM1', len(blocks)) + b''.join(struct.pack('<4sI', t.encode(), len(b)) for t, b in blocks)))
         for _, b in blocks: f.write(pad(b))

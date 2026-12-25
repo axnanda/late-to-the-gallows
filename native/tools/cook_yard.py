@@ -2,7 +2,7 @@
 Where they stand: tools/farm_yard.py, farm_fill.py, farm_deep_rooms.py (only what one of the files tools/farm_*.py names in quotes is cooked); what they do when they are hit: src/farm/extra.cpp
 A file with several things in it (a row of pipes, of bottles) can be used whole, 'modular_pipes', or one thing out of it, 'modular_pipes__pipe_100cm_pvc': <file>__<name of a net>; what touches it comes along, but not in the sets called modular_*.
 YARD_ALL=1 cooks everything there is.      python3 tools/cook_yard.py ASSETS  prints every name with its size in metres and its triangles"""
-import os, re, sys
+import ctypes, os, re, sys
 import numpy as np
 from pathlib import Path
 from cooklib import *
@@ -29,10 +29,25 @@ def called():
     text = ''.join(p.read_text() for p in sorted(HERE_.glob('farm_*.py'))); return set(re.findall(r"'([A-Za-z0-9_]+)'", text))
 def jobs(A):
     want = called(); there = {p.stem for p in (A / 'models/yard').glob('*.glb')}; return sorted(there if want is None else [n for n in want if n.split('__')[0] in there])
+def small(im, most): f = most / max(im.size); return im if f >= 1 else im.resize((max(4, round(im.width * f)), max(4, round(im.height * f))), Image.LANCZOS)
+def lean(g, share):
+    """the nearest level too has only as many triangles as a thing of its size needs"""
+    if share > .9: return
+    old = g.prims
+    def fewer(o):
+        r = old(o)
+        for d in r:
+            idx = np.ascontiguousarray(d['idx'], np.uint32); pos = np.ascontiguousarray(d['pos'], np.float32); at = np.ascontiguousarray(np.concatenate([d.get('nrm', pos * 0), d.get('uv', pos[:, :2] * 0)], 1), np.float32)
+            if len(idx) < 600: continue
+            w = np.array([.3] * 3 + [.06] * 2, np.float32); q = np.empty(len(idx), np.uint32); e = F(0); k = L().mesh_simplify(P(q), P(idx), Z(len(idx)), P(pos), Z(len(pos)), P(at), P(w), Z(5), None, Z(int(len(idx) * share) // 3 * 3), F(.02), 0, 0, ctypes.byref(e)); d['idx'] = q[:k].copy()
+        return r
+    g.prims = fewer
 def one(job, out, assets, data):
     file, _, part = job.partition('__'); g = glb(Path(assets) / 'models/yard' / (file + '.glb')); N = nets(g) if not part else next(q for q in pieces(g).values() if any(clean(o.name) == part for o in q))
     tri = sum(len(q['idx']) // 3 for o in N for q in g.prims(o)); lo, hi = box(g, N); long_ = float(np.linalg.norm(hi - lo))
-    first = min(1., (20000 if job in BIG or long_ > 3 else 8000) / max(1, tri)); return model(out, g, 'prop/' + job, N, 'prop/', 1024 if long_ > 2.4 or job in BIG else 512 if long_ > .62 else 256, lods=(first, first * .35, first * .1, first * .03))
+    if not part and len(pieces(g)) > 3: long_ = min(long_, 2.)              # a row of things, each of them small
+    most = 1024 if long_ > 2.4 or job in BIG else 512 if long_ > .75 else 256; old = g.picture; skin = {m['pbrMetallicRoughness']['metallicRoughnessTexture']['index'] for m in g.materials if 'metallicRoughnessTexture' in m.get('pbrMetallicRoughness', {})}; g.picture = lambda i: small(old(i), most >> (i in skin)); want = 20000 if job in BIG or long_ > 3 else 9000 if long_ > .75 else 5000; lean(g, min(1., want / max(1, tri)))      # relief no finer than the colour, surface half of it
+    first = min(1., (20000 if job in BIG or long_ > 3 else 8000) / max(1, min(tri, want))); return model(out, g, 'prop/' + job, N, 'prop/', most, lods=(first, first * .35, first * .1, first * .03))
 if __name__ == '__main__':
     import json; keep = '--sizes' in sys.argv; table = {}; f = HERE_ / 'yard_sizes.json'; table = json.loads(f.read_text()) if keep and f.exists() else {}      # --sizes: into tools/yard_sizes.json (width, height, depth), for tools/farm_fill.py and whoever places things
     for p in sorted(q for a in sys.argv[1:] if not a.startswith('--') for q in Path(a).glob('models/yard/*.glb')):

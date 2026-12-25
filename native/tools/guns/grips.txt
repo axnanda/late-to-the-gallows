@@ -10,7 +10,7 @@ def front(g, y, z, x=0., **k): spot(g, 'L', 'L', (x, y, z), (.28, -.16, -1), (1,
 def magazine(g, y, z, x=0., **k): spot(g, 'mag', 'L', (x, y, z), (.35, .55, -.76), (.95, -.25, .1), part='mag', **k)
 for g in ('m4', 'hush', 'smart', 'dmr'):
     handle(g); under(g, .035, -.29); magazine(g, -.075, -.125); spot(g, 'slap', 'L', (-.020, .055, -.095), (.30, .62, -.72), (.95, -.30, .1), 'flat'); spot(g, 'charge', 'L', (-.004, .066, .012), (.94, .20, -.28), (.15, -.95, .1), 'soft', part='charge')
-wrist('bolt'); under('bolt', .017, -.31); spot('bolt', 'bolt', 'R', (.040, .010, -.113), (-.60, .15, -.78), (-.55, -.80, .2), 'soft', part='bolt'); spot('bolt', 'feed', 'L', (0, .055, -.13), (.90, .02, -.44), (.20, -.95, 0), 'pinch')
+wrist('bolt'); under('bolt', .017, -.31); spot('bolt', 'bolt', 'R', (.040, .010, -.113), (-.60, .15, -.78), (-.55, -.80, .2), 'soft', part='bolt'); spot('bolt', 'feed', 'L', (0, .055, -.13), (.78, -.02, -.62), (.12, -.98, .10), 'pinch')
 wrist('lever', -.002, .040); under('lever', .019, -.31); spot('lever', 'lever', 'R', (0, -.040, .010), (-.16, .02, -1), (-1, .15, .05), 'trigger', part='lever'); spot('lever', 'gate', 'L', (.0, .02, -.14), (.60, .45, -.66), (.60, .75, 0), 'pinch')
 wrist('pump', -.004, .046); under('pump', .015, -.385, part='pump'); spot('pump', 'gate', 'L', (0, -.002, -.16), (.40, .25, -.88), (.25, .96, 0), 'pinch')
 handle('dshot', y=-.055, z=.014); under('dshot', .008, -.31); spot('dshot', 'gate', 'L', (0, -.012, -.17), (.40, .25, -.88), (.25, .96, 0), 'pinch'); spot('dshot', 'charge', 'R', (.034, .040, -.18), (-.45, .2, -.86), (-.8, -.55, 0), 'soft', part='carrier')

@@ -23,6 +23,9 @@ const Prog progs[] = {
     {"pistol", 0, 5, {{0, "L"}, {.01f, "L"}, {.095f, "mag"}, {.65f, "mag"}, {.80f, "L"}}}, {"pistol_empty", 0, 7, {{0, "L"}, {.01f, "L"}, {.24f, "magp"}, {.36f, "mag"}, {.585f, "mag"}, {.72f, "slide", true}, {.80f, "slide"}}},
     {"clip", 1, 8, {{0, "R"}, {.08f, "bolt", true}, {.20f, "bolt"}, {.30f, "R"}, {.70f, "R"}, {.77f, "bolt", true}, {.90f, "bolt"}, {1, "R"}}}, {"clip", 0, 7, {{0, "L"}, {.08f, "L"}, {.26f, "pouch"}, {.42f, "feed", true}, {.64f, "feed"}, {.76f, "L"}, {1, "L"}}},
     {"one", 0, 5, {{0, "pouch"}, {.08f, "pouch"}, {.42f, "gate", true}, {.70f, "gate"}, {1, "pouch"}}}, {"one", 0, 5, {{0, "pouch"}, {.08f, "pouch"}, {.42f, "feed", true}, {.70f, "feed"}, {1, "pouch"}}},
+    {"one_open", 1, 4, {{0, "R"}, {.10f, "bolt", true}, {.24f, "bolt"}, {.36f, "R"}}}, {"one_open", 0, 6, {{0, "L"}, {.20f, "L"}, {.36f, "pouch"}, {.58f, "feed", true}, {.76f, "feed"}, {1, "pouch"}}},
+    {"one_both", 1, 6, {{0, "R"}, {.10f, "bolt", true}, {.24f, "bolt"}, {.34f, "R"}, {.83f, "bolt", true}, {.95f, "bolt"}}}, {"one_both", 0, 6, {{0, "L"}, {.20f, "L"}, {.36f, "pouch"}, {.54f, "feed", true}, {.68f, "feed"}, {.82f, "L"}}},
+    {"one_shut", 1, 4, {{0, "R"}, {.66f, "R"}, {.83f, "bolt", true}, {.95f, "bolt"}}}, {"one_shut", 0, 4, {{0, "pouch"}, {.32f, "feed", true}, {.56f, "feed"}, {.80f, "L"}}},
     {"crank", 1, 5, {{0, "R"}, {.07f, "crank"}, {.615f, "crank"}, {.72f, "R"}, {1, "R"}}}, {"crank", 0, 6, {{0, "L"}, {.58f, "L"}, {.72f, "pouch"}, {.86f, "feed", true}, {.90f, "feed"}, {.99f, "L"}}},
     {"break", 0, 8, {{0, "L"}, {.20f, "L"}, {.38f, "pouch"}, {.56f, "feed", true}, {.64f, "feed"}, {.76f, "L"}, {.82f, "L"}, {1, "L"}}},
     {"cylinder", 0, 8, {{0, "L"}, {.07f, "cyl", true}, {.20f, "cyl"}, {.36f, "pouch"}, {.52f, "cyl", true}, {.62f, "cyl"}, {.85f, "cyl"}, {.98f, "L"}}},
@@ -100,7 +103,7 @@ void handsShow(u32 who_, const guns::Spec* s, u32 m, const Pose& gun, bool seen)
     }
     Given out[2] = {now[0], now[1]}; alive(out, *s, w.empty() && !acting() && !late && armsWork() < .35f, dt); people::hands(who_, out[0], out[1]);
     // what he takes out of the pouch: seen between his fingers until it is in
-    u32 want = 0; const bool single = w == "one" || w == "clip" || (w == "cylinder" && u > .36f); if (single && u > .06f && u < (w == "one" ? .66f : w == "clip" ? .58f : .62f)) want = guns::roundModel(*s); if (want != thingIs) { if (thing) draw::drop(thing); thing = want ? draw::add(want, gun) : draw::Obj{}; thingIs = want; }
+    u32 want = 0; const bool one_ = w.starts_with("one"); const bool single = one_ || w == "clip" || (w == "cylinder" && u > .36f); if (single && u > (w == "one_open" || w == "one_both" ? .34f : .06f) && u < (w == "one_open" ? .72f : w == "one_shut" ? .52f : one_ ? .66f : w == "clip" ? .58f : .62f)) want = guns::roundModel(*s); if (want != thingIs) { if (thing) draw::drop(thing); thing = want ? draw::add(want, gun) : draw::Obj{}; thingIs = want; }
     if (thing) { const Given& g = now[0]; bool on = seen; Quat q = s->hands == 1 ? axisAngle({1, 0, 0}, -.5f) : Quat{}; draw::show(thing, on); if (on) draw::move(thing, gun * Pose{g.p + V3{0, .004f, 0}, q}); }
 }
 V3 handGoes(int h) { return now[h].p; }
