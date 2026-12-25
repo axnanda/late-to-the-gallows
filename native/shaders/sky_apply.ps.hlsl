@@ -13,7 +13,7 @@ float2 lumps(SkyInfo s, float3 q) {
     float2 n = lerp(T3[s.tab2.z].SampleLevel(sWrapSoft, a * 21, 0).yx, T3[s.tab2.z].SampleLevel(sWrapSoft, b * 21 + .37, 0).yx, k) - .5; return n / sqrt(k * k + (1 - k) * (1 - k)); }
 // the smooth curve is a little too soft: its edge is drawn together again, so it is crisp and still without squares or steps
 float4 crisp(uint t, float3 q, float2 n, float w) {
-    float4 k = smooth4(t, domeUv(normalize(q)) + n * (1.3 / w), w * lerp(1, .45, light.w) /* by night an edge as crisp as at noon looked cut out and pasted on */); float e = 4 * k.a * (1 - k.a), a = saturate((k.a - .5) * lerp(1.55, 1, light.w) + .5 + n.x * e * .55 * (1 - .6 * light.w)); return float4(k.rgb * ((1 - a) / max(1 - k.a, .04)), a); }
+    float4 k = smooth4(t, domeUv(normalize(q)) + n * (.9 / w), w /* the curve only fits the picture's own points: read as if it had fewer of them by night, the clouds were hatched with upright and level streaks */); float e = 4 * k.a * (1 - k.a), a = saturate((k.a - .5) * lerp(1.12, 1, light.w) + .5 + n.x * e * .55 * (1 - .6 * light.w)); return float4(k.rgb * ((1 - a) / max(1 - k.a, .04)), a); }
 float4 cloudsSmooth(SkyInfo s, float3 d) {
     float4 a = float4(0, 0, 0, 1), b = a; if (d.y < .004) return a; float h = s.cloud.y; float3 q = float3(d.x * h / d.y, h, d.z * h / d.y); float w, l; T2[s.domeB.w > 0 ? s.tab2.y : s.tab2.x].GetDimensions(w, l);
     if (fineness() < 2) return cloudsIn(s, d);           // the chip is short of time: 2 reads in place of 10

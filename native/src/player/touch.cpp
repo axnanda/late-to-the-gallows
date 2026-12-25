@@ -20,7 +20,7 @@ bool is(std::string_view v, std::initializer_list<const char*> l) { for (auto x 
 void onRungs(Wish* w) {
     const auto& c = L.climb; const V3 f = ahead(c.yaw), r = rightOf(c.yaw); const f32 rung = c.tree ? .36f : .3f, on = smooth(.05f, .35f, c.t);
     for (int h = 0; h < 2; h++) {
-        const f32 m = h ? 1.f : -1.f, u = (c.y + (c.tree ? 1.50f : 1.52f) - c.y0 - f32(h) * rung) / (2 * rung), n = std::floor(u), q = u - n, go = smooth(.55f, 1.f, q); V3 a = c.at; a.y = c.y0 + (f32(h) + 2 * (n + go)) * rung; const f32 off = bell((q - .55f) / .45f);
+        const f32 m = h ? 1.f : -1.f, u = (c.y + (c.tree ? 1.74f : 1.60f) - c.y0 - f32(h) * rung) / (2 * rung), n = std::floor(u), q = u - n, go = smooth(.55f, 1.f, q); V3 a = c.at; a.y = c.y0 + (f32(h) + 2 * (n + go)) * rung; const f32 off = bell((q - .55f) / .45f);
         if (c.tree) { a += r * (m * (c.r * .86f + .012f)) - f * (c.r * .42f + .02f * off + .01f); a.y -= .08f; w[h] = {on, a, norm(f * .45f - r * (m * .9f)), norm(UP * .75f + f * .55f + r * (-m * .1f)), off > .4f ? anim::Grip::Open : anim::Grip::Hold, 22}; }
         else { a += r * (m * .155f) - f * (.02f + .055f * off) + UP * (.012f + .03f * off); w[h] = {on, a, norm(f * .75f - UP * .66f), norm(f * .55f + UP * .75f), off > .35f ? anim::Grip::Hold : anim::Grip::Grip, 24}; }
     }
@@ -34,7 +34,7 @@ void onEdge(Wish* w) {
 }
 void swims(Wish* w, f32 yaw) {   // both arms forward, out and back, thumbs down on the way out
     const V3 f = ahead(yaw), r = rightOf(yaw); const f32 u = frac(L.stroke), out = smooth(.10f, .55f, u) * (1 - smooth(.62f, .98f, u)), fwd = smooth(.62f, 1.f, u) + (1 - smooth(0.f, .42f, u)), still = 1 - clampf(L.speed * 2); const V3 c = eyes().p;
-    for (int h = 0; h < 2; h++) { const f32 m = h ? 1.f : -1.f, a = std::sin(f32(W.time) * 2.1f + m) * .06f * still; V3 p = c - UP * (.24f + .07f * out - a) + f * (.24f + .32f * clampf(fwd)) + r * (m * (.10f + .40f * out)); w[h] = {.95f, p, norm(r * (m * (.35f + .5f * out)) - UP * (.8f - .3f * out) - f * (.35f * out)), norm(f + r * (m * (.1f + .6f * out))), anim::Grip::Flat, 13}; }
+    for (int h = 0; h < 2; h++) { const f32 m = h ? 1.f : -1.f, a = std::sin(f32(W.time) * 2.1f + m) * .06f * still; V3 p = c - UP * (.17f + .06f * out - a - .02f * m * std::sin(L.stroke * PI)) + f * (.27f + .33f * clampf(fwd)) + r * (m * (.075f + .37f * out)); w[h] = {.95f, p, norm(r * (m * (.35f + .5f * out)) - UP * (.8f - .3f * out) - f * (.35f * out)), norm(f + r * (m * (.1f + .6f * out))), anim::Grip::Flat, 13}; }
 }
 // ---- his own wounds. First he presses, then he winds: the hand goes round and round the limb
 void tends(Wish* w, f32 yaw) {
@@ -61,11 +61,11 @@ void works(Wish* w, f32 yaw, bool gun) {
 }
 // ---- a wall within arm's reach: the palm lies on it and stays there while he passes, then takes the next place. No hand slides
 void alongWalls(Wish* w, f32 yaw, bool gun, f32 dt, bool seek) {
-    const V3 f = ahead(yaw), r = rightOf(yaw), sh = L.p + UP * std::max(.55f, L.eye - .38f); const f32 slow = 1 - smooth(1.6f, 2.8f, L.speed);
+    const V3 f = ahead(yaw), r = rightOf(yaw), sh = L.p + UP * std::max(.55f, L.eye - .25f); const f32 slow = 1 - smooth(1.6f, 2.8f, L.speed);
     for (int h = 0; h < 2; h++) {
         const f32 m = h ? 1.f : -1.f; Side& s = sd[h]; const bool may = slow > .1f && L.stance < 1.4f && !L.run && (!gun || (!h && L.lean * m > .45f)) && L.mode == Mode::Walk && L.ground;
-        if (seek) { V3 a = sh + r * (m * .14f); phys::RayHit q; if (may) { q = world->ray(a, a + norm(f * .72f + r * (m * .68f)) * .74f); if (!q) q = world->ray(a, a + f * .50f); } const bool good = q && std::abs(q.normal.y) < .35f && q.dist > .16f;
-            if (s.wallOn && (!may || dist(s.wall, a) > .70f || dot(s.wall - a, f) < -.10f)) s.wallOn = false; if (!s.wallOn && good && s.wallK < .15f) { s.wallOn = true; s.wall = q.at + q.normal * .012f + UP * (m * .02f); s.wallN = q.normal; } }
+        if (seek) { V3 a = sh + r * (m * .14f); phys::RayHit q; if (may) { q = world->ray(a, a + norm(f * .97f + r * (m * .20f)) * .66f); /* right before him: both hands in front */ if (!q || dot(q.normal, f) > -.55f) q = world->ray(a, a + norm(f * .83f + r * (m * .56f)) * .80f); } const bool good = q && std::abs(q.normal.y) < .35f && q.dist > .16f;
+            if (s.wallOn && (!may || dist(s.wall, a) > .70f || dot(s.wall - a, f) < -.10f)) s.wallOn = false; if (!s.wallOn && good && s.wallK < .15f) { s.wallOn = true; s.wall = q.at + q.normal * .012f + UP * (m * .025f + .05f * (frac(q.at.x * 3.7f + q.at.z * 5.3f) - .5f)); s.wallN = q.normal; } }
         s.wallK = ease(s.wallK, s.wallOn ? 1.f : 0.f, s.wallOn ? 7.f : 11.f, dt); if (s.wallK < .01f) continue; V3 up = norm(UP * .8f + f * .45f + r * (m * .12f)); w[h] = {s.wallK * (s.wallOn ? 1 : slow), s.wall + s.wallN * (.05f * (1 - s.wallK)), -s.wallN, up, anim::Grip::Open, 14};
     }
 }
@@ -79,16 +79,32 @@ void catches(Wish* w, f32 yaw, f32 dt) {   // he stumbles: both hands go out bef
     trip = ease(trip, L.tripT > 0 ? clampf(.4f + L.tripK) : 0, L.tripT > 0 ? 14.f : 5.f, dt); if (trip < .03f) return; const V3 f = ahead(yaw), r = rightOf(yaw), e = eyes().p; for (int h = 0; h < 2; h++) { const f32 m = h ? 1.f : -1.f; w[h] = {trip, e - UP * (.36f + .1f * m * L.tripDir) + f * .44f + r * (m * .24f), norm(-UP * .8f + f * .6f), norm(f + UP * .5f + r * (m * .3f)), anim::Grip::Open, 13}; }
 }
 // ---- nothing to do for a while: he breathes on cold hands and rubs them, looks at dirty ones and wipes them on his jacket, or works his stiff fingers. Any step or look ends it
-struct Habit { f32 still = 0, t = 0, wait = 9; int what = 0; u32 n = 0; f32 yaw = 0; } hb;
+// Everything lies where his eyes, sunk a little to it, really see it (habitNod): before, all of it went on under the lower edge of the picture
+struct Habit { f32 still = 0, t = 0, wait = 9; int what = 0; u32 n = 0; f32 yaw = 0; f32 nod = 0; f32 odd[4] = {}; } hb;
+struct HabitLen { f32 secs, nod; }; const HabitLen habitLen[] = {{0, 0}, {6.4f, .20f} /* breathes on them and rubs */, {5.2f, .30f} /* looks and wipes */, {4.0f, .30f} /* works stiff fingers */, {4.6f, .28f} /* pulls the knitted cuffs up, one and then the other */, {3.0f, .06f} /* back of the hand under his nose */, {4.2f, .28f} /* presses the knuckles of one hand in the other */};
 void habits(Wish* w, f32 yaw, f32 dt) {
     const bool calm = L.speed < .08f && L.ground && L.mode == Mode::Walk && L.stance < 1.4f && S.aiming < .1f && std::abs(wrapAngle(yaw - hb.yaw)) < 1.2f * dt + .002f; hb.yaw = yaw; hb.still = calm ? hb.still + dt : 0;
-    if (!hb.what) { if (hb.still < hb.wait) return; hb.n++; hb.t = 0; const u32 dice = (hb.n * 2654435761u) >> 13; hb.what = std::max(st.mud, st.blood) > .3f || st.wet > .6f ? 2 : st.cold > .25f ? 1 : 3; hb.wait = 11 + f32(dice % 13); }
-    const f32 all = hb.what == 1 ? 6.2f : hb.what == 2 ? 4.6f : 3.4f; hb.t += dt * (hb.still < .3f ? 5.f : 1.f); if (hb.t >= all) { hb = {0, 0, hb.wait, 0, hb.n, yaw}; return; }
-    const V3 e = eyes().p, f = ahead(yaw), r = rightOf(yaw); const f32 t = hb.t, k = smooth(0, .5f, t) * (1 - smooth(all - .6f, all, t)) * smooth(0, .2f, hb.still + (t < .1f ? 1.f : 0.f));
-    for (int h = 0; h < 2; h++) { const f32 m = h ? 1.f : -1.f;
-        if (hb.what == 1) { const f32 rub = smooth(2.3f, 2.8f, t); const V3 cup = e - UP * .135f + f * .165f + r * (m * .040f), low = e - UP * .30f + f * .30f + r * (m * .024f), way = norm(f + UP * .55f); w[h] = {k, mix(cup, low + way * (m * .024f * std::sin(t * 12.5f)), rub), norm(mix(-f * .55f - r * (m * .75f), r * -m, rub)), norm(mix(UP + r * (m * -.35f), way, rub)), rub > .5f ? anim::Grip::Flat : anim::Grip::Cradle, 12}; }
-        else if (hb.what == 2) { const f32 wipe = smooth(1.7f, 2.1f, t), s = bell(frac((t - 2.1f) * 1.25f)); const V3 see_ = e - UP * .29f + f * .32f + r * (m * .115f), on_ = e - UP * (.44f + .13f * s) + f * .115f + r * (m * .13f); const f32 over = .5f - .5f * std::cos(t * 2.6f); w[h] = {k, mix(see_, on_, wipe), norm(mix(UP * (over * 2 - 1) - f * .55f, -f, wipe), -f), norm(mix(f - r * (m * .35f), r * -m - UP * .55f, wipe)), wipe > .5f ? anim::Grip::Flat : anim::Grip::Open, 9}; if (wipe > .9f) { st.mud = std::max(S.mud * .5f, st.mud - .05f * dt); st.blood = std::max(.12f * st.blood, st.blood - .05f * dt); handWet = std::max(0.f, handWet - .12f * dt); } }
-        else { const f32 u = frac(t * .85f + (h ? .16f : 0.f)); w[h] = {k * .9f, e - UP * .32f + f * .34f + r * (m * (.12f + .01f * std::sin(t * 3))), norm(-UP - r * (m * .5f)), norm(f + UP * .35f - r * (m * .2f)), u < .5f ? anim::Grip::Fist : anim::Grip::Open, 10}; }
+    if (!hb.what) { hb.nod = ease(hb.nod, 0, 4, dt); if (hb.still < hb.wait) return; hb.n++; hb.t = 0; const u32 dice = (hb.n * 2654435761u) >> 13; hb.what = std::max(st.mud, st.blood) > .3f || st.wet > .6f ? 2 : st.cold > .25f ? (dice & 3 ? 1 : 5) : 3 + int(dice % 4); if (hb.what > 6) hb.what = 3; hb.wait = 11 + f32(dice % 17); }
+    if (hb.t <= 0) for (int i = 0; i < 4; i++) hb.odd[i] = f32(((hb.n * 7 + u32(i) * 31 + u32(W.time * 3)) * 2654435761u) >> 20) / 4096.f;   // no two times alike
+    const HabitLen& H_ = habitLen[std::clamp(hb.what, 1, 6)]; const f32 all = H_.secs * (.9f + .25f * hb.odd[0]); hb.t += dt * (hb.still < .3f ? 5.f : 1.f); if (hb.t >= all) { hb.what = 0; hb.t = 0; hb.still = 0; return; }
+    const V3 e = eyes().p, f = ahead(yaw), r = rightOf(yaw); const f32 t = hb.t, pace = .85f + .35f * hb.odd[1], k = smooth(0, .55f, t) * (1 - smooth(all - .7f, all, t)) * smooth(0, .2f, hb.still + (t < .1f ? 1.f : 0.f)); hb.nod = ease(hb.nod, H_.nod * k, 4.5f, dt); const int first_ = hb.odd[2] < .5f ? 0 : 1;
+    auto Eye = [&](f32 x, f32 down, f32 fwd) { return e + r * x - UP * down + f * fwd; };
+    for (int h = 0; h < 2; h++) { const f32 m = h ? 1.f : -1.f, breath = .004f * std::sin(t * 1.7f + m); const f32 late = h == first_ ? 0.f : .16f; const f32 kh = smooth(late, .6f + late, t) * (1 - smooth(all - .8f + late, all, t)) * std::min(1.f, k * 3);   // the second hand comes after the first
+        if (hb.what == 1) {   // both hands a bowl before the mouth, two breaths, then palm on palm, the strokes slower and shorter towards the end
+            const f32 rub = smooth(2.5f, 3.0f, t), puff = bell(frac(t * .9f)) * (1 - rub), stroke = std::sin(t * 11.5f * pace + .8f * std::sin(t * 2.1f)) * (1 - .45f * smooth(4.2f, all, t)); const V3 cup = Eye(m * .042f, .155f - .012f * puff, .20f), low = Eye(m * .016f, .235f + breath, .335f), way = norm(f * .75f + UP * .62f + r * (m * -.10f));
+            w[h] = {kh, mix(cup, low + way * (m * .030f * stroke), rub), norm(mix(-f * .55f - r * (m * .75f), r * -m, rub)), norm(mix(UP * .9f + f * .35f + r * (m * -.35f), way, rub)), rub > .5f ? anim::Grip::Flat : anim::Grip::Cradle, 13}; }
+        else if (hb.what == 2) {   // he turns them before his eyes, then wipes them down his jacket, twice
+            const f32 wipe = smooth(2.4f, 2.8f, t), s_ = bell(frac((t - 2.8f) * 1.05f)), over = .5f - .5f * std::cos(clampf((t - .5f + late) / 1.7f) * 2 * PI); const V3 see_ = Eye(m * (.105f + .01f * over), .235f + breath - .012f * over, .36f + .015f * m * over), on_ = Eye(m * .12f, .33f + .14f * s_, .17f);
+            w[h] = {kh, mix(see_, on_, wipe), norm(mix(UP * (1 - over * 1.9f) - f * (.45f + .2f * over) + r * (-m * .25f), -f, wipe), -f), norm(mix(f * .85f + UP * .42f - r * (m * .30f), r * -m - UP * .55f, wipe)), wipe > .5f ? anim::Grip::Flat : t < 1.4f ? anim::Grip::Open : anim::Grip::Rest, 10}; if (wipe > .9f) { st.mud = std::max(S.mud * .5f, st.mud - .05f * dt); st.blood = std::max(.12f * st.blood, st.blood - .05f * dt); handWet = std::max(0.f, handWet - .12f * dt); } }
+        else if (hb.what == 3) {   // a fist and open again, the last time spread wide
+            const f32 u = frac(t * .95f * pace + (h ? .13f : 0.f)), roll = .35f * std::sin(t * 1.9f + m); w[h] = {kh * .95f, Eye(m * (.105f + .008f * std::sin(t * 2.3f)), .235f + breath + .010f * bell(u), .37f), norm(-UP * .75f - r * (m * (.55f + roll)) + f * .1f), norm(f * .9f + UP * .38f - r * (m * .22f)), u < .48f ? anim::Grip::Fist : u < .60f ? anim::Grip::Rest : anim::Grip::Open, 12}; }
+        else if (hb.what == 4) {   // one hand takes the cuff of the other and tugs it over the wrist; then they change
+            const bool second = t > all * .5f; const int puller = second ? 1 - first_ : first_; const f32 q = second ? t - all * .5f : t, tug = bell((q - .75f) / .30f) + .8f * bell((q - 1.15f) / .28f), turn_ = smooth(all * .5f - .25f, all * .5f + .15f, t), mid = 1 - bell(turn_) * .5f; const f32 pm = puller ? 1.f : -1.f;
+            const V3 held = Eye(-pm * .045f, .235f + breath, .37f); if (h != puller) w[h] = {kh, held + r * (-m * .012f * tug), norm(-UP * .8f - f * .2f), norm(r * -m * .72f + f * .62f + UP * .22f), tug > .3f ? anim::Grip::Fist : anim::Grip::Rest, 11}; else w[h] = {kh, held + r * (-m * -.092f) + f * -.055f - UP * .012f + r * (m * .026f * tug) - UP * ((1 - mid) * .08f), norm(r * -m * .65f + f * .45f - UP * .35f), norm(r * -m * .70f + f * .55f + UP * .35f), q > .35f && q < all * .5f - .25f ? anim::Grip::Pinch : anim::Grip::Open, 12}; }
+        else if (hb.what == 5) {   // one hand only: the back of the first finger goes along under the nose
+            if (h != (who.left ? 0 : 1)) continue; const f32 u = clampf((t - .5f) / 1.1f); w[h] = {kh, Eye(m * (.095f - .15f * smooth(.1f, .85f, u)), .125f + .02f * bell(u), .155f), norm(f * .55f - UP * .75f + r * (-m * .2f)), norm(r * -m * .92f + UP * .25f + f * .1f), anim::Grip::Fist, 11}; }
+        else {   // the knuckles of one hand in the palm of the other, pressed, turned, pressed again
+            const bool fist = h == first_; const f32 press = bell((t - 1.0f) / .45f) + .9f * bell((t - 2.1f) / .5f), x = m * (.040f - .008f * press); w[h] = {kh, Eye(x, .225f + breath + .004f * press * std::sin(t * 41), .36f + (fist ? -.012f : .012f)), norm(fist ? -UP * .55f - r * (m * .8f) : -r * m * .95f + f * .2f), norm(fist ? f * .55f - r * (m * .8f) + UP * .1f : f * .35f + UP * .85f - r * (m * .15f)), fist ? anim::Grip::Fist : anim::Grip::Hold, 12}; }
     }
 }
 // ---- what stays on them
@@ -101,17 +117,19 @@ void soils(f32 dt) {
     const f32 wash = (swim_ ? .35f : 0.f) + rain * .006f; st.mud = std::max(S.mud * .5f, st.mud - (wash + .0008f) * dt); st.blood = std::max(0.f, st.blood - (wash * .7f + .0006f) * dt); st.cold = ease(st.cold, clampf(S.shake * .8f + smooth(4, -12, W.weather.tempC) * .45f), .2f, dt);
 }
 }
+void habitShow(int what) { if (hb.what != what) { hb.what = what; hb.t = 0; hb.n++; } hb.still = 9; }
+f32 habitNod() { return hb.nod; }
 void touchStart() { hb = {}; sd[0] = sd[1] = {}; st = {}; handWet = rayT = branch = branchT = trip = 0; last = 0; }
 const Stains& stains() { return st; } void stainsPut(const Stains& s) { st = s; handWet = s.wet; }
 void bloody(f32 k) { st.blood = std::max(st.blood, clampf(k)); }
 f32 touches(int h, V3& at, V3& palm, V3& along, anim::Grip& grip) { const Side& s = sd[h]; if (s.k < .012f) return 0; const Pose home{L.p, axisAngle(UP, S.inCar ? 0.f : bodyYaw())}; at = home * s.p; palm = rot(home.q, s.palm); along = rot(home.q, s.along); grip = s.grip; return smooth(0, 1, s.k); }
 // once a picture, before the arms are bent. gun: both hands lie on one now, only the free (left) hand may leave it for a moment
 void touchShow(u32 him, f32 yaw, bool gun) {
-    static const std::string shown = plat::option("habit"); if (!shown.empty()) { const char c = shown[0]; if (c >= '1' && c <= '3') { guns::need(3); hb.what = c - '0'; hb.t = c == '2' ? 1.2f : 3.2f; hb.still = 9; } f32 v[5] = {}; if (shown.size() > 2 && sscanf(shown.c_str() + 2, "%f,%f,%f,%f,%f", v, v + 1, v + 2, v + 3, v + 4) > 0) { st = {v[0], v[1], v[2], v[3], v[4]}; handWet = v[2]; } }   // --habit=2,mud,blood,wet,cold,cuts: for pictures
+    static const std::string shown = plat::option("habit"); if (!shown.empty()) { const char c = shown[0]; if (c >= '1' && c <= '9') { guns::need(3); if (hb.what != c - '0' || hb.t > 7) habitShow(c - '0'); hb.still = 9; } f32 v[5] = {}; if (shown.size() > 2 && sscanf(shown.c_str() + 2, "%f,%f,%f,%f,%f", v, v + 1, v + 2, v + 3, v + 4) > 0) { st = {v[0], v[1], v[2], v[3], v[4]}; handWet = v[2]; } }   // --habit=2,mud,blood,wet,cold,cuts: for pictures
     const f32 dt = clampf(f32(W.time - last), 0, .1f); last = W.time; if (dt > 0) soils(dt); people::stain(him, st); if (S.dead) return;
     Wish w[2]; bool seek = (rayT -= dt) <= 0; if (seek) rayT = .1f; const bool hold = S.held || S.asDead || hack::deck().hand || carrying() || acting() /* acts.cpp has them */ || (!gun && armsWork() > .35f && L.mode == Mode::Walk && L.tripT <= 0);
     if (hold) {} else if (L.mode == Mode::Climb) onRungs(w); else if (L.mode == Mode::Over) onEdge(w); else if (L.mode == Mode::Swim) swims(w, yaw); else if (tending()) tends(w, yaw);
-    else if (!S.down) { Wish a[2]; alongWalls(w, yaw, gun, dt, seek); auto over = [&] { for (int h = 0; h < 2; h++) { if (a[h].k > w[h].k) w[h] = a[h]; a[h] = {}; } }; throughBrush(a, yaw, gun, dt); over(); if (!gun) { catches(a, yaw, dt); over(); } layGround(a, yaw, gun, dt); over(); layCrawl(a, yaw, gun, dt); over(); layWade(a, yaw, gun, dt); over(); works(a, yaw, gun); over(); const bool full = people::busyHand(him) > .1f; if (full) w[who.left ? 1 : 0].k *= L.mode == Mode::Walk ? 0.f : 1.f; if (!gun && !full && S.shake < .4f && std::max(w[0].k, w[1].k) < .05f) habits(w, yaw, dt); else { hb.still = 0; hb.what = 0; } }
+    else if (!S.down) { Wish a[2]; alongWalls(w, yaw, gun, dt, seek); auto over = [&] { for (int h = 0; h < 2; h++) { if (a[h].k > w[h].k) w[h] = a[h]; a[h] = {}; } }; throughBrush(a, yaw, gun, dt); over(); if (!gun) { catches(a, yaw, dt); over(); } layGround(a, yaw, gun, dt); over(); layCrawl(a, yaw, gun, dt); over(); layWade(a, yaw, gun, dt); over(); works(a, yaw, gun); over(); const bool full = people::busyHand(him) > .1f; if (full) w[who.left ? 1 : 0].k *= L.mode == Mode::Walk ? 0.f : 1.f; if (!gun && !full && S.shake < .4f && std::max(w[0].k, w[1].k) < .05f) habits(w, yaw, dt); else { hb.still = 0; hb.what = 0; hb.nod = ease(hb.nod, 0, 6, dt); } }
     if (S.inCar) return; const Pose home{L.p, axisAngle(UP, yaw)}, back = inverse(home);
     for (int h = 0; h < 2; h++) {
         Side& s = sd[h]; const Wish& q = w[h]; const bool on = q.k > .01f; s.k = ease(s.k, on ? q.k : 0, on ? std::max(9.f, q.fast * .8f) : 8.f, dt); if (s.k < .012f && !on) { s.k = 0; people::reach(him, h, L.p, {}, 0); continue; }

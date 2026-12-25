@@ -13,7 +13,7 @@
 #include <cstring>
 #include <iterator>
 namespace deep {
-void waysMake(); void waysLocks(); void coreLightStart(); void coreLightStep(); /* core.cpp */ void storyStart(); void storyStep(bool in); void storySave(Out& o); void storyLoad(In& i);
+void waysMake(); void waysLocks(); void coreLightStart(); void coreLightStep(); /* core.cpp */ void roomLightStart(); void roomLightStep(); /* glow.cpp */ void storyStart(); void storyStep(bool in); void storySave(Out& o); void storyLoad(In& i);
 namespace {
 constexpr f32 L3 = 272.5f, LIFTX = -139, LIFTZ = 400; constexpr u32 MOST = 96; constexpr f32 STOP[4] = {0, 1, .6316f, 0};    // where the lift stands: its door goal at each level
 struct State { u64 seen[2] = {}; u8 to = 1; u8 pads[7] = {}; f32 rest = 0, tick = 0; }; State S;
@@ -54,13 +54,13 @@ void callLift(u32 l, Id by) { if (lift < 0 || l < 1 || l > 3) return; if (!farm:
 void load() { (void)any(); }
 void start() {
     quiet_(); S = {}; good = {}; humG = 0; dropT = 3; rode = false; if (hum) snd::stop(hum); if (run) snd::stop(run); hum = run = {}; names.clear(); for (auto& c : call) c = {}; lift = -1; if (!any()) return;
-    for (auto& v : voids()) if (!v.name.empty() && roomNo(v.name) < 0 && names.size() < MOST) names.push_back(v.name); lift = farm::door("deeplift"); for (u32 l = 1; l <= 3; l++) if (auto* s = farm::spot("deep.lift" + std::to_string(l))) call[l] = {s->at, true}; waysMake(); storyStart(); perilsStart(); dwellersStart(); coreLightStart();
+    for (auto& v : voids()) if (!v.name.empty() && roomNo(v.name) < 0 && names.size() < MOST) names.push_back(v.name); lift = farm::door("deeplift"); for (u32 l = 1; l <= 3; l++) if (auto* s = farm::spot("deep.lift" + std::to_string(l))) call[l] = {s->at, true}; waysMake(); storyStart(); perilsStart(); dwellersStart(); coreLightStart(); roomLightStart();
     for (auto& m : mist) { fx::stop(m); m = {}; } for (u32 i = 0; i < 2; i++) { fx::stop(steam[i]); steam[i] = {}; steamAt[i] = {}; if (auto* s = farm::spot(roomSteam[i])) steamAt[i] = {s->at + V3{1.6f, .4f, 1.1f}, true}; }
 }
 void step() {
     if (names.empty()) return; const auto& P = player::me(); V3 p = P.p; f32 dt = W.dt; bool in_ = under(p); if ((S.tick -= dt) <= 0) { S.tick = .5f; waysLocks(); }
     auto offer = [&](const char* verb, const char* what, V3 at, f32 secs, u32 n, u32 code, void (*act)(const player::Offer&)) { player::Offer o; o.verb = verb; o.what = what; o.on = makeId(Kind::Structure, 0xe000 + n, 0x702); o.at = at; o.seconds = secs; o.code = code; player::offer(o, act); };
-    storyStep(in_); perilsStep(in_); dwellersStep(in_); coreLightStep();
+    storyStep(in_); perilsStep(in_); dwellersStep(in_); coreLightStep(); roomLightStep();
     // ---- the lift
     if (auto* d = car()) {
         bool moves = std::abs(d->open - d->goal) > .003f; f32 y = L3 + d->open * 19; bool on = std::abs(p.x - LIFTX) < 2 && std::abs(p.z - LIFTZ) < 3 && std::abs(p.y - y) < .6f; u32 now = liftAt();

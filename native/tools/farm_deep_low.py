@@ -37,8 +37,6 @@ def icetunnel(d):
         for p, q in zip(P, P[1:]): rope(H, hang(p, q, .16))
         for k in range(8):                                                     # sets of timber, bent by the ice, and what hangs down behind them
             z = v.z0 + 4.2 + 7.1 * k; frame_(H, m, w - .04, v.at(z), z, v.h - .06, .03 * (h01('tb', k) - .5) * 2)
-        for k in range(46):
-            z = v.z0 + 1.2 + (v.z1 - v.z0 - 2) * h01('ic', k); l = .12 + .55 * h01('ic', k, 1) ** 2; e = 1 if h01('ic', k, 2) < .5 else -1; H.add('cone', 'ice', H.look(0, [*FIX, 'fine'], 0, .2), (m + e * (w / 2 - .12 - .35 * h01('ic', k, 3) ** 2), v.at(z) + v.h - l / 2 + .02, z), (.05 + l * .16, l, .05 + l * .16), turn(Z, PI), on=[])
         for k in range(26):                                                    # ice that came down, swept to the sides
             z = v.z0 + 2 + (v.z1 - v.z0 - 4) * h01('ch', k); s = .10 + .26 * h01('ch', k, 1) ** 2; e = 1 if k % 3 else -1; H.add('chunk', 'ice', H.look(0, ['dry', 'foot', 'bed', 'fine'], 0, .3), (m + e * (w / 2 - .14 - .1 * h01('ch', k, 2)), v.at(z) + s * .25, z), (s * 1.3, s * .8, s), turn(Y, k), on=[])
         for u, r in ((.08, .055), (.16, .035)): [H.rod('pipe', 'rubber', H.look('#0d0f10', ['dry', 'foot', 'bed'], .05, .3), (v.x1 - u, v.at(p) + 1.55 + u, p), (v.x1 - u, v.at(q) + 1.55 + u, q), r, on=[]) for p, q in zip([v.z0 + .4 + 5.2 * k for k in range(12)], [v.z0 + .4 + 5.2 * k for k in range(1, 12)])]      # two cables down the east wall

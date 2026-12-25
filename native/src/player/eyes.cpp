@@ -38,5 +38,5 @@ void headStep(f32 dt) {
     f32 low = L.eye > .5f ? -(L.eye - .25f) : 0; H.p = {(x + H.sx.x) * M + leanX, std::max(low, H.gap + (y + H.sy.x + H.sland.x) * M), (z + H.sz.x) * (.3f + .7f * M)}; H.pitch = (pitch + H.spitch.x + H.sland.x * .335f) * M + actGaze().y; H.yaw = (yaw + H.syaw.x) * M + actGaze().x; H.roll = (roll + H.sroll.x) * M + leanRoll; H.fov = runK * 4 * R * clampf(v / 5.2f) * std::min(1.f, M);
 }
 Pose eyes() { if (S.inCar) return Vw.eyeWas; Quat body = axisAngle({0, 1, 0}, S.yaw); f32 back = L.stance > 1 ? 0 : .06f * clampf(-S.pitch / 1.2f); V3 neck{0, 0, 0}; (void)back; f32 pitch = clampf(S.pitch, -1.5f, 1.5f); neck = V3{0, .09f * (std::cos(pitch) - 1), -.10f * std::max(0.f, -std::sin(pitch))};   // a head on a neck: looking down moves the eyes forward and lower
-    return {S.p + V3{0, S.eye, 0} + rot(body, H.p + neck), yawPitchRoll(S.yaw + H.yaw, clampf(pitch + H.pitch, -1.55f, 1.55f), S.roll)}; }
+    return {S.p + V3{0, S.eye, 0} + rot(body, H.p + neck), yawPitchRoll(S.yaw + H.yaw, clampf(pitch + H.pitch, -1.55f, 1.55f), S.roll) * (Vw.tiltK > .002f ? slerp(Quat{}, Vw.tilt, Vw.tiltK) : Quat{})}; }
 }

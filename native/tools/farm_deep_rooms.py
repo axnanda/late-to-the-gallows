@@ -1,6 +1,7 @@
 """What stands in the halls under the farm. farm_deep.py makes the rooms and calls furnish(d); here every room gets its things.
 H = d.into(room) is the toolbox of tools/farm_yard.py with its frame on the middle of the room's floor (x east, z south, world axes); H.pop() gives it back. boxnav() tells guards and machines what to go round."""
 import math
+import farm_soft as soft
 from farm_yard import h01, turn, X, Y, Z, DARK, YELLOW, STEEL, drone
 PI = math.pi; OLIVE_ = '#4c5439'; GREY = '#6b7074'
 def free(d, name, x, z, r=1.25):
@@ -15,7 +16,10 @@ def flanges(H, a, b, r, colour, every=2.4, mat='steel'):
     return p
 def stencil(H, x, y, z, yaw, colour='#c9a227', w=1.2):
     """a painted sign on a wall: a field, a bar, no letters"""
-    H.push(x, y, z, yaw); H.add('plate', 'painted', H.c(colour, 'in', 'thing', paint=.5, age=.5), (0, 0, 0), (w, .28, .006), strong=60); [H.add('plate', 'painted', H.c('#17191a', 'in', 'thing', 'fine', paint=.3), (-w * .3 + .3 * k, 0, -.005), (.10, .18, .004), turn(Z, .5), strong=60) for k in range(int(w * 2))]; H.pop()
+    T = ['dry', 'foot', 'bed']; words = {'#8c2f24': 'FIRE DOOR', '#2c5a86': 'KEEP RIGHT', '#d8d2c0': 'QUIET AT TABLE'}.get(colour); H.push(x, y, z, yaw); H.add('plate', 'painted', H.look(colour, T + ['shape:field'], .3, .5), (0, 0, -.004), (w, .28, .006), on=[]); ink = '#17191a' if colour in ('#c9a227', '#d8d2c0') else '#e6e0cc'
+    if words: H.add('plate', 'painted', H.look(ink, T + ['shape:rim'], .25, .4), (0, 0, -.0055), (w, .28, .006), on=[]); h = min(.13, .13 * (w - .12) / soft.width(words, .13)); H.add('plate', 'painted', H.look(ink, T + ['shape:say:B:' + words], .25, .4), (0, 0, -.006), (soft.width(words, h), h, .006), on=[])
+    else: H.add('plate', 'painted', H.look(ink, T + ['shape:bars'], .4, .5), (0, 0, -.0055), (w, .28, .006), on=[])
+    H.pop()
 def drum(H, x, z, colour='#3f5a4a', y=0.): H.add('can', 'steel', H.c(colour, 'in', 'thing', paint=.35, age=.6), (x, y + .44, z), (.58, .88, .58)); H.boxnav(x - .3, x + .3, z - .3, z + .3, y, y + .9, 4)
 def box(H, x, y, z, sx, sy, sz, colour, mat='painted', nav=True, *tags, **k):
     i = H.add('box', mat, H.c(colour, 'in', 'thing', *tags, paint=.3, age=.5), (x, y + sy / 2, z), (sx, sy, sz), **k); nav and H.boxnav(x - sx / 2, x + sx / 2, z - sz / 2, z + sz / 2, y, y + sy, 4); return i
@@ -64,8 +68,8 @@ def hosebox(H, x, z, yaw):
 def sickbed(H, x, z, straps=False):
     """a bed on wheels, head at the wall (-z)"""
     H.push(x, 0, z, 0.); F = H.c('#b9beb8', 'in', 'thing', paint=.35, age=.5); p = [H.add('pipe', 'steel', F, (u * .42, (1.02 if v < 0 else .80) / 2 + .05, v * .97), (.034, 1.02 if v < 0 else .80, .034)) for u in (-1, 1) for v in (-1, 1)]; [H.add('cylinder', 'rubber', H.c('#17191a', 'in', 'thing', 'fine'), (u * .42, .05, v * .97), (.10, .035, .10), turn(Z, PI / 2)) for u in (-1, 1) for v in (-1, 1)]
-    fr = [H.add('beam', 'steel', F, (u * .42, .46, 0), (.035, .055, 1.92), on=p) for u in (-1, 1)]; [H.rod('pipe', 'steel', F, (-.42, y, v * .97), (.42, y, v * .97), .026, on=p) for v, ys in ((-1, (.62, .82, 1.02)), (1, (.60, .80))) for y in ys]; m = H.add('bag', 'cloth', H.c('#cfccbd', 'in', 'thing', paint=.9, age=.5), (0, .56, 0), (.84, .18, 1.88), on=fr); H.add('bag', 'cloth', H.c('#e0ddd0', 'in', 'thing', paint=.9), (0, .69, -.74), (.58, .13, .34), on=[m])
-    H.add('cloth', 'wool', H.c('#7d8a86', 'in', 'thing', paint=.8, age=.5), (0, .655, .30), (.90, .03, 1.2), on=[m]); [H.add('cloth', 'wool', H.c('#7d8a86', 'in', 'thing', paint=.8, age=.5), (u * .455, .53, .30), (.018, .26, 1.2), turn(Z, .05 * u), on=[m]) for u in (-1, 1)]; H.boxnav(-.45, .45, -1, 1, 0, .8, 4); H.pop()
+    fr = [H.add('beam', 'steel', F, (u * .42, .46, 0), (.035, .055, 1.92), on=p) for u in (-1, 1)]; [H.rod('pipe', 'steel', F, (-.42, y, v * .97), (.42, y, v * .97), .026, on=p) for v, ys in ((-1, (.62, .82, 1.02)), (1, (.60, .80))) for y in ys]
+    H.push(0, 0, 0, PI); q = h01('sick', x); H.bedding(.488, ('sick', x), ('#7d8a86', '#8b8f86', '#76827a')[int(q * 2.99)], 0, fr, .84, 1.88, q < .4, ('made', 'slept', 'thrown', 'slept')[int(q * 3.99)], True, .20); H.pop(); H.boxnav(-.45, .45, -1, 1, 0, .8, 4); H.pop()
 def diesel(H, x, e, k):
     """what makes a green box an engine: feet, covers with bolts, heads, a pipe for the exhaust, a wheel, dials"""
     F = H.c('#2f3a36', 'in', 'thing', paint=.3, age=.7); G = H.c('#4b5a50', 'in', 'thing', paint=.35, age=.6); R = H.c('#6a4a3a', 'in', 'thing', paint=.1, age=.9)
@@ -81,7 +85,7 @@ def shelter(d):
     for k in range(5):
         x = -hx + .42 + k * .58; c = H.c(('#8a8f6a', '#6f7458', '#a39a72')[k % 3], 'in', 'thing', paint=.8, age=.6); H.add('pipe', 'steel', H.c('#a5a7a2', 'in', 'thing', 'fine'), (x, 1.74, -hz + .10), (.022, .022, .13), on=[rail])
         if k == 3: continue                                                 # one peg is empty
-        b = H.add('bag', 'canvas', c, (x, 1.22, -hz + .16), (.44, .98, .17), on=[rail]); [H.add('bag', 'canvas', c, (x + u * .235, 1.27, -hz + .16), (.13, .72, .12), turn(Z, .10 * u), on=[b]) for u in (-1, 1)]; H.add('bag', 'canvas', c, (x, 1.70, -hz + .15), (.25, .22, .16), on=[b])
+        H.coat(x, 1.73, -hz + .055, PI, ('#8a8f6a', '#6f7458', '#a39a72', '#4d5458', '#5a4a3a')[k], 1.12 + .10 * h01('long', k), .47, [rail], kind='cape' if k == 1 else 'coat')
     for u in (-1, 1):
         r = flanges(H, (u * (hx - .5), 2.55, -hz + .4), (u * (hx - .5), 2.55, hz - .4), .06, '#7f8a86'); [H.add('cone', 'steel', H.c('#a5a7a2', 'in', 'thing', 'fine'), (u * (hx - .5), 2.44, z), (.16, .10, .16), on=[r]) for z in (-2, -.7, .7, 2)]
     H.add('plate', 'steel', H.c('#7c817c', 'in', 'thing', 'ribbed', paint=.3), (0, .012, 0), (3.2, .02, 3.6)); stencil(H, -hx + .02, 2.1, 0, -PI / 2, w=1.8); stencil(H, hx - .02, 2.1, 0, PI / 2, w=1.8); H.pop()
@@ -112,7 +116,7 @@ def shelter(d):
     H.add('panel', 'steel', H.c('#7c817c', 'in', 'thing', paint=.2), (0, 2.5, -.4), (9.2, .45, 1.3)); [H.rod('pipe', 'steel', H.c('#59605f', 'in', 'thing', 'fine'), (x, 2.72, -.4 + e * .5), (x, 3.2, -.4 + e * .5), .02) for x in (-4.3, 0, 4.3) for e in (-1, 1)]; [H.add('cylinder', 'sheetmetal', H.c('#8d938c', 'in', 'thing', paint=.2, age=.6), (x, 2.96, -.4), (.5, .48, .5)) for x in (-2.4, 2.4)]; H.add('plate', 'steel', H.c('#23282a', 'in', 'thing', 'ribbed'), (0, 2.27, -.4), (8.8, .02, 1.0)); H.pop()
     # ---- the room where they moved pencils over the county
     hx, hz = size(d, 'deep.maproom'); H = d.into('deep.maproom'); H.table(0, 0, 0, 4.6, 2.4, .86); H.sheet(0, .86, 0, 0, 3.9, 2.0, '#cfd2b6'); [H.add('cylinder', 'plastic', H.c(('#a03028', '#2c5a86', '#c9a227')[k % 3], 'in', 'thing', 'fine'), (-1.7 + 3.4 * h01('m', k), .89, -.8 + 1.6 * h01('n', k)), (.05, .05, .05), strong=20) for k in range(17)]
-    for k in range(6): a = k * PI / 3 + .3; H.chair(2.9 * math.cos(a), 1.9 * math.sin(a), PI / 2 - a, colour='#4a3a2e')
+    for x, z, a in ((-1.5, -1.62, PI), (.1, -1.70, PI - .25), (1.6, -1.60, PI + .1), (.95, 1.62, .1), (1.95, 1.75, -.35), (2.85, -.1, PI / 2 + .2)): H.chair(x, z, a, colour='#4a3a2e')      # none in the way of the rows before the screen
     for x in (-4.6, -1.6, 1.6, 4.6): free(d, 'deep.maproom', x, -hz + .3) and H.poster(x, 1.75, -hz + .02, PI, 2.2, 1.5, ('#cbd0b8', '#b9c6cc')[int(x > 0)])
     [free(d, 'deep.maproom', -hx + .5, z) and (H.table(-hx + .5, z, PI / 2, 1.7, .7, .75), H.monitor(-hx + .4, .75, z, -PI / 2, '#24403a'), H.chair(-hx + 1.3, z, PI / 2)) for z in (-3.6, -1.2, 1.2, 3.6)]; H.pop()
     hx, hz = size(d, 'deep.archive'); H = d.into('deep.archive')
@@ -228,7 +232,7 @@ def deep(d):
     for x in (-5.4, -3.6, 3.6, 5.4): [free(d, 'deep.vault', x, z, 1.4) and H.shelf(x, z, PI / 2, 2.4, 2.4, .55, n=5, load='box', seed=int(x * 3 + z)) for z in (-2.6, 1.4)]
     free(d, 'deep.vault', 0, 0, 1.6) and (H.table(0, 0, 0, 2.2, 1., .78), H.chair(0, 1., 0.), H.lamp(0, 2.1, 0, 1.3)); H.pop()
     # ---- at the way out somebody has been waiting: a bed of blankets, tins
-    H = d.into('deep.wellroom', -1.1, -1.5); H.add('cloth', 'wool', H.c('#5a4a3a', 'in', 'thing', paint=.8), (0, .03, 0), (.8, .05, 1.8)); [H.add('can', 'steel', H.c('#9a3324', 'in', 'thing', paint=.3), (.6 + .1 * k, .06, .5 - .13 * k), (.075, .11, .075)) for k in range(4)]; H.pop()
+    H = d.into('deep.wellroom', -1.1, -1.5); H.bedding(.012, ('well',), '#5a4a3a', 1, (), .80, 1.80, how='thrown'); [H.add('can', 'steel', H.c('#9a3324', 'in', 'thing', paint=.3), (.6 + .1 * k, .06, .5 - .13 * k), (.075, .11, .075)) for k in range(4)]; H.pop()
 
 def ways(d):
     """corridors: pipes and a tray of cables under the ceiling, a line of paint at the doors, what was left standing"""

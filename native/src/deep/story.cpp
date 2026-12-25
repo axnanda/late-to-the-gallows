@@ -40,7 +40,7 @@ void take(const player::Offer& o) { if (o.code >= KEYS || S.taken >> o.code & 1)
 void look(const player::Offer& o) { if (o.code >= PAPERS) return; auto& p = PAPER[o.code]; ui::note(p.text, clampf(2 + f32(strlen(p.text)) / 17, 4, 12)); if (!(S.read >> o.code & 1)) { S.read |= 1ull << o.code; tales::note(p.text, 2, o.at); } }
 void end(const player::Offer& o) {
     if (S.done) return; if (S.warm < COLD) { // it is awake: tray by tray, and each time more of them come (dwellers.cpp)
-        static const char* const LINE[] = {"The screen writes, slowly: PLEASE DO NOT. Then every lamp on it turns red. It has called them.", "One tray is out. It writes: THEY ARE COMING DOWN. The light over the water dies.", "Two trays. It writes nothing now. Behind you a door opens that you have not seen before.", ""};
+        static const char* const LINE[] = {"The screen writes, slowly: PLEASE DO NOT. Then every lamp on it turns red. Claws on concrete, far away and coming.", "One tray is out. It writes: THEY ARE COMING DOWN. The light over the water dies.", "Two trays. It writes: THEN ALL OF THEM. Over in the quarry way two bolts go home.", ""};
         const Core c = coreState(); if (c == Core::Wait || c == Core::Done) return; const u32 k = c == Core::Cold ? 0 : coreStage(); coreTorn(o.at); if (coreState() != Core::Done) { word(LINE[std::min(k, 3u)], o.at, 7); return; }
     }
     S.done = 1; static std::vector<Id> all; all.clear(); for (auto& m : robots::all()) if (m.does != robots::Does::Out && m.drive != robots::Drive::Player) all.push_back(m.id); for (Id i : all) robots::switchOff(i);
@@ -61,6 +61,7 @@ void storyStep(bool in_) {
     // ---- it knows who stands before it, and says so on the screens beside the table
     if (!S.done && P.p.y < 276 && sq(core.at.x - p.x) + sq(core.at.z - p.z) < 9 * 9) { constexpr struct { f32 warm; const char* say; } SAY[] = {{-1, "On the screens: YOU WALKED A LONG WAY FOR THIS."}, {.5f, "On the screens: IT IS GETTING WARM IN HERE. DID YOU DO THAT."}, {20, "On the screens: I HAVE COUNTED EVERY STEP YOU TOOK TONIGHT. NOBODY ELSE DID."}, {40, "On the screens: IF I STOP, NOBODY WILL KNOW WHERE ANYONE IS. The letters come slower now."}, {COLD, "On the screens, one letter at a time: SIT WITH ME A MINUTE."}};
         for (u8 i = 0; i < std::size(SAY); i++) if (!(S.said >> i & 1) && S.warm > SAY[i].warm && (i + 1 == std::size(SAY) || S.warm <= SAY[i + 1].warm)) { S.said |= u8(1u << i); word(SAY[i].say, core.at, 6); snd::Play q; q.at = core.at + V3{0, 2, 0}; q.gain = .5f; q.pitch = .5f; snd::play("drip", q); break; } }
+    if (!S.done && close(core, 1.6f) && S.warm < COLD && coreState() == Core::Wait) { static f64 said_ = -99; if (W.time > said_ + 14 || W.time < said_) { said_ = W.time; ui::note("The tray does not give. It holds itself shut as long as they come.", 4); } }
     if (!S.done && close(core, 2.f)) { const bool cold = S.warm < COLD; if (!cold || coreState() != Core::Wait) offer(!cold ? "Pull its memory" : coreState() == Core::Cold ? "Touch it" : "Tear out a tray", "", core.at, !cold ? 9.f : coreState() == Core::Cold ? .5f : 3.5f, 16, 0, end); }
 }
 void storySave(Out& o) { o.put(S); } void storyLoad(In& i) { S = i.get<Story>(); }

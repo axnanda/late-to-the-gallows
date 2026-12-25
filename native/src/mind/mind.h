@@ -38,7 +38,7 @@ f32 flyHigher() /* metres their small drones stay further up: there are nets */;
 bool trip(Id man);                                                     // a wire at his shins: he lies there for a few seconds, awake and loud
 void hush(Id man, f32 seconds);                                        // his radio is held or blinded: no call leaves; when patience ends he shouts
 // the way from here to there on foot, for everybody who walks: corners of a path over ground, round trees, through doors. Asked in one step, answered in a later one. Main thread only; pts stay valid until dropWay
-struct Way { std::vector<V3> pts; bool ready = false, found = false; }; u32 findWay(V3 a, V3 b, f32 radius, bool quiet /* prefers cover */); const Way* way(u32 h); void dropWay(u32 h); bool openLine(V3 a, V3 b, f32 r); void blockWay(V3 p, f32 r, bool on);
+struct Way { std::vector<V3> pts; bool ready = false, found = false; }; u32 findWay(V3 a, V3 b, f32 radius, bool quiet /* prefers cover */); const Way* way(u32 h); void dropWay(u32 h); bool openLine(V3 a, V3 b, f32 r); void blockWay(V3 p, f32 r, bool on); void tellGrid(f32 x, f32 z, i32 r);
 V3 standAt(V3 p, f32 r);                                               // the nearest place a body can stand
 struct Sense { f32 range /* m at which an upright man in the sun is just seen */, fovDeg, warmth /* m */, ears /* x a man's */, nose; bool night; f32 base = 1.2f /* s until sure at best: man 1.2, ridden machine .6, WARDEN .4 */; };
 f32 sees(Id who, V3 eye, V3 dir, const Sense& s) /* how fast it becomes sure, per second; 0 = nothing. Safe on jobs */; f32 hears(V3 ear, f32 keen, V3& where) /* 0 nothing, 1 and more: heard; the loudest sound of the last step that was not made by their own */;

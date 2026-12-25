@@ -26,7 +26,7 @@ static void letGoOf(const Offer&) { carried = {}; } static void takeMan(const Of
 static void sit(const Offer& o) { for (auto& c : robots::chairs()) if (c.id == o.on && c.rides) { riding = c.rides; robots::ride(c.rides, W.player); L.want = 1; } } static void mud(const Offer& o) { smear(o.code ? 1.f : .5f); soak(.12f); ev::send(Noise{W.player, L.p, 4, Noise::Tool}); if (!o.code) line = "Face and arms."; else line = "Mud from head to foot."; }
 static void drink(const Offer&) { if (B.bloodPts < 94) B.bloodPts = std::min(94.f, B.bloodPts + 5); S.breath = 1; warm(-.05f); ev::send(Noise{W.player, L.p, 4, Noise::Splash}); line = "Cold. Good."; }
 #ifdef LF_DOORS
-static void door(const Offer& o) { auto& d = farm::doors()[o.code]; bool slow = L.want > .5f; farm::openDoor(o.code, d.goal > .5f ? 0.f : 1.f, W.player, slow ? .4f : L.run ? 2.2f : 1.f); }
+static void door(const Offer& o) { auto& d = farm::doors()[o.code]; bool slow = L.want > .5f; if (d.locked) { if (d.name == "silohatch") line = "Locked, and the brass is polished by hands. Whoever mends their machines also mends the pump down there: his bench."; else if (d.name == "coldhatch") line = "Locked. Warm air comes up round the edge. In a place like this somebody hides a spare key for the day he is shut in."; } farm::openDoor(o.code, d.goal > .5f ? 0.f : 1.f, W.player, slow ? .4f : L.run ? 2.2f : 1.f); }
 static void ladder(const Offer& o) { auto& c = farm::climbs()[o.code >> 1]; bool down = o.code & 1; V3 out = -ahead(c.yaw); if (down) { L.p = c.b + out * .55f - V3{0, 1.1f, 0}; world->place(L.p); } holdOn(c.a, c.yaw, c.a.y, c.b.y, c.b + ahead(c.yaw) * .7f, false, .1f); S.yaw = c.yaw; }
 #endif
 static void ownOffers() {

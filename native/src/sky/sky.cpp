@@ -1,5 +1,7 @@
 #include "sky_in.h"
 #include "../core/jobs.h"
+#include "../deep/deep.h"
+#include "../farm/farm.h"
 #include "../forest/forest.h"
 #include "../land/land.h"
 #include "../phys/phys.h"
@@ -84,7 +86,12 @@ void step() {
 void save(Out& o) { o.put(S.goal); o.put(S.rate); o.put(S.drift); o.put(S.gustAt); o.put(S.puddles); }
 void load(In& i) { S.goal = i.get<Weather>(); S.rate = i.get<f32>(); S.drift = i.get<V2>(); S.gustAt = i.get<f32>(); S.puddles = i.get<f32>(); updateLight(); S.wait = 14; }
 f32 lightAt(V3 p) {
-    if (p.y < -1e8f) return 0; V3 head = p + V3{0, .4f, 0}; f32 main = dot(S.mainLux, {.2126f, .7152f, .0722f}) / (W.sunLux > .35f ? 1 : MOON_SOFT) /* the picture shows softer moonlight; eyes in the game are balanced for the old number */, roof = forest::roof(p), sky = W.skyLux * (1 - .72f * roof);
+    if (p.y < -1e8f) return 0; V3 head = p + V3{0, .4f, 0};
+    if (deep::under(p)) { // in the halls there is no day: only what hangs there, and lamps in hands
+        f32 lux = .02f, own = 0; static thread_local std::vector<draw::Light> l; const V3 LUM{.2126f, .7152f, .0722f}; for (auto& x : farm::lights()) { if (x.lit < .02f || x.dead) continue; V3 d = x.at - head; f32 r2 = std::max(len2(d), .04f); if (r2 > sq(x.range) || std::abs(d.y) > 7) continue; f32 r = std::sqrt(r2), c = x.cosOut < -.99f ? 1.f : sq(clampf((-dot(d, norm(x.dir)) / r - x.cosOut) / std::max(x.cosIn - x.cosOut, 1e-3f))), e = dot(x.candela, LUM) * x.lit * sq(clampf(1 - sq(r2 / sq(x.range)))) * c / r2; if (e < .05f || (r > .7f && !phys::clear(head, head + d * (1 - .45f / r)))) continue; lux += e; }
+        l.clear(); draw::lampsAt(head, .08f, l); for (auto& x : l) { V3 d = x.p - head; f32 r2 = std::max(len2(d), .04f), r = std::sqrt(r2); if (x.cosOut < -.99f || (r > .7f && !phys::clear(head, head + d * (1 - .45f / r)))) continue; own += dot(x.color, LUM) * sq(clampf(1 - sq(r2 / sq(x.range)))) * sq(clampf((-dot(d, norm(x.dir)) / r - x.cosOut) / std::max(x.cosIn - x.cosOut, 1e-3f))) / r2; } return std::max(lux, own);
+    }
+    f32 main = dot(S.mainLux, {.2126f, .7152f, .0722f}) / (W.sunLux > .35f ? 1 : MOON_SOFT) /* the picture shows softer moonlight; eyes in the game are balanced for the old number */, roof = forest::roof(p), sky = W.skyLux * (1 - .72f * roof);
     if (phys::RayHit h = phys::ray(head, head + V3{0, 14, 0}, phys::World)) sky *= .12f;   // under a roof: what comes in by doors and gaps
     f32 direct = 0; if (main > .01f) { f32 c = cloudShadow(p); if (c > .01f && phys::clear(head, head + S.mainDir * 60)) direct = main * c * (1 - forest::cover(head, head + S.mainDir * 70)) * clampf(.35f + S.mainDir.y); }
     f32 lamps = 0; if (W.sunLux < 3000) { static thread_local std::vector<draw::Light> l; l.clear(); draw::lampsAt(head, .08f, l); for (auto& x : l) { V3 d = x.p - head; f32 r2 = std::max(len2(d), .04f), r = std::sqrt(r2); if (r > .7f && !phys::clear(head, head + d * (1 - .45f / r))) continue; f32 c = x.cosOut < -.99f ? 1.f : sq(clampf((-dot(d, norm(x.dir)) / r - x.cosOut) / std::max(x.cosIn - x.cosOut, 1e-3f))); lamps += dot(x.color, V3{.2126f, .7152f, .0722f}) * sq(clampf(1 - sq(r2 / sq(x.range)))) * c / r2; } }   // .45: the glass and the shade of the lamp itself

@@ -508,6 +508,12 @@ The colours of the clear sky are computed (method after Sebastien Hillaire, "A S
 
 ## Interface and sound: where things come from
 
+### Letters on the walls and signs below the farm (data/farm/letters.json.gz)
+Outlines of three free fonts, cut into triangles by `tools/letters.py`; no font file is shipped. Taken from github.com/google/fonts.
+- Allerta Stencil, by Matt McInerney. SIL Open Font License 1.1.
+- Barlow Condensed SemiBold, by Jeremy Tribby (The Barlow Project Authors). SIL Open Font License 1.1.
+- Permanent Marker, by Font Diner. Apache License 2.0.
+
 ### Fonts (assets/fonts, self-hosted woff2, Latin subset from the Fontsource npm packages)
 - National Park, by The National Park Project Authors. SIL Open Font License 1.1. Licence text: OFL-national-park.txt
 - B612, by The B612 Project Authors (made for Airbus cockpit displays). SIL Open Font License 1.1. OFL-b612.txt

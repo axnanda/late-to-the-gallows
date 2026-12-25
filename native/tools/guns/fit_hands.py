@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Closes the player's fingers round every gun he can hold, once, at the desk:  python3 tools/guns/fit_hands.py guns.pack people.pack
+"""Closes the player's fingers round every gun he can hold, once, at the desk:  python3 tools/guns/fit_hands.py guns.pack[:more.pack] people.pack [gun,gun]
 Reads the places below (where a palm lies on a gun, where the fingers point, where the palm looks) and the cooked models, bends each finger joint by joint until its skin touches, and writes src/player/grips.inc, which hands.cpp reads.
 Gun space as in the cook: metres, -z to the muzzle, +y up, +x right; written for a right-handed man."""
 import os, sys, json
@@ -54,8 +54,32 @@ def deep(sh, p, gap):
     if not ok.any(): return 9.
     q = p[ok]; e = ((q - t.data[i[ok]]) * N[i[ok]]).sum(1); e = np.where(d[ok] < .012, e, np.maximum(e, d[ok] * np.sign(e))); return float(np.quantile(e, .06)) - gap
 LIMIT = {'grip': (1.25, 1.65, 1.05), 'trigger': (.42, .85, .40), 'flat': (.45, .5, .35), 'pinch': (.8, 1.0, .7), 'soft': (.8, 1.0, .6)}
-def fit(hand, S, sh):
+def thumb(hand, R, o, sh, fingers, S):
+    """The thumb has five ways to move and no single way in: closing it link by link left it lying straight along the gun wherever it began too near. So many poses are tried: the pad of the last link has to touch, nothing may go in, the joints like to be a little bent and hate to be bent backwards."""
+    if S['how'] == 'flat': return [.05, .10, .10, 0, 0]
+    rng = np.random.default_rng(5); lo, hi = np.array([-.55, 0, 0, -.55, -.55]), np.array([.75, .95, .85, .55, .55]); like = np.array([.12, .34, .40, 0, 0]); dear = np.array([.0035, .0022, .0022, .0030, .0020])
+    def cost(b):
+        q = hand.finger(R, o, 0, b); d, i = sh[0].query(np.concatenate(q), distance_upper_bound=.06); far = ~np.isfinite(d); i = np.where(far, 0, i); v = np.concatenate(q) - sh[0].data[i]; e = np.where(far, .06, (v * sh[1][i]).sum(1)); d = np.where(far, .06, d); e = np.where(d < .012, e, np.maximum(e, d * np.sign(e)))
+        n = np.cumsum([len(x) for x in q]); a, m, z = e[:n[0]], e[n[0]:n[1]], e[n[1]:]; inside = sum(max(0., -float(np.quantile(x, .05)) - .0010) * w for x, w in ((a, 1.), (m, 3.), (z, 4.)))
+        return inside * 2 + max(0., abs(float(np.quantile(z, .08)))) * 2.4 + max(0., float(np.quantile(m, .08))) * .8 + float((dear * ((b - like) / (hi - lo) * 2) ** 2).sum()) + (.006 * (-b[0]) if b[0] < 0 else 0)
+    all_ = [like] + list(lo + (hi - lo) * rng.random((420, 5))); c = [cost(b) for b in all_]; k = np.argsort(c)[:3]; best = (9, None)
+    for i in k:                                                                 # the five best are led on in ever smaller steps
+        b, e = np.array(all_[i]), c[i]
+        for step in (.16, .08, .04, .02):
+            for _ in range(28):
+                t = np.clip(b + rng.normal(0, step, 5), lo, hi); f = cost(t)
+                if f < e: b, e = t, f
+        if e < best[0]: best = (e, b)
+    return [float(x) for x in best[1]]
+def even(t):
+    """a finger that found nothing to touch closed as far as it goes and stood out from the others: it goes no further than its neighbours"""
+    t = [list(x) for x in t]
+    for i in (1, 2, 3, 4):
+        near_ = [t[j] for j in (i - 1, i + 1) if 1 <= j <= 4]; t[i] = [min(t[i][j], max(x[j] for x in near_) + (.14, .22, .16)[j]) for j in range(3)]
+    return t
+def fit(hand, S, sh, was=None):
     out = S['out']
+    if was: out = was[0]                                                        # the place is the old one: palm and fingers stay, only the thumb is found anew
     if not out:                                                                 # the palm sinks until it lies on the thing
         for out in np.arange(.085, .008, -.001):
             R, o = hand.lay(S, out)
@@ -64,7 +88,8 @@ def fit(hand, S, sh):
     R, o = hand.lay(S, out); table = []
     for f in range(5):
         lim = np.array(LIMIT['trigger' if S['how'] == 'trigger' and f == 1 else 'grip' if S['how'] == 'trigger' else S['how']]) * S['most']
-        if f:
+        if f and was: table.append(was[1][f])
+        elif f:
             best = None
             for start in (-.25, 0., .2, -.55):                                          # begins open, outside the thing
                 b = np.array([start, .05, .05]); stop = [False] * 3
@@ -84,36 +109,24 @@ def fit(hand, S, sh):
                 best = b if best is None or b.sum() > best.sum() + .3 else best
             table.append([*(best if best is not None else [.1, .15, .1])])
         else:
-            best = (9, [.1, .1, .1, 0, 0])
-            for sw in ((0,) if S['how'] == 'flat' else (-.45, -.25, 0, .2)):
-                for tw in (-.4, 0, .4):
-                    b = np.array([-.75, 0, 0, sw, tw])
-                    if min(deep(sh, q, 0) for q in hand.finger(R, o, 0, b)) < -.006: continue
-                    stop = [False] * 3
-                    for _ in range(75):
-                        if all(stop): break
-                        for j in range(3):
-                            if stop[j]: continue
-                            t = b.copy(); t[j] += .04
-                            if t[j] > (.75, .75, .7)[j]: stop[j] = True; continue
-                            if any(deep(sh, x, .0002) < 0 for x in hand.finger(R, o, 0, t)[j:]): stop[j] = True
-                            else: b = t
-                    q = hand.finger(R, o, 0, b); d = sh[0].query(q[2])[0]; c = float(np.quantile(d, .1)) + .004 * abs(tw) + .006 * abs(sw) + .002 * b[0]
-                    if c < best[0]: best = (c, list(b))
-            table.append(best[1])
-    return out, table
+            table.append(thumb(hand, R, o, sh, table, S)); continue
+    return out, even(table) if S['how'] in ('grip', 'trigger') else table
+def known(line, p, d, n):
+    if not line: return None
+    import re; v = [float(x) for x in re.findall(r'-?\d[\d.]*(?:e-?\d+)?', line.split('", ', 1)[1].split('"')[-1])]
+    return (v[10], [v[11:16], *[v[16 + 3 * i:19 + 3 * i] for i in range(4)]]) if len(v) == 28 and np.abs(np.array(v[:9]) - np.concatenate([p, d, n])).max() < .002 else None
 def main():
-    g, p = look.loose(sys.argv[1]), look.loose(sys.argv[2]); hands = [Hand(p, 0), Hand(p, 1)]; only = sys.argv[3].split(',') if len(sys.argv) > 3 else None; inc = H.parent / 'src/player/grips.inc'; old = {}
+    g, p = [look.loose(x) for x in sys.argv[1].split(':')], look.loose(sys.argv[2]); hands = [Hand(p, 0), Hand(p, 1)]; only = sys.argv[3].split(',') if len(sys.argv) > 3 else None; inc = H.parent / 'src/player/grips.inc'; old = {}
     if inc.exists():
         for l in inc.read_text().splitlines():
             if l.startswith('{"'): q = l.split('"'); old[(q[1], q[3])] = l
     lines = []; models = {}
     for (gun, name), S in SPOTS.items():
         if only and gun not in only and (gun, name) in old: lines.append(old[(gun, name)]); continue
-        if gun not in models: models[gun] = look.load([g], 'gun/' + gun)
+        if gun not in models: models[gun] = look.load(g, 'gun/' + gun)
         sh = shell(models[gun], S['p']); h = hands[S['hand'] == 'R']
         if sh is None: print('nothing there:', gun, name); continue
-        out, t = fit(h, S, sh); d = unit(S['d']); n = ortho(S['n'], d); F = lambda a: '{' + ', '.join(f'{x:.4g}f' if '.' in f'{x:.4g}' or 'e' in f'{x:.4g}' else f'{x:.4g}' for x in a) + '}'
+        d = unit(S['d']); n = ortho(S['n'], d); out, t = fit(h, S, sh, known(old.get((gun, name)), S['p'], d, n)); F = lambda a: '{' + ', '.join(f'{x:.4g}f' if '.' in f'{x:.4g}' or 'e' in f'{x:.4g}' else f'{x:.4g}' for x in a) + '}'
         lines.append(f'{{"{gun}", "{name}", "{S["part"]}", {F(S["p"])}, {F(d)}, {F(n)}, {F([S["along"]])[1:-1]}, {F([out])[1:-1]}, {{' + ', '.join(F(x) for x in t) + '}},'); print(gun, name, f'out {out:.3f}', [[round(float(x), 2) for x in q] for q in t], flush=True)
     inc.write_text('// Made by tools/guns/fit_hands.py from tools/guns/grips.txt and the cooked guns: where each hand lies on each gun, and how far each finger closes until it touches. Do not write here.\n' + '\n'.join(lines) + '\n')
 if __name__ == '__main__': main()

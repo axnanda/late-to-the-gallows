@@ -3,6 +3,8 @@ Everything is a list of VOIDS, boxes of air in the rock, in world coordinates. F
 the blocks DVOI (where air is under the ground), DWLK (where one walks, by layers), DWAL (what stands in the way there) and DHOL (holes in the land). What stands in the rooms: farm_deep_rooms.furnish(deep), if that file exists.
 Called by cook_farm.py after farm_yard. Structures are called d1-*, d2-*, d3-*. North is -z."""
 import math, importlib
+import farm_soft
+import farm_deep_stone as stone
 from farm_more import turn
 from farm_yard import Hut, cells, cuts, h01, heights, X, Y, Z, DARK, YELLOW, STEEL
 L1, L2, L3, WATER, BED = 291.5, 284.5, 272.5, 272.0, 268.3
@@ -71,6 +73,8 @@ class Deep:
     def line(d, v):
         H = d.hut(v.of); rock = v.look in ('rock', 'ice'); C = LOOKS[v.look]
         if v.y0 != v.y1: return d.slope(v)
+        if v.name in stone.CAVES: return stone.cave(d, v)                     # ice and quarry have shapes of their own: farm_deep_stone.py
+        if v.name == 'deep.hall': return stone.quarry(d, v)
         for ax, sg, plane, a, b, u0, u1, w0, w1, holes, e in d.faces(v):
             if u1 - u0 < .03 or w1 - w0 < .03: continue
             if rock and not (ax == 1 and sg < 0 and v.look == 'rock' and v.floor != 'crag'):
@@ -120,7 +124,19 @@ class Deep:
         if 'out' not in k and lo and not hi: k['out'] = 1                                   # never into a passage: there an open leaf bars the way for everybody
         at = (v.z1 - .12 if alongx else v.x1 - .12) if k.get('out', -1) > 0 else v.z0 + .12 if alongx else v.x0 + .12; u0, u1 = (v.x0, v.x1) if alongx else (v.z0, v.z1); F = H.look('#3c4246', ['dry', 'foot', 'bed'], .3, .5); P = lambda u, y: (u, y, at) if alongx else (at, y, u); S = lambda l, h: (l, h, .16) if alongx else (.16, h, l); f = .05
         for u in (u0 + f / 2, u1 - f / 2): H.add('beam', 'steel', F, P(u, v.y0 + v.h / 2), S(f, v.h), on=[])
-        H.add('beam', 'steel', F, P((u0 + u1) / 2, v.y0 + v.h - f / 2), S(u1 - u0 - 2 * f, f), on=[]); k.setdefault('colour', '#56615c'); H.door(name, 'x' if alongx else 'z', at, u0 + f, u1 - f, v.y0 + .015, v.y0 + v.h - f - .01, k.pop('out', -1), **k); d.doors.append((name, (v.x0 + v.x1) / 2, v.y0, (v.z0 + v.z1) / 2, 1 if alongx else 0))
+        H.add('beam', 'steel', F, P((u0 + u1) / 2, v.y0 + v.h - f / 2), S(u1 - u0 - 2 * f, f), on=[]); k.setdefault('colour', '#56615c'); side = k.get('side', 0); main = H.door(name, 'x' if alongx else 'z', at, u0 + f, u1 - f, v.y0 + .015, v.y0 + v.h - f - .01, k.pop('out', -1), **k); d.leaf(H, name, main, alongx, at, u0 + f, u1 - f, v.y0 + .015, v.y0 + v.h - f - .01, side, k['colour']); d.doors.append((name, (v.x0 + v.x1) / 2, v.y0, (v.z0 + v.z1) / 2, 1 if alongx else 0))
+    def leaf(d, H, name, main, alongx, at, u0, u1, y0, y1, side, colour):
+        """what makes a steel plate a door of a shelter: a pressed frame and two stiffeners, rivets, three hinges, a lever on a plate, dirt where boots push, and its number"""
+        P = lambda u, y, w=0.: (u, y, at + w) if alongx else (at + w, y, u); S = lambda l, h, t: (l, h, t) if alongx else (t, h, l); T = ['leaf', 'n' + name]; w, m = u1 - u0, (u0 + u1) / 2; ym = (y0 + y1) / 2
+        H.P[main][2] = H.look(colour, T + ['face', 'far2', 'in', 'skin:steelblue'], .35, .5); R = H.look(colour, T + ['in', 'skin:steelblue'], .4, .5); hs = -1 if side == 0 else 1; [H.P[j].__setitem__(slice(3, 9), [*(round(v, 4) for v in P(m - hs * (w / 2 - .13), y0 + 1.09, sg * .055)), .03, .03, .03]) for j, sg in ((-2, 1), (-1, -1))]      # the plain grips of door() go behind the lever
+        D = H.look('#2c3133', T + ['in'], .3, .5); C = H.look('#a5a7a2', T + ['in', 'fine'], .1, .35)                  # hs: where the hinges are
+        for sg in (-1, 1):
+            z = sg * .028; [H.add('panel', 'steel', R, P(m + e * (w / 2 - .055), ym, z), S(.07, y1 - y0 - .06, .014), on=[main]) for e in (-1, 1)]; [H.add('panel', 'steel', R, P(m, y, z), S(w - .19, .07, .013), on=[main]) for y in (y0 + .30, y0 + .92, y1 - .42)]
+            [H.add('cylinder', 'steel', C if (k + e) % 4 else D, P(m + e * (w / 2 - .055), y0 + .14 + (y1 - y0 - .28) * k / 6, sg * .037), S(.016, .016, .008), on=[main]) for e in (-1, 1) for k in range(7)]
+            H.add('panel', 'steel', H.look('#7c817c', T + ['in', 'skin:rustplate'], .3, .6), P(m, y0 + .145, sg * .030), S(w - .20, .20, .006), on=[main]); H.add('panel', 'steel', C, P(m - hs * (w / 2 - .13), y0 + 1.05, sg * .037), S(.055, .24, .012), on=[main]); H.add('pipe', 'steel', C, P(m - hs * (w / 2 - .13), y0 + 1.09, sg * .060), S(.022, .022, .05), on=[main]); H.add('pipe', 'steel', C, P(m - hs * (w / 2 - .19), y0 + 1.09, sg * .082), S(.14, .020, .020), on=[main]); H.add('cylinder', 'steel', D, P(m - hs * (w / 2 - .13), y0 + .98, sg * .044), S(.022, .022, .008), on=[main])
+            words = {'deeplockin': 'A 1', 'deeplockout': 'A 2', 'deepdorma': 'A 3', 'deepdormb': 'A 4', 'deepdormc': 'A 5', 'deepcanteen': 'A 6', 'deepkitchen': 'A 7', 'deepmap': 'A 8', 'deepmapback': 'A 9', 'deeparchive': 'A 10', 'deepgenside': 'A 11', 'deepgensouth': 'A 12', 'deepsick': 'A 13', 'deepwash': 'A 14', 'deepradio': 'A 15', 'deepcistern': 'A 16', 'deepoffice': 'A 17', 'deepplant': 'B 1', 'deepplantside': 'B 2', 'deepassembly': 'B 3', 'deepnursery': 'B 4', 'deeppumps': 'B 5', 'deeppumpside': 'B 6', 'deepgalleryw': 'B 7', 'deepgallerye': 'B 8', 'deepgallerystair': 'B 9', 'deepvault': 'C 1'}.get(name)
+            if words: H.push(*P(m, y0 + 1.40, sg * .0275), (0. if sg < 0 else math.pi) if alongx else (math.pi / 2 if sg < 0 else -math.pi / 2)); H.add('plate', 'painted', H.look('#d8d2c0', T + ['in', f'shape:say:S:{words}'], .5, .5), (0, 0, 0), (farm_soft.width(words, .16, 'S'), .16, .003), on=[main]); H.pop()
+        [H.add('cylinder', 'steel', D, P(m + hs * (w / 2 - .005), y, 0.), (.034, .13, .034), on=[main]) for y in (y0 + .24, ym, y1 - .24)]
     def ladder(d, of, x, z, y0, y1, yaw, over=0., w=.46):
         H = d.hut(of); c = H.c(STEEL, 'thing', 'foot', paint=.15, age=.6); sx, sz = math.cos(yaw), -math.sin(yaw); r = [H.rod('pipe', 'steel', c, (x + sx * u, y0, z + sz * u), (x + sx * u, y1 + over, z + sz * u), .042) for u in (-w / 2, w / 2)]
         for k in range(int((y1 - y0) / .3)): H.rod('pipe', 'steel', c, (x - sx * w / 2, y0 + .25 + k * .3, z - sz * w / 2), (x + sx * w / 2, y0 + .25 + k * .3, z + sz * w / 2), .026, on=r)
@@ -150,7 +166,7 @@ def plan(d):
     # ---- level 1: the shelter
     R('deep.pit', 'd1-west', -133, -127, 343, 349, L1, 3.2, 'raw'); R('deep.siloshaft', 'd1-west', -130.75, -129.25, 345.25, 346.75, L1 + 3.2, 299.30 - L1 - 3.2, 'shaft', 0, open_=((1, 1),), floor=False)
     R('deep.lockpass', 'd1-west', -131, -129, 349, 355.6, L1, 2.6, 'red'); R('deep.lock', 'd1-west', -134, -126, 356, 363, L1, 3.0, 'tile')
-    G('d1-west', -130.7, -129.3, 355.6, 356, L1, 2.2, door=('deeplockin', dict(colour='#6d5a2a', open_=.35))); G('d1-west', -130.7, -129.3, 363, 363.4, L1, 2.2, door=('deeplockout', dict(colour='#6d5a2a', side=1)))
+    G('d1-west', -130.7, -129.3, 355.6, 356, L1, 2.2, door=('deeplockin', dict(colour='#59624f', open_=.35))); G('d1-west', -130.7, -129.3, 363, 363.4, L1, 2.2, door=('deeplockout', dict(colour='#59624f', side=1)))
     for n, *b in (('deep.ringwest', -131, -129, 363.4, 414), ('deep.ringnorth', -129, -77.6, 363.4, 365.6), ('deep.spine', -129, -80, 390.6, 392.8), ('deep.ringeast', -80, -77.6, 365.6, 414), ('deep.ringsouth', -129, -80, 412, 414)): R(n, 'd1-ring', *b, L1, 2.7, 'shelter')
     R('deep.dorm1', 'd1-sleep', -128, -112, 366.2, 377.4, L1, 3.0, 'blue'); R('deep.dorm2', 'd1-sleep', -128, -112, 378, 390, L1, 3.0, 'blue'); R('deep.canteen', 'd1-mess', -111.4, -95, 366.2, 381, L1, 3.2, 'shelter'); R('deep.kitchen', 'd1-mess', -111.4, -95, 381.6, 390, L1, 3.2, 'tile')
     R('deep.maproom', 'd1-command', -94.4, -80.6, 366.2, 378, L1, 3.4, 'red'); R('deep.archive', 'd1-command', -94.4, -80.6, 378.6, 390, L1, 3.0, 'shelter'); R('deep.generator', 'd1-power', -128, -111, 393.4, 411.4, L1, 4.6, 'works')
@@ -220,14 +236,8 @@ def fittings(d):
         if getattr(v, 'window', 0): B = A(v.of); F_ = B.look('#3c4246', ['dry', 'foot', 'bed'], .3, .5); [B.add('beam', 'steel', F_, (x, v.y0 + v.h / 2, 417.75), (.06, v.h, .10), on=[]) for x in (v.x0 + .03, v.x0 + 1.27, v.x1 - 1.27, v.x1 - .03)]; [B.add('glass', 'glass', B.c(0, 'dry', 'foot', age=.3), ((a + b) / 2, v.y0 + v.h / 2, 417.75), (b - a, v.h - .02, .008), on=[]) for a, b in ((v.x0 + .06, v.x0 + 1.24), (v.x0 + 1.3, v.x1 - 1.3), (v.x1 - 1.24, v.x1 - .06)) if h01(v.name, a) > .12]
     # where the roof came down: boulders that leave a hole to crawl through
     F2 = A('d2-west'); k = 0
-    for x, z, y, s in ((-146.2, 377.12, .35, 1.1), (-146.6, 378.93, .3, .9), (-146.0, 378.5, 1.5, 1.2), (-146.1, 377.5, 1.6, 1.1), (-136.4, 377.3, .3, .8), (-136.2, 378.7, .4, .9), (-136.3, 378.2, 1.7, 1.2), (-147.4, 377.2, .2, .5), (-135.2, 378.8, .15, .45)): k += 1; F2.add('rock', 'stone', F2.look(0, ['dry', 'foot', 'bed'], 0, .5), (x, L2 + y, z), (s, s * .8, s * .9), turn(Y, k * 1.3), on=[])
-    # ice: pillars and lumps in the cave, a lid of rough ice over a pool
-    I = A('d3-ice'); rnd = lambda *k: h01('ice', *k)
-    for k in range(16): x, z = -161.5 + 14 * rnd(k, 1), 441.5 + 13 * rnd(k, 2); s = .5 + 1.3 * rnd(k, 3); I.add('rock', 'ice', I.look(0, ['dry', 'foot'], 0, .3), (x, L3 + s * .2, z), (s, s * .8, s * 1.1), turn(Y, 6 * rnd(k, 4)), on=[]) if not (446 - .8 < z < 449.2 and x > -150) and not (z < 444 and -157.5 < x < -151.5) else 0
-    for k in range(26): x, z = -162 + 15 * rnd(k, 5), 440.6 + 14.6 * rnd(k, 6); l = .5 + 2.2 * rnd(k, 7) ** 2; I.add('cone', 'ice', I.look(0, ['dry', 'foot'], 0, .3), (x, L3 + 6.4 - l / 2, z), (.10 + l * .12, l, .10 + l * .12), turn(Z, math.pi), on=[])
-    for j, (x, z, r) in enumerate(((-160.2, 451.6, 1.1), (-149.2, 453.2, .8))):
-        C_ = I.look(0, ['dry', 'foot'], 0, .3)                               # pillars: what dripped down and what grew up have met, with thinner ones round them
-        for k in range(7): a = k * 2.4 + j; e = 0 if k == 0 else r * .42; w = r * (1.25 if k == 0 else .5 + .3 * rnd(j, k, 9)); u, q = x + math.cos(a) * e, z + math.sin(a) * e; h = 6.5 if k == 0 else 3.0 + 3.0 * rnd(j, k, 10); I.add('cone', 'ice', C_, (u, L3 + h * .36, q), (w * 1.5, h * .74, w * 1.4), turn(Y, a), on=[]); I.add('cone', 'ice', C_, (u, L3 + 6.5 - h * .36, q), (w * 1.6, h * .74, w * 1.5), turn(Z, math.pi), on=[]); k < 5 and I.add('rock', 'ice', C_, (x + math.cos(a) * r * .8, L3 + .1, z + math.sin(a) * r * .8), (.9, .5, .8), turn(Y, a), on=[])
+    for x, z, y, s in ((-146.2, 377.0, .33, .9), (-146.6, 378.93, .3, .9), (-146.0, 378.5, 1.5, 1.2), (-146.1, 377.5, 1.6, 1.1), (-136.4, 377.3, .3, .8), (-136.2, 378.7, .4, .9), (-136.3, 378.2, 1.7, 1.2), (-147.4, 377.2, .2, .5), (-135.2, 378.8, .15, .45)): k += 1; F2.add('rock', 'stone', F2.look(0, ['dry', 'foot', 'bed'], 0, .5), (x, L2 + y, z), (s, s * .8, s * .9), turn(Y, k * 1.3), on=[])
+    I = A('d3-ice'); stone.furnish(d)                                     # pillars, icicles, slabs, frost; fallen blocks and bolts of the quarry
     # the well by the brook: a ring of stones, a lid of planks one opens from inside
     O = A('d3-out')
     for r in range(2):
@@ -302,7 +312,7 @@ def extend(doc, data, more):
     try: rooms = importlib.import_module('farm_deep_rooms')
     except ModuleNotFoundError: rooms = None
     if rooms: rooms.furnish(d)
-    import farm_deep_perils; farm_deep_perils.furnish(d)
+    import farm_deep_perils; farm_deep_perils.furnish(d); stone.seal(d)
     more['deep'] = out = dict(voids=[], walk=d.walk, walls=[], holes=d.holes, doors=[]); yard0 = 298.9
     for x, z, w, below in ((-130, 346, .74, 1e9), (-154.6, 378, .74, 1e9), (-65.2, 505.5, .74, 1e9)): d.holes.append((x, z, 0., w, w, below))
     for v in d.V: out['voids'].append((v.name if v.room else '', (v.x0 + v.x1) / 2, (v.z0 + v.z1) / 2, 0., (v.x1 - v.x0) / 2, (v.z1 - v.z0) / 2, v.y0, v.y1, v.h, 1 if v.layer else 0))

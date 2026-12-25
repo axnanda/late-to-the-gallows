@@ -3,6 +3,7 @@ Upstairs somebody lives: warm bulbs over beds and tables. In the works tubes, ma
 Each row: room: [(what, x, z), ...] in metres from the middle of the room. t a tube that burns, d one that does not, b a bulb under a shade (what, x, z, height over the floor).
 RED: small lamps with a battery of their own over doors that matter. They stay when a section goes dark, so nobody stands without any sign where to go. Called by farm_deep.fittings()."""
 import math
+import farm_deep_stone as stone
 PLAN = {
     'deep.pit': [('t', -1.6, 0)], 'deep.lockpass': [('t', 0, .6)], 'deep.lock': [('t', 0, -1.6), ('d', 0, 1.9)],
     'deep.ringwest': [('t', 0, -17.2), ('d', 0, -11), ('t', 0, -3.6), ('t', 0, 4.2), ('d', 0, 9), ('t', 0, 13.8), ('d', 0, 21.5)], 'deep.ringnorth': [('d', -22, 0), ('t', -16.5, 0), ('d', -8, 0), ('t', -.6, 0), ('d', 8, 0), ('t', 15.6, 0), ('t', 24.2, 0)],
@@ -32,7 +33,7 @@ def hang(d):
     for n, rows in PLAN.items():
         v = d.by[n]; H = d.hut(v.of); x0, z0 = (v.x0 + v.x1) / 2, (v.z0 + v.z1) / 2; drop, wire = (.12, 0) if v.h < 4 else (1.5, 1.4); yaw = 0 if v.x1 - v.x0 > v.z1 - v.z0 else math.pi / 2
         for q in rows:
-            if q[0] == 'b': y = q[3]; H.lamp(x0 + q[1], v.y0 + y, z0 + q[2], v.h - y - .1)
+            if q[0] == 'b': y = q[3]; H.lamp(x0 + q[1], v.y0 + y, z0 + q[2], (stone.stands(n, H, 1, 1, x0 + q[1], 0, z0 + q[2])[1] - v.y0 if n in stone.CAVES else v.h) - y - .1)
             elif q[0] == 't': H.tube(x0 + q[1], v.y0 + v.h - drop, z0 + q[2], yaw, wire)
             else: dead(H, x0 + q[1], v.y0 + v.h - drop, z0 + q[2], yaw, wire)
     # the hall: over the quays and, small and far, along the rock on the other side of the water, so that one sees how large it is

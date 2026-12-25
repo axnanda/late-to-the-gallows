@@ -51,13 +51,14 @@ bool dragging(Man& m, Brain& b) {
 }
 }
 bool sworn(const Brain& b) { return b.life.sworn != 0; }
-void fightStart() { F = {}; } void fightSave(Out& o) { o.put((u32)sizeof F); o.put(F); } void fightLoad(In& i) { if (i.bad || i.get<u32>() != sizeof F) { i.bad = true; return; } F = i.get<FightState>(); }
+void fightStart() { F = {}; witsStart(); } void fightSave(Out& o) { o.put((u32)sizeof F); o.put(F); } void fightLoad(In& i) { if (i.bad || i.get<u32>() != sizeof F) { i.bad = true; return; } F = i.get<FightState>(); witsStart(); }
 bool someoneRuns() { for (auto& m : crew()) if (brainOf(m).life.moves && fit(m) && len2(m.v) > 1) return true; return false; }
 bool fightOf(Man& m, Brain& b, u32 k) { // true: this step is his own business, not that of the plan
     auto& L = b.life; if (L.sworn == 1) { if (F.stage && F.door >= 0) return atDoor(m, b, k); L.sworn = 0; } if (L.sworn == 2) return dragging(m, b); if (!fighting() || !m.armed || m.inside) return false; if (m.doing != Do::Hold && !(m.doing == Do::Go && L.press > .8f)) { L.hasOut = false; return false; }
     const V3 foe = b.sees ? body().feet : m.seen; const f32 d = dist(flat(m.p), flat(foe)); const f64 age = W.time - m.seenAt; if (L.shoutAt > 0 && W.time > L.shoutAt) { L.shoutAt = -99; sayAny(m, "fgt.cover", 4); }
     // mad for a friend: he comes out and goes at him, firing, and does not listen to anybody
     if (L.rage > 0 && m.doing == Do::Hold && b.reload <= 0 && b.mag > 0 && m.blood > 60 && d > 8 && d < 60 && (b.sees || age < 9)) { m.stance = toward(m.stance, 0, W.dt * 4); goTo(m, b, foe, 2.5f, 7); if (d < 45) shoot(m, b, !b.sees); else { m.aim = toward(m.aim, .9f, W.dt * 4); turnTo(m, yawTo(m.p, foe), 6); } if (dice().chance(.004f)) sayAny(m, "fgt.rage", 5); b.inPlace = false; b.cover = NONE; return true; }
+    if (witsOf(m, b, k)) return true;
     if (m.doing != Do::Hold || !b.inPlace) return false;
     // rounds about his ears: he makes himself small. Now and then he holds the gun over the edge and lets go without looking
     if (L.press > .5f && b.cover == 1) { m.v = ease(m.v, {}, 8, W.dt); m.stance = toward(m.stance, L.press > .8f ? 1.35f : 1.f, W.dt * 6); L.hasOut = false; b.peek += W.dt; if (dice().chance(.004f)) sayAny(m, "fgt.pinned", 9); if (b.reload > 0 || age > 12) { m.aim = toward(m.aim, 0, W.dt * 3); return true; } if (std::fmod(b.peek + f32(k) * 1.3f, 4.2f) < .8f && soulOf(m).brave > -.5f) { if (std::fmod(b.peek + f32(k) * 1.3f, 4.2f) < W.dt * 1.5f) sayAny(m, "fgt.blind", 14); f32 shake = b.aim.shake; b.aim.shake = std::max(shake, .8f); shoot(m, b, true); b.aim.shake = shake; } else m.aim = toward(m.aim, .2f, W.dt * 3); return true; }
@@ -69,7 +70,7 @@ bool fightOf(Man& m, Brain& b, u32 k) { // true: this step is his own business, 
     return false;
 }
 void fightStep() {
-    auto& M = crew(); const u32 T = tickOf(); f64 s; const bool gone_ = lost(s); auto& P = body();
+    witsStep(); auto& M = crew(); const u32 T = tickOf(); f64 s; const bool gone_ = lost(s); auto& P = body();
     ev::each<Shot>([&](const Shot& e) { if (e.by != W.player) return; F.hisLast = W.time; F.quietSaid = false; for (auto& m : M) if (fit(m) && !gone(m) && !m.inside) { V3 c = m.p + V3{0, 1.2f, 0}; f32 along = dot(c - e.from, e.dir); if (along < 0 || along > 260) continue; f32 miss = dist(c, e.from + e.dir * along); if (miss > 4) continue; auto& L = brainOf(m).life; L.press = std::min(1.2f, L.press + (miss < 1 ? .30f : miss < 2.4f ? .2f : .1f) * (1.2f - .45f * soulOf(m).brave) * (L.rage > 0 ? .3f : 1.f)); L.jumpy = std::min(1.f, L.jumpy + .015f); } });
     ev::each<Blast>([&](const Blast& e) { for (auto& m : M) if (fit(m)) if (f32 d = dist(m.p, e.at); d < 22) { auto& L = brainOf(m).life; L.press = std::min(1.2f, L.press + .8f * (1 - d / 22)); L.jumpy = std::min(1.f, L.jumpy + .1f); } });
     ev::each<Hit>([&](const Hit& e) { if (e.on == W.player && kindOf(e.by) == Kind::Person && W.time - F.hitAt > 9) if (Man* m = man(e.by)) { F.hitAt = W.time; sayAny(*m, "fgt.hit", 9); } });

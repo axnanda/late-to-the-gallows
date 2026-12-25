@@ -21,7 +21,8 @@ float headShape(Lamp l, float3 d) {
     return 1.7 * wide * down + .012 * saturate(1 - abs(a)) * saturate(1 - e * 1.5) * (f > .3); }
 // light that arrives at p from l, in lux, before the cosine; L = direction towards the lamp
 float3 lampLight(Lamp l, float3 p, out float3 L) {
-    float3 d = l.p - p; float r2 = max(dot(d, d), sq(max(l.radius, .01))); float r = sqrt(r2); L = d / r; float w = sq(saturate(1 - sq(r2 / sq(l.range)))); if (w <= 0 || ((l.kind & 7) == 4 && p.y > l.p.y + 2.5)) return 0;   // a lamp in a hall under the ground does not light the meadow above it
+    float3 d = l.p - p; float r2 = max(dot(d, d), sq(max(l.radius, .01))); float r = sqrt(r2); L = d / r; float w = sq(saturate(1 - sq(r2 / sq(l.range)))); if (w <= 0 || ((l.kind & 7) == 4 && l.cosOut < -.99 && p.y > l.p.y + (l.dir.y > 1 ? floor(l.dir.y / 512) / 16 : 2.5))) return 0;   // a lamp in a hall under the ground does not light the meadow above it; dir.y holds how far up its room goes (draw.cpp walls()): with 2.5 m for all, every high roof stayed a black lid
+    if (!(l.kind & 3) && l.cosOut < -.99 && l.dir.y > 0 && (l.shadow >= LAMP_SLOTS || L.y < .32) /* no map, or beside it */) { float3 hi = floor(l.dir / 512), lo = l.dir - hi * 512; if (any(d * 16 > lo) || any(-d * 16 > hi)) return 0; }   // the walls of its room (draw.cpp, walls): what lies behind them is dark
     float c = l.kind & 1 ? torchShape(l, -L) : l.kind & 2 ? headShape(l, -L) : l.cosOut < -.99 ? 1 : sq(saturate((dot(-L, l.dir) - l.cosOut) / max(l.cosIn - l.cosOut, 1e-3))); return l.color * (w * c / (r2 + ((l.kind & 3) ? .10 : 0))); }   // a beam leaves a glass as wide as a hand, not a point: the sights right before it are lit, not white
 // ---- shadows. A slot is 80 bytes: world -> map, then x near plane (0 = no map), y how far beside the surface one asks, z half width of the lamp in the map at one metre, w smallest difference
 struct Slot { float4 r0, r1, r2, r3, info; };

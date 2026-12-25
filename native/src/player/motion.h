@@ -11,7 +11,7 @@ Palm through(const Palm* four, const f32* moments, bool hitA, bool hitB, f32 u) 
 struct Flow { Palm last; V3 off, offV, turn, turnV, v; f32 fing[5][5] = {}; u32 what = 0; f32 w = 20; bool on = false; Palm go(const Palm& want, u32 what_, f32 dt, f32 secs = .24f); void forget() { on = false; } };
 // ---- acts
 constexpr u8 One = 1 /* the free hand does it; the gun stays in the other */, Loop = 2 /* goes round between la and lb as long as somebody keeps it */, Quick = 4 /* starts at once, however it was */;
-void actsStart(); void actsStep(f32 dt); void actsThink() /* once a step: what he is about asks for its hands by itself */;
+void actsStart(); void actsStep(f32 dt); bool actInCar() /* sitting in a car, a hand of his is at something of his own: the phone, a drink. That hand is laid by acts.cpp, not by the car */; void actsThink() /* once a step: what he is about asks for its hands by itself */;
 void actBegin(std::string_view name, V3 at = {}, f32 secs = 0, f32 from = 0); void actKeep(std::string_view name, V3 at = {}, f32 u = -1); void actStop(); bool acting(); bool actFree() /* the act under way leaves the gun where it is */; f32 actLoad() /* 0..1 the gun is held by one hand */; V2 actGaze() /* the eyes go there first: radians right, up */;
 bool actPalm(int role, const Palm& home, bool gun, Palm& out) /* where that hand is wanted now; false: it stays at home */; u32 actNumber(); const char* actName(); f32 actDone();
 void actsShow(u32 him, bool gun, bool first) /* once a picture, after the gun: props, and both hands when they hold no gun */; void actNow(int role, const Palm& eye) /* as laid at last: props hang on it */; std::string_view actFor(std::string_view verb, f32 seconds, bool& one) /* which act belongs to the word of an offer */;

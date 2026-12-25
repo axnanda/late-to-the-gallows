@@ -155,6 +155,15 @@ def case(b):
 def antennas(b):
     """the tripod stood on its head"""
     for p in b['parts'][:3]: p[9:12] = [-v for v in p[9:12]]
+def ell(b):
+    """the case on the kitchen table was two bare black boxes, a slab for whoever stood beside it: ribs, corners, a joint, catches, a grip and a paper label make a case of it"""
+    k = [i for i, p in enumerate(b['parts']) if p[0] == 'panel' and p[1] == 'plastic' and p[3] is not None and .5 < p[6] < .6]
+    if len(k) != 2: return
+    A = Adder(b); low, lid = (b['parts'][i] for i in k); c, d = math.cos(.2094), math.sin(.2094); q = [round(v, 5) for v in turn((0, 1, 0), .2094)]; T = ['in', 'thing']; O = '#565d49'; low[2] = lid[2] = A.look(O, T, .3, .4); G = A.look('#4a5140', T, .3, .4); S = A.look('#8f938f', [*T, 'fine'], .1, .3); K = A.look('#1d2021', [*T, 'fine'], .1, .3); x0, z0 = low[3], low[5]; y0, y1 = low[4] - low[7] / 2, lid[4] + lid[7] / 2; m = lid[4] - lid[7] / 2
+    def put(kind, mat, look, x, y, z, s, on=k[0]): A.add(kind, mat, look, (x0 + x * c + z * d, y, z0 - x * d + z * c), s, q, on=[on])
+    put('box', 'plastic', K, 0, m, 0, (.556, .008, .386)); [put('box', 'plastic', G, u, (y0 + m) / 2, v * .192, (.030, m - y0 - .03, .010)) for u in (-.22, -.075, .075, .22) for v in (-1, 1)]; [put('box', 'plastic', G, u * .277, (y0 + m) / 2, v, (.010, m - y0 - .03, .030)) for u in (-1, 1) for v in (-.10, .10)]; [put('box', 'plastic', G, u, y1 + .003, 0, (.030, .008, .33), k[1]) for u in (-.20, -.10, .10, .20)]
+    [put('box', 'plastic', G, u * .262, y, v * .177, (.042, .05, .042), i) for u in (-1, 1) for v in (-1, 1) for y, i in ((y0 + .026, k[0]), (y1 - .022, k[1]))]; [(put('box', 'steel', S, u, m - .012, v * .197, (.045, .060, .010)), put('box', 'steel', S, u, m + .022, v * .200, (.030, .012, .014), k[1])) for u in (-.15, .15) for v in (-1, 1)]
+    [put('box', 'plastic', K, u, m - .045, v * .205, (.014, .020, .030)) for u in (-.055, .055) for v in (-1, 1)]; [put('box', 'rubber', K, 0, m - .045, v * .218, (.125, .020, .014)) for v in (-1, 1)]; put('plate', 'paper', A.look('#d9d4c4', [*T, 'fine'], .2, .4), 0, y1 + .001, .02, (.13, .002, .085), k[1]); [put('plate', 'plastic', K, -.004, y1 + .0026, .044 - .016 * j, (.10 - .02 * (j % 2), .0008, .005), k[1]) for j in range(4)]
 def mend(doc):
-    for n, f in (('jerry', jerry), ('boots', boots), ('gas', gas), ('case', case), ('antennas', antennas), ('milk', milk), ('latrine', latrine), ('mailbox', mailbox), ('house', house), ('trailer', trailer), ('bale', bale)):
+    for n, f in (('jerry', jerry), ('boots', boots), ('gas', gas), ('case', case), ('antennas', antennas), ('milk', milk), ('latrine', latrine), ('mailbox', mailbox), ('house', house), ('trailer', trailer), ('bale', bale), ('ell', ell)):
         if n in doc['bps']: f(doc['bps'][n])

@@ -4,7 +4,7 @@ def handle(g, x=0., y=-.048, z=.020, d=(-.10, -.20, -1), n=(-1, 0, .10), **k): s
 # on the wrist of a straight old stock: the thumb over the top
 def wrist(g, y=-.030, z=.030, **k): spot(g, 'R', 'R', (0, y, z), (-.16, .10, -1), (-1, .28, .05), 'trigger', **k)
 # the supporting hand under a fore-end: across it, the palm up
-def under(g, y, z, x=0., d=(.80, .02, -.60), n=(.25, .97, .06), **k): spot(g, 'L', 'L', (x, y, z), d, n, 'grip', **{'along': .075, **k})
+def under(g, y, z, x=0., d=(.64, .10, -.77), n=(.36, .93, .06), **k): spot(g, 'L', 'L', (x, y, z), d, n, 'grip', **{'along': .075, **k})
 # round a handle that stands down from the front
 def front(g, y, z, x=0., **k): spot(g, 'L', 'L', (x, y, z), (.28, -.16, -1), (1, 0, .24), 'grip', **k)
 def magazine(g, y, z, x=0., **k): spot(g, 'mag', 'L', (x, y, z), (.35, .55, -.76), (.95, -.25, .1), part='mag', **k)

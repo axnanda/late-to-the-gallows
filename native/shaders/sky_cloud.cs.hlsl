@@ -13,7 +13,7 @@ float shape(SkyInfo s, float3 p, float lod, bool fine, float foot, out float ove
     float F = 950 * saturate(more * 1.5) - 260 * saturate(1 - more * 7) - y; F = max(F, grey * (260 + 420 * saturate(more)) - y); if (F < -500) return 0;
     float3 q = (p - float3(s.drift.x, 0, s.drift.y) * .9 /* the lumps lag behind the map: so clouds boil and change while they pass */) / 2100; float g = T3[s.tab2.z].SampleLevel(sWrapSoft, q, 0).y; g = lerp(g, .5, saturate(foot / 110 - .35)); float up = saturate(y / 160); F += 1000 * (g - .5) * lerp(.45, 1, up) * (1 - .55 * grey); if (F < -140) return 0;
     if (fine) { float f = T3[s.tab2.z].SampleLevel(sWrapSoft, q * 5.3 + .37, 0).y; f = lerp(lerp(1 - f, f, up), .47, saturate(foot / 30 - .3)); F += (f - .47) * lerp(130, 270, saturate(more * 5)); }
-    over = max(F, 0); return saturate(F / 60) * saturate((y + 90 * (g - .5) - grey * (430 * saturate(.68 - g) + 160 * saturate(1 - more * 1.4))) / 110); }   // the lid hangs down in lumps
+    over = max(F, 0); return saturate(F / 140) * saturate((y + 90 * (g - .5) - grey * (430 * saturate(.68 - g) + 160 * saturate(1 - more * 1.4))) / 110); }   // the lid hangs down in lumps
 float fold(float c) { return lerp(hg(c, .74), hg(c, -.15), .38); }
 float bow(float a, float h) { return -a + sqrt(a * a + 2 * 6360000 * h); }   // metres along the ray to a height: the layers bend with the earth, far clouds sink behind the hills
 [RootSignature(ROOT)][numthreads(8, 8, 1)] void main(uint3 id : SV_DispatchThreadID) {

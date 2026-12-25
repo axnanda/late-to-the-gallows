@@ -110,3 +110,15 @@ What nobody has to call: it listens to Shot, Hit, Blast, Broke, Noise (Step, Fal
 **Places that live by themselves:** a spot of the farm whose name begins with `fx.` and whose kind is drip, leak, steam, arc, dust, grind, flies or barrel.
 Pictures: `--fx=haze|roll|arc|grind|splash|glass|mist|blood|wheel [--fxon=water|mud|leaves]|steampipe|down|prints`. Dust needs time: `--dt=.066`.
 Nothing of it is saved: it is only seen.
+
+## The cloud of a blast is one body (src/fx/boil.cpp, shaders/fx_boil.*)
+Before, a blast was some twenty flat pictures: from the side one saw lumps, high up they drifted apart. Now each blast is ONE volume, worked out in the shader and marched at half size like the smoke of a fire:
+* **Form** (`formAt`): a cap that is a ball at first and then a thick ring, a stem, a skirt of dust along the ground whose rim runs outwards. Slow sines bend it, so no two are alike. `boil.cpp` moves it: thrown out to three quarters in a tenth of a second, rises, takes the wind, takes in air and gets thinner.
+* **Folds**: three looks into the noise of the clouds (64 cubed, two channels). The cap reads them in the coordinates of a ring that turns with `heat.y`, so it rolls over itself; the stem's climb, the skirt's run outwards. Where two parts meet, chance picks one place to read (blue noise, evened out over pictures); mixing the places made stripes.
+* **Light**: sun with one look towards it (this fold, then the body), sky, ground, steady lamps near by (looked up once per cloud). Fire is deepest where a fold goes deep: the skin is soot first, orange stays in the folds, `heat.x` falls and it closes.
+* **In a room** the marched box is the room (turned with it): dust fills it to the walls and never passes them.
+* `Boil` says it all: how wide, how long it burns, how much earth is in it. `blast()` fills it for a charge, for fuel and for something small in the air; `collapse()` for what falls under the open sky and weighs over 220 kg. Blasts within a quarter of a second side by side are one cloud.
+* Counted, not measured on the console: at most five clouds, 16 to 34 steps by how much of the picture they cover (up to twice as many short ones through nothing), 3 looks a step in the body and 2 towards the sun. A cloud that fills half the picture: about .33 M half-size pixels x some 12 steps with looks x 5 = 20 M looks. Grains saved: some 40 large soft ones a blast.
+* Pictures: `--fx=blast|ball|drone --fxat=METRES`; in a list of places `pass=SECONDS` lets time go by without pictures (then grains stand still, the cloud goes on).
+* What the light of a blast may do to dust (fx_sim.cs): held at 1.5 times its own colour, before it was four times: white lumps with hard edges in a room.
+* The gas of a shot begins when its fire is over (.03 s): it used to hide the fire. Thin gas is drawn out into sheets and threads (fx_soft.ps, `sheet`).

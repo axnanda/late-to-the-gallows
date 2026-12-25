@@ -20,7 +20,7 @@ using ModelId = u32;                                                  // 0 = a g
 void start(); f32 progress(); bool ready();                           // start() orders everything in the packs in the background; progress 0..1 counts bytes
 ModelId model(std::string_view name); const Model& get(ModelId id);   // known at once when start() has read the heads (it does that before it returns)
 gpu::Tex tex(std::string_view name); u32 texNumber(std::string_view name);   // white, grey or flat until it has arrived
-u32 material(const Material& m); u32 materialNamed(std::string_view name); void setMaterial(u32 id, const Material& m);
+u32 material(const Material& m); u32 materialNamed(std::string_view name); void setMaterial(u32 id, const Material& m); Material materialOf(u32 id);
 Vtx vtx(V3 p, V3 n, V2 uv = {}, V3 t = {1, 0, 0}, bool left = false, u32 col = 0xffffffffu);   // packs one point; col white = nothing. r baked occlusion, g wear, b clean (1) .. dirty and mossy (0), a lightness of this board
 ModelId build(const char* name, std::span<const Vtx> v, std::span<const u32> idx, u32 material);   // made while playing: broken pieces, sticks, cut planks
 void rebuild(ModelId id, std::span<const Vtx> v, std::span<const u32> idx); void drop(ModelId id);

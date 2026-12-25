@@ -110,9 +110,9 @@ void wetStep(bool in_, V3 p) {
         else if (tingleT <= 0 && std::abs(p.x - w.at.x) < w.hx + 1.3f && std::abs(p.z - w.at.z) < w.hz + 1.3f && std::abs(p.y - w.at.y) < .5f) { tingleT = 14; player::rumble(.1f, .5f, 0, 0, .25f); ui::note("The hair on your arms stands up. Not the water. Not while it hisses.", 4); }
     }
     // the quarry itself: a charge or a burst of rounds at the lamps' lines, and for some seconds the whole pool is alive
-    if (const Pool* q = pool(); q && farm::power(farm::Feed::DeepC)) {
+    if (const Pool* q = pool(); q && (farm::power(farm::Feed::DeepC) || S.pool > 0)) {
         ev::each<Blast>([&](const Blast& b) { if (b.kg > .1f && std::abs(b.at.x - q->x) < q->hx + 3 && std::abs(b.at.z - q->z) < q->hz + 3 && b.at.y > q->bed - 1 && b.at.y < q->level + 5) S.pool = 9; });
-        if (S.pool > 0) { auto in = [&](V3 a) { return std::abs(a.x - q->x) < q->hx && std::abs(a.z - q->z) < q->hz && a.y < q->level - .1f && a.y > q->bed - 1; }; if (once(ToldPool)) ui::note("The blast has torn the lines down. The black water crackles from wall to wall.", 5); if (beat) { shockAll(in, true); if (in_ && body && in(p)) shockHim(p, {q->x, 0, q->z}); if (in_) struck({q->x + R.range(-.9f, .9f) * q->hx, q->level, q->z + R.range(-.9f, .9f) * q->hz}); } }
+        if (S.pool > 0) { auto in = [&](V3 a) { return std::abs(a.x - q->x) < q->hx && std::abs(a.z - q->z) < q->hz && a.y < q->level - .1f && a.y > q->bed - 1; }; if (coreStage() == 0 && once(ToldPool)) ui::note("The blast has torn the lines down. The black water crackles from wall to wall.", 5); if (beat) { shockAll(in, true); if (in_ && body && in(p)) shockHim(p, {q->x, 0, q->z}); if (in_) struck({q->x + R.range(-.9f, .9f) * q->hx, q->level, q->z + R.range(-.9f, .9f) * q->hz}); } }
     }
     if (beat) shockT = .55f;
 }
@@ -156,5 +156,5 @@ void perilsStep(bool in_) {
 void perilsSave(Out& o) { o.put(S); }
 void perilsLoad(In& i) { S = i.get<State>(); S.voice = std::min<u8>(S.voice, (u8)VOICES); }
 u32 carried() { return (u32)std::popcount(S.taken); } u32 toCarry() { u32 n = 0; for (auto& f : find) n += f.there; return n; } bool proof() { return (S.taken & PROOF) == PROOF; }
-f32 badAir(V3 p) { return inGas(p) ? S.gas : 0; } bool live(V3 p, f32 e) { for (auto& w : wet) if (w.there && farm::power(w.feed) && std::abs(p.x - w.at.x) < w.hx + e && std::abs(p.z - w.at.z) < w.hz + e && std::abs(p.y - w.at.y) < .6f) return true; return false; }
+f32 badAir(V3 p) { return inGas(p) ? S.gas : 0; } void poolLive(f32 s) { S.pool = std::max(S.pool, s); } f32 poolNow() { return S.pool; } bool live(V3 p, f32 e) { for (auto& w : wet) if (w.there && farm::power(w.feed) && std::abs(p.x - w.at.x) < w.hx + e && std::abs(p.z - w.at.z) < w.hz + e && std::abs(p.y - w.at.y) < .6f) return true; return false; }
 }

@@ -29,6 +29,7 @@ f32 progress() { return want ? f32(f64(have.load()) / f64(want)) : 1; } bool rea
 static Material clean(Material m) { if (!m.tint) m.tint = ~0u; if (m.uvScale == 0) m.uvScale = 1; if (m.bump == 0) m.bump = 1; if (m.cut == 0) m.cut = .5f; if (m.rough == 0) m.rough = m.surf ? 1 : .7f; if (m.detailScale == 0) m.detailScale = 8; if (m.spec == 0) m.spec = 1; if (m.detail) m.flags |= MatDetail; return m; }
 static u32 kindOf(const Material& m) { return m.flags & MatGlass ? Glass : m.flags & MatCut ? Cut : m.flags & (MatTwoSided | MatLeaf | MatHair) ? TwoSided : Solid; }
 u32 material(const Material& m) { u32 id = (u32)rows::materials.v.size(); if (id >= MAX_MATERIALS) { WARN("more than %u materials", MAX_MATERIALS); return 0; } rows::materials.set(id, clean(m)); return id; }
+Material materialOf(u32 id) { return id < rows::materials.v.size() ? rows::materials.v[id] : Material{}; }
 void setMaterial(u32 id, const Material& m) { if (id < rows::materials.v.size()) rows::materials.set(id, clean(m)); }
 u32 materialNamed(std::string_view n) { auto it = matByName.find(std::string(n)); if (it != matByName.end()) return it->second; tell("material", n); return greyMat; }
 gpu::Tex tex(std::string_view n) { if (n.empty()) return {}; auto it = texs.find(std::string(n)); if (it != texs.end()) return it->second.t; tell("picture", n); return white; }

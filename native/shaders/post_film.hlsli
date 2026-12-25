@@ -45,7 +45,7 @@ float4 main_(Full i) {
 #endif
     // local exposure, for the picture and for its scattered light each by its own brightness
     float iE = 1 / expo.x, st = log2(max(lum(c), 1e-7) * iE), share = saturate((wideness - .9) / 1.0), ga = 0, gb = 0; if (share > .003) { float w = T2[tE.z].SampleLevel(sClamp, uv, 0).x; ga = localEv(uv, st, w, used, share); gb = localEv(uv, log2(max(lum(bl), 1e-7) * iE), w, used, share); } if (sunGlare.w > 0) ga += cabEv(uv, st, used);
-    { float rods = saturate((1 - st) * .118) * .78 * (1 - .85 * smoothstep(.2, .6, 1 - 2.2 * c.b / max(c.r, 1e-6))); c = lerp(c, dot(c, float3(.06, .56, .38)) * float3(.76, .98, 1.30), rods); }          // under a few nits the eye sees with its rods: little colour, a little blue; what a lamp lights keeps its colour, and firelight stays orange down into the dark
+    { float rods = saturate((-.3 - st) * .15) * .78 * (1 - .85 * smoothstep(.45, .92, 1 - 2.2 * c.b / max(c.r, 1e-6))); c = lerp(c, dot(c, float3(.06, .56, .38)) * float3(.76, .98, 1.30), rods); }          // under a few nits the eye sees with its rods: little colour, a little blue; what a lamp lights keeps its colour, and firelight stays orange down into the dark
     float3 spread = bl * exp2(gb);
     c = lerp(c * exp2(ga), spread, lens.y) * (exp2(used) / expo.x);
 #ifdef FULL

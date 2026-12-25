@@ -16,7 +16,7 @@ void out() { for (auto& l : lamps) if (l) { draw::drop(l); l = {}; } }
 void coreLightStart() { out(); burn = 1; near_ = red = beat = 0; auto* c = farm::spot("deep.core"); there = c != nullptr; if (c) mid = {-88, 272.5f, 440}; }
 void coreLightStep() {
     if (!there) return; const V3 p = player::me().p; if (mindOut()) burn = std::max(0.f, burn - W.dt * .35f); else burn = 1; const f32 d = std::sqrt(sq(p.x - mid.x) + sq(p.z - mid.z)); if (burn <= 0 || p.y > 300 || d > 160) { out(); return; }
-    const f32 want = clampf((16 - d) / 12) * (p.y < 280 ? 1.f : 0.f); near_ += (want - near_) * std::min(1.f, W.dt * .8f); const bool angry = coreState() != Core::Cold && coreState() != Core::Done; red += ((angry ? 1.f : 0.f) - red) * std::min(1.f, W.dt * 1.6f); beat += W.dt * (.16f + .34f * near_ + .9f * red);
+    const f32 want = clampf((16 - d) / 12) * (p.y < 280 ? 1.f : 0.f); near_ += (want - near_) * std::min(1.f, W.dt * .8f); const f32 anger = coreState() == Core::Wait ? 1.f : coreState() == Core::Open ? .28f : 0.f; red += (anger - red) * std::min(1.f, W.dt * 1.6f); beat += W.dt * (.16f + .34f * near_ + .9f * red);
     for (u32 i = 0; i < std::size(GLOW); i++) {
         const Glow& g = GLOW[i]; f32 u = (beat - g.late * .35f) * 2 * PI, k = .72f + .28f * std::sin(u) * std::sin(u * .5f + .4f); if (burn < 1) k *= burn * (std::sin((f32)std::fmod(W.time, 512.0) * 37 + (f32)i) > -.2f ? 1.f : .1f);
         draw::Light l; l.p = mid + g.at; l.range = g.range; l.color = mix(V3{.10f, .50f, 1.f}, V3{1.f, .07f, .035f}, red) * (g.candela * k); l.radius = .22f; l.shadow = g.shadow; l.fog = g.fog; if (!lamps[i]) lamps[i] = draw::lamp(l); else draw::set(lamps[i], l);

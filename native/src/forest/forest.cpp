@@ -88,7 +88,7 @@ void near(V3 p, f32 r, std::vector<Tree>& out) {
 const Tree& tree(u32 id) { return id < T.size() ? T[id] : none; }
 static f32 veilAt(f32 x, f32 z, f32 h) { if (h < 0) return 2; u32 k = cellOf(z, VC, VG) * VG + cellOf(x, VC, VG); f32 top = veilTop[k] * .05f; f32 sum = top <= 0 ? 0 : veil[k] * (1 / 400.f) * clampf((top * 1.15f - h) / (top * .4f + .01f)); if (brushIn.size() > k * 2 + 1 && h < 3.2f) { auto* q = &brushIn[k * 2]; f32 low = clampf((1.35f - h) * 2); sum += (q[0] * low + q[1] * (1 - low) * clampf((3.2f - h) * 1.25f)) * (1 / 200.f); } return sum; }
 f32 cover(V3 a, V3 b) {
-    if (tAt.empty()) return 0; f32 dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz, L = std::sqrt(L2); if (L < .05f) return 0; f32 dy = b.y - a.y, sum = 0, inv = 1 / L2;
+    if (tAt.empty()) return 0; f32 dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz, L = std::sqrt(L2); if (L < .05f) return 0; if (a.y < land::height(a.x, a.z) - 1.6f && b.y < land::height(b.x, b.z) - 1.6f) return 0; /* both in the halls: no leaves in the rock */ f32 dy = b.y - a.y, sum = 0, inv = 1 / L2;
     // trunks and logs: walk the squares of 8 m that the line crosses
     f32 fx = (a.x + HALF) / TC, fz = (a.z + HALF) / TC, gx = dx / TC, gz = dz / TC; i32 i = (i32)std::floor(fx), j = (i32)std::floor(fz), i1 = (i32)std::floor((b.x + HALF) / TC), j1 = (i32)std::floor((b.z + HALF) / TC), si = gx > 0 ? 1 : -1, sj = gz > 0 ? 1 : -1; f32 ti = gx ? ((gx > 0 ? i + 1 : i) - fx) / gx : 1e9f, tj = gz ? ((gz > 0 ? j + 1 : j) - fz) / gz : 1e9f, di = gx ? std::abs(1 / gx) : 1e9f, dj = gz ? std::abs(1 / gz) : 1e9f;
     for (i32 n = std::abs(i1 - i) + std::abs(j1 - j) + 1; n > 0; n--) {
